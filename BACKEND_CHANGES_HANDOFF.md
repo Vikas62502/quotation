@@ -4942,7 +4942,30 @@ Phones: Kamlesh **9269666646**, Sunil **9251666646**, HR **9251005610**.
 
 ---
 
+## 80. Structure type **HDGI** + remove MS / Aluminum (**§CH**) — Dec 2026
 
+**Frontend (shipped):**
 
+- Structure Type: **GI Structure**, **HDGI Structure**, **Mono Rail** (MS / Aluminum hidden).
+- HDGI PDF: Tata HDGI + `Leg-72*72` without `kW`; capacity size omitted from Brand/Model.
+- Form preserves HDGI through browse/save (does not rewrite to GI).
+
+**Yes — backend must deploy for HDGI to stick.**  
+inventorybackend is already patched — **redeploy** if live still rejects HDGI or serves MS/Aluminum.
+
+**Apply / verify on live API:**
+
+1. Accept & persist `structureType: "HDGI Structure"` (aliases ok). **Never** 400 as unknown. **Never** rewrite to GI.
+2. Catalog GET types: GI + HDGI + Mono rail; **drop** Aluminum / MS.
+3. Price HDGI like GI (clone GI sizes; agent selling-price fallback to GI product).
+4. GET create/PATCH echo `structureType` / `structure_type` verbatim.
+
+**inventorybackend files:** `utils/structureType.ts`, `utils/defaultProductCatalog.ts`, `utils/productCatalogNormalize.ts`, `controllers/quotationController.ts`, `utils/quotationTataDcrValidation.ts`
+
+**QA:** Save HDGI → refresh still HDGI; GI still GI; catalog has no MS/Aluminum.
+
+**Copy-paste:** `BACKEND_HDGI_STRUCTURE.ts` (FE + inventorybackend) · REQUIRED **§CH**
+
+---
 
 

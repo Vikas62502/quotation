@@ -3,16 +3,29 @@
 import { useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { CalendarDays, CheckCircle2, ClipboardList, FileCheck, Search, Wallet, Wrench } from "lucide-react"
+import { CalendarDays, CheckCircle2, ClipboardList, FileCheck, Search, Upload, Wallet, Wrench } from "lucide-react"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
 import { api, ApiError } from "@/lib/api"
 import { useToast } from "@/hooks/use-toast"
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { formatPersonName } from "@/lib/name-display"
 import { formatQuotationVisitLocation } from "@/lib/format-customer-address"
+import { confirmSave } from "@/lib/confirm-save"
+import {
+  getQuotationPaymentTypeForMetering,
+  MeteringPaymentCollectionBlock,
+} from "@/components/metering/metering-payment-collection-block"
 import {
   extractQuotationListFromApiResponse,
   getInstallationWorkflowStatus,
@@ -32,7 +45,6 @@ import { StoredMediaPreview } from "@/components/stored-media-preview"
 import { useAuth } from "@/lib/auth-context"
 import { isWorkflowModuleReadOnly } from "@/lib/module-field-permissions"
 import {
-  filterQuotationsByWorkflowPermission,
   shouldLoadAllWorkflowQuotations,
 } from "@/lib/module-field-permissions"
 import {
@@ -151,6 +163,20 @@ type MeteringQuotation = {
   payment_type?: string
   paymentMode?: string
   payment_mode?: string
+  loanStatus?: string
+  loan_status?: string
+  cashStatus?: string
+  cash_status?: string
+  loanAmount?: number
+  loan_amount?: number
+  cashAmount?: number
+  cash_amount?: number
+  meterInstallationPhotoUrl?: string
+  meter_installation_photo_url?: string
+  plantLivePhotoUrl?: string
+  plant_live_photo_url?: string
+  assignedPersonName?: string
+  assigned_person_name?: string
 }
 
 type MeteringModalDraft = {
@@ -304,6 +330,17 @@ export function MeteringWorkflowPanel({
     >
   >({})
   const [filterMeterOverdue, setFilterMeterOverdue] = useState<InstallOverdueFilter>("all")
+  const [meterInstallModalId, setMeterInstallModalId] = useState<string | null>(null)
+  const [meterInstallSaving, setMeterInstallSaving] = useState(false)
+  const [meterInstallDraftById, setMeterInstallDraftById] = useState<
+    Record<string, { assignedPersonName: string; remarks: string; loanStatus: string; cashStatus: string }>
+  >({})
+  const [meterInstallPhotoById, setMeterInstallPhotoById] = useState<
+    Record<string, { file?: File | null; url?: string; name?: string }>
+  >({})
+  const [plantLivePhotoById, setPlantLivePhotoById] = useState<
+    Record<string, { file?: File | null; url?: string; name?: string }>
+  >({})
   const useApi = process.env.NEXT_PUBLIC_USE_API !== "false"
 
   useEffect(() => {
@@ -339,43 +376,64 @@ export function MeteringWorkflowPanel({
             }
           }
 
-          const loadAllMetering = shouldLoadAllWorkflowQuotations(
-            modulePermissions,
-            "metering",
-            permissionCtx,
-          )
-
+          const meteringQuiet = { suppressErrorLog: true as const }
           const installerQueueQuiet = { suppressErrorLog: true as const }
 
-          // Same sources Admin uses for Metering: full list + metering queue statuses.
-          // Do NOT dump all approved quotations — that inflated Meter Pending.
-          const queueStatuses = [
-            "pending_metering",
-            "metering_in_progress",
-            "metering_approved",
+          // Prefer dedicated metering queue (same corpus as Admin Meter Pending) —
+          // no office/dealer scope on GET /metering/quotations.
+          const meteringStatusAliases = [
+            "processing",
+            "approved",
             "meter_installation_pending",
             "mco",
           ] as const
-          const [queueChunks, broadQueueRows, adminRows] = await Promise.all([
-            Promise.all(
-              queueStatuses.map((status) =>
-                safeList(() =>
-                  api.installer.getQueue({ status, page: 1, limit: 1000 }, installerQueueQuiet),
-                ),
+          const meteringChunks = await Promise.all(
+            meteringStatusAliases.map((status) =>
+              safeList(() =>
+                api.metering.getQueue({ status, page: 1, limit: 1000 }, meteringQuiet),
               ),
             ),
-            safeList(() => api.installer.getQueue({ page: 1, limit: 1000 }, installerQueueQuiet)),
-            loadAllMetering
-              ? safeList(() => api.quotations.getWorkflowDashboardList({ page: 1, limit: 1000 }))
-              : safeList(() =>
-                  api.quotations.getAll({ status: "approved", page: 1, limit: 1000 }, { suppressErrorLog: true }),
+          )
+          let meteringRows = meteringChunks.flat()
+
+          // Fallback if metering list route missing: installer queue + approved list
+          if (meteringRows.length === 0) {
+            const queueStatuses = [
+              "pending_metering",
+              "metering_in_progress",
+              "metering_approved",
+              "meter_installation_pending",
+              "mco",
+            ] as const
+            const loadAllMetering = shouldLoadAllWorkflowQuotations(
+              modulePermissions,
+              "metering",
+              permissionCtx,
+            )
+            const [queueChunks, broadQueueRows, adminRows] = await Promise.all([
+              Promise.all(
+                queueStatuses.map((status) =>
+                  safeList(() =>
+                    api.installer.getQueue({ status, page: 1, limit: 1000 }, installerQueueQuiet),
+                  ),
                 ),
-          ])
-          const queueRows = queueChunks.flat()
+              ),
+              safeList(() => api.installer.getQueue({ page: 1, limit: 1000 }, installerQueueQuiet)),
+              loadAllMetering
+                ? safeList(() => api.quotations.getWorkflowDashboardList({ page: 1, limit: 1000 }))
+                : safeList(() =>
+                    api.quotations.getAll(
+                      { status: "approved", page: 1, limit: 1000 },
+                      { suppressErrorLog: true },
+                    ),
+                  ),
+            ])
+            meteringRows = [...adminRows, ...queueChunks.flat(), ...broadQueueRows]
+          }
 
           const handoffMap = readAdminMeteringHandoffMap()
           const normalized = dedupeByQuotationId(
-            [...adminRows, ...queueRows, ...broadQueueRows].map((raw) => {
+            meteringRows.map((raw) => {
               const flat = quotationFromApiRecord(raw)
               return applyAdminMeteringLocalOverlays(
                 flat as Record<string, unknown>,
@@ -707,6 +765,180 @@ export function MeteringWorkflowPanel({
       })
     }
     setDetailsModalOpen(true)
+  }
+
+  const seedMeterInstallDraft = (q: MeteringQuotation) => {
+    const r = q as Record<string, unknown>
+    return {
+      assignedPersonName: String(
+        r.authorizedRepresentative ||
+          r.authorized_representative ||
+          r.assignedPersonName ||
+          r.assigned_person_name ||
+          "",
+      ),
+      remarks: String(r.remarks || ""),
+      loanStatus: String(r.loanStatus || r.loan_status || ""),
+      cashStatus: String(r.cashStatus || r.cash_status || ""),
+    }
+  }
+
+  const openMeterInstallModal = (quotationId: string) => {
+    const q = quotations.find((row) => row.id === quotationId)
+    if (!q) return
+    const r = q as Record<string, unknown>
+    setMeterInstallDraftById((prev) => ({ ...prev, [quotationId]: seedMeterInstallDraft(q) }))
+    const meterUrl = String(
+      r.meterInstallationPhotoUrl || r.meter_installation_photo_url || "",
+    ).trim()
+    const plantUrl = String(r.plantLivePhotoUrl || r.plant_live_photo_url || "").trim()
+    if (meterUrl) {
+      setMeterInstallPhotoById((prev) => ({
+        ...prev,
+        [quotationId]: { url: meterUrl, name: "Meter installation photo" },
+      }))
+    }
+    if (plantUrl) {
+      setPlantLivePhotoById((prev) => ({
+        ...prev,
+        [quotationId]: { url: plantUrl, name: "Plant live photo" },
+      }))
+    }
+    setMeterInstallModalId(quotationId)
+    // Hydrate installments so Remaining matches Accounts (queue may omit phases until API restart).
+    if (useApi) {
+      void api.quotations
+        .getById(quotationId)
+        .then((full) => {
+          if (!full || typeof full !== "object") return
+          const f = full as Record<string, unknown>
+          setQuotations((prev) =>
+            prev.map((row) =>
+              row.id === quotationId
+                ? ({
+                    ...row,
+                    ...f,
+                    id: quotationId,
+                    paymentPhases: f.paymentPhases ?? f.payment_phases ?? f.installments,
+                    installments: f.installments ?? f.paymentPhases ?? f.payment_phases,
+                    loanAmount: f.loanAmount ?? f.loan_amount ?? row.loanAmount,
+                    cashAmount: f.cashAmount ?? f.cash_amount ?? row.cashAmount,
+                    loanStatus: f.loanStatus ?? f.loan_status ?? row.loanStatus,
+                    cashStatus: f.cashStatus ?? f.cash_status ?? row.cashStatus,
+                  } as MeteringQuotation)
+                : row,
+            ),
+          )
+          setMeterInstallDraftById((prev) => ({
+            ...prev,
+            [quotationId]: seedMeterInstallDraft({
+              ...q,
+              ...f,
+              id: quotationId,
+            } as MeteringQuotation),
+          }))
+        })
+        .catch(() => {
+          /* keep queue row */
+        })
+    }
+  }
+
+  const saveMeterInstallDetails = async () => {
+    if (effectiveReadOnly || !meterInstallModalId) return
+    const quotation = quotations.find((q) => q.id === meterInstallModalId)
+    if (!quotation) return
+    const draft = meterInstallDraftById[meterInstallModalId] || seedMeterInstallDraft(quotation)
+    const assignedPersonName = draft.assignedPersonName.trim()
+    const remarks = draft.remarks.trim()
+    const loanStatus = draft.loanStatus.trim()
+    const cashStatus = draft.cashStatus.trim()
+    const meterSlot = meterInstallPhotoById[meterInstallModalId] || {}
+    const plantSlot = plantLivePhotoById[meterInstallModalId] || {}
+    if (!assignedPersonName) {
+      toast({
+        title: "Required fields",
+        description: "Assigned person name is required.",
+        variant: "destructive",
+      })
+      return
+    }
+    if (!(meterSlot.file || meterSlot.url) || !(plantSlot.file || plantSlot.url)) {
+      toast({
+        title: "Photos required",
+        description: "Upload Meter installation photo and Plant live photo.",
+        variant: "destructive",
+      })
+      return
+    }
+    if (!confirmSave("Save meter installation details?")) return
+    try {
+      setMeterInstallSaving(true)
+      let meterUrl = meterSlot.url || ""
+      let plantUrl = plantSlot.url || ""
+      if (useApi) {
+        const resp = (await api.metering.saveDetails(meterInstallModalId, {
+          remarks,
+          authorizedRepresentative: assignedPersonName,
+          loanStatus,
+          cashStatus,
+          meterInstallationPhoto: meterSlot.file || null,
+          plantLivePhoto: plantSlot.file || null,
+        })) as Record<string, unknown>
+        meterUrl =
+          String(
+            resp.meterInstallationPhotoUrl ||
+              resp.meter_installation_photo_url ||
+              resp.meterInstallationPhotoPublicUrl ||
+              "",
+          ).trim() || meterUrl
+        plantUrl =
+          String(
+            resp.plantLivePhotoUrl || resp.plant_live_photo_url || resp.plantLivePhotoPublicUrl || "",
+          ).trim() || plantUrl
+      }
+      if (meterSlot.file && !meterUrl) meterUrl = URL.createObjectURL(meterSlot.file)
+      if (plantSlot.file && !plantUrl) plantUrl = URL.createObjectURL(plantSlot.file)
+      setQuotations((prev) =>
+        prev.map((q) =>
+          q.id === meterInstallModalId
+            ? {
+                ...q,
+                remarks,
+                authorizedRepresentative: assignedPersonName,
+                authorized_representative: assignedPersonName,
+                assignedPersonName,
+                assigned_person_name: assignedPersonName,
+                loanStatus,
+                loan_status: loanStatus,
+                cashStatus,
+                cash_status: cashStatus,
+                meterInstallationPhotoUrl: meterUrl || undefined,
+                meter_installation_photo_url: meterUrl || undefined,
+                plantLivePhotoUrl: plantUrl || undefined,
+                plant_live_photo_url: plantUrl || undefined,
+              }
+            : q,
+        ),
+      )
+      updateWorkflowMeta(meterInstallModalId, {
+        remarks,
+        authorizedRepresentative: assignedPersonName,
+      })
+      setMeterInstallModalId(null)
+      toast({
+        title: "Meter installation saved",
+        description: "Photos, assigned person, and loan/cash status updated.",
+      })
+    } catch (error) {
+      toast({
+        title: "Save failed",
+        description: error instanceof Error ? error.message : "Could not save meter installation details.",
+        variant: "destructive",
+      })
+    } finally {
+      setMeterInstallSaving(false)
+    }
   }
 
   const saveMeteringDetails = async () => {
@@ -1067,16 +1299,9 @@ export function MeteringWorkflowPanel({
       )
     })
 
-  const visibleQuotations = useMemo(
-    () =>
-      filterQuotationsByWorkflowPermission(
-        quotations as Record<string, unknown>[],
-        modulePermissions,
-        "metering",
-        permissionCtx,
-      ) as MeteringQuotation[],
-    [quotations, modulePermissions, permissionCtx],
-  )
+  // Meter Process tabs must match Admin → Metering counts (full queue).
+  // Office/selected_users Field Access still gates writes on the API; do not hide queue rows.
+  const visibleQuotations = useMemo(() => quotations, [quotations])
 
   /** Show every metering-pipeline row, including older quotations for the same customer. */
   const onlyCurrent = (list: MeteringQuotation[]) => list
@@ -1228,6 +1453,11 @@ export function MeteringWorkflowPanel({
             </p>
             <p className="text-[11px] text-muted-foreground truncate">{q.customer?.mobile || "No mobile"}</p>
             <p className="text-[10px] font-medium text-muted-foreground/90 truncate">{q.id}</p>
+            {(tab === "meter_install" || tab === "mco" || tab === "wcc") && (
+              <div className="mt-1.5">
+                <MeteringPaymentCollectionBlock quotation={q as Record<string, unknown>} compact />
+              </div>
+            )}
           </div>
         </td>
         <td className="px-3 py-2.5 align-middle">
@@ -1342,16 +1572,27 @@ export function MeteringWorkflowPanel({
               </Button>
             )}
             {tab === "meter_install" && (
-              <Button
-                size="sm"
-                className="h-8 shrink-0 border border-cyan-200 bg-gradient-to-r from-cyan-100 to-sky-50 text-cyan-900 shadow-sm hover:from-cyan-200 hover:to-sky-100"
-                disabled={effectiveReadOnly}
-                title={effectiveReadOnly ? actionsLockedTitle : undefined}
-                onClick={() => void setStage(q.id, "mco")}
-              >
-                <FileCheck className="w-3.5 h-3.5 mr-1" />
-                To Final Step
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 shrink-0 border-slate-200 bg-white/90 text-slate-700 hover:bg-cyan-50 hover:text-cyan-900"
+                  onClick={() => openMeterInstallModal(q.id)}
+                  title={effectiveReadOnly ? "View meter installation (read-only)" : "Update meter installation"}
+                >
+                  Update
+                </Button>
+                <Button
+                  size="sm"
+                  className="h-8 shrink-0 border border-cyan-200 bg-gradient-to-r from-cyan-100 to-sky-50 text-cyan-900 shadow-sm hover:from-cyan-200 hover:to-sky-100"
+                  disabled={effectiveReadOnly}
+                  title={effectiveReadOnly ? actionsLockedTitle : undefined}
+                  onClick={() => void setStage(q.id, "mco")}
+                >
+                  <FileCheck className="w-3.5 h-3.5 mr-1" />
+                  To Final Step
+                </Button>
+              </>
             )}
             {tab === "bank_process" && (
               <Button
@@ -1636,6 +1877,16 @@ export function MeteringWorkflowPanel({
           <DialogHeader>
             <DialogTitle>Metering Details</DialogTitle>
           </DialogHeader>
+          {detailsQuotationId ? (
+            <div className="rounded-md border border-border/70 bg-muted/15 px-3 py-2">
+              <MeteringPaymentCollectionBlock
+                quotation={
+                  (quotations.find((q) => q.id === detailsQuotationId) || {}) as Record<string, unknown>
+                }
+                compact
+              />
+            </div>
+          ) : null}
           <p className="text-xs text-muted-foreground">
             Data is saved to backend database and S3. Local/session storage is not used for persistence.
           </p>
@@ -1813,6 +2064,241 @@ export function MeteringWorkflowPanel({
               </Button>
             )}
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!meterInstallModalId}
+        onOpenChange={(open) => {
+          if (!open) setMeterInstallModalId(null)
+        }}
+      >
+        <DialogContent className="max-w-2xl max-h-[92vh] overflow-hidden flex flex-col gap-0 p-0">
+          {(() => {
+            const quotation = meterInstallModalId
+              ? quotations.find((q) => q.id === meterInstallModalId) || null
+              : null
+            if (!quotation) {
+              return (
+                <div className="p-6">
+                  <DialogHeader>
+                    <DialogTitle>Meter installation</DialogTitle>
+                    <DialogDescription>Record not found.</DialogDescription>
+                  </DialogHeader>
+                </div>
+              )
+            }
+            const draft = meterInstallDraftById[quotation.id] || seedMeterInstallDraft(quotation)
+            const location = formatQuotationVisitLocation(quotation) || "No location on quotation"
+            const meterSlot = meterInstallPhotoById[quotation.id] || {}
+            const plantSlot = plantLivePhotoById[quotation.id] || {}
+            const paymentType = getQuotationPaymentTypeForMetering(quotation)
+            const showLoan = paymentType === "loan" || paymentType === "mix" || !paymentType
+            const showCash = paymentType === "cash" || paymentType === "mix" || !paymentType
+            const amountLabel = (() => {
+              const n = Number(
+                quotation.subtotal ??
+                  quotation.totalAmount ??
+                  quotation.finalAmount ??
+                  quotation.pricing?.subtotal ??
+                  quotation.pricing?.totalAmount ??
+                  quotation.pricing?.finalAmount ??
+                  0,
+              )
+              return Number.isFinite(n) && n > 0 ? `₹${Math.round(n).toLocaleString("en-IN")}` : "—"
+            })()
+            const patchDraft = (
+              patch: Partial<{
+                assignedPersonName: string
+                remarks: string
+                loanStatus: string
+                cashStatus: string
+              }>,
+            ) => {
+              setMeterInstallDraftById((prev) => ({
+                ...prev,
+                [quotation.id]: { ...draft, ...patch },
+              }))
+            }
+            return (
+              <>
+                <div className="shrink-0 border-b border-border/70 px-5 pt-5 pb-3 pr-12">
+                  <DialogHeader className="space-y-1">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <DialogTitle className="text-base leading-tight">
+                        {formatPersonName(quotation.customer?.firstName, quotation.customer?.lastName, "Unknown")}
+                      </DialogTitle>
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] border-violet-300/80 bg-violet-50 text-violet-800 shrink-0"
+                      >
+                        Meter Installation Pending
+                      </Badge>
+                    </div>
+                    <DialogDescription className="text-xs space-y-1.5">
+                      <span className="block">
+                        {quotation.customer?.mobile || "No mobile"} • {quotation.id}
+                        <span className="mx-1.5 text-border">|</span>
+                        Amount {amountLabel}
+                      </span>
+                      <MeteringPaymentCollectionBlock
+                        quotation={quotation as Record<string, unknown>}
+                        compact
+                      />
+                    </DialogDescription>
+                  </DialogHeader>
+                </div>
+
+                <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3 space-y-3">
+                  <div className="rounded-md border border-border/70 bg-muted/15 p-3 space-y-1">
+                    <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Customer location</p>
+                    <p className="text-sm font-medium leading-snug">{location}</p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs">Meter installation photo *</Label>
+                      <div className="relative overflow-hidden rounded-md border border-dashed border-border/70 aspect-[4/3] bg-muted/20">
+                        {meterSlot.url ? (
+                          <img
+                            src={meterSlot.url}
+                            alt="Meter installation"
+                            className="absolute inset-0 h-full w-full object-cover"
+                          />
+                        ) : null}
+                        <div className="absolute inset-x-0 bottom-2 flex justify-center">
+                          <Label
+                            htmlFor={`meter-panel-install-photo-${quotation.id}`}
+                            className="h-8 cursor-pointer inline-flex items-center gap-1.5 rounded-md border border-border bg-background/90 px-3 text-xs font-medium"
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            Upload
+                          </Label>
+                        </div>
+                      </div>
+                      <Input
+                        id={`meter-panel-install-photo-${quotation.id}`}
+                        type="file"
+                        accept="image/*,.heic,.heif"
+                        className="hidden"
+                        disabled={effectiveReadOnly}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0] || null
+                          setMeterInstallPhotoById((prev) => ({
+                            ...prev,
+                            [quotation.id]: file
+                              ? { file, url: URL.createObjectURL(file), name: file.name }
+                              : {},
+                          }))
+                          e.currentTarget.value = ""
+                        }}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs">Plant live photo *</Label>
+                      <div className="relative overflow-hidden rounded-md border border-dashed border-border/70 aspect-[4/3] bg-muted/20">
+                        {plantSlot.url ? (
+                          <img
+                            src={plantSlot.url}
+                            alt="Plant live"
+                            className="absolute inset-0 h-full w-full object-cover"
+                          />
+                        ) : null}
+                        <div className="absolute inset-x-0 bottom-2 flex justify-center">
+                          <Label
+                            htmlFor={`meter-panel-plant-photo-${quotation.id}`}
+                            className="h-8 cursor-pointer inline-flex items-center gap-1.5 rounded-md border border-border bg-background/90 px-3 text-xs font-medium"
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            Upload
+                          </Label>
+                        </div>
+                      </div>
+                      <Input
+                        id={`meter-panel-plant-photo-${quotation.id}`}
+                        type="file"
+                        accept="image/*,.heic,.heif"
+                        className="hidden"
+                        disabled={effectiveReadOnly}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0] || null
+                          setPlantLivePhotoById((prev) => ({
+                            ...prev,
+                            [quotation.id]: file
+                              ? { file, url: URL.createObjectURL(file), name: file.name }
+                              : {},
+                          }))
+                          e.currentTarget.value = ""
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-md border border-border/70 bg-muted/15 p-3">
+                    <div className="space-y-1">
+                      <Label className="text-xs">Assigned person name *</Label>
+                      <Input
+                        className="h-9 text-sm"
+                        value={draft.assignedPersonName}
+                        disabled={effectiveReadOnly}
+                        onChange={(e) => patchDraft({ assignedPersonName: e.target.value })}
+                        placeholder="Person assigned"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">Remarks</Label>
+                      <Input
+                        className="h-9 text-sm"
+                        value={draft.remarks}
+                        disabled={effectiveReadOnly}
+                        onChange={(e) => patchDraft({ remarks: e.target.value })}
+                        placeholder="Notes / remarks"
+                      />
+                    </div>
+                    {showLoan ? (
+                      <div className="space-y-1">
+                        <Label className="text-xs">Loan status</Label>
+                        <Input
+                          className="h-9 text-sm"
+                          value={draft.loanStatus}
+                          disabled={effectiveReadOnly}
+                          onChange={(e) => patchDraft({ loanStatus: e.target.value })}
+                          placeholder="e.g. Collected / Pending / Partial"
+                        />
+                      </div>
+                    ) : null}
+                    {showCash ? (
+                      <div className="space-y-1">
+                        <Label className="text-xs">Cash status</Label>
+                        <Input
+                          className="h-9 text-sm"
+                          value={draft.cashStatus}
+                          disabled={effectiveReadOnly}
+                          onChange={(e) => patchDraft({ cashStatus: e.target.value })}
+                          placeholder="e.g. Collected / Due / Partial"
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="shrink-0 flex justify-end gap-2 border-t border-border/70 bg-background px-5 py-3">
+                  <Button type="button" variant="outline" onClick={() => setMeterInstallModalId(null)}>
+                    {effectiveReadOnly ? "Close" : "Cancel"}
+                  </Button>
+                  {!effectiveReadOnly ? (
+                    <Button
+                      type="button"
+                      disabled={meterInstallSaving}
+                      onClick={() => void saveMeterInstallDetails()}
+                    >
+                      {meterInstallSaving ? "Saving..." : "Save"}
+                    </Button>
+                  ) : null}
+                </div>
+              </>
+            )
+          })()}
         </DialogContent>
       </Dialog>
 

@@ -68,6 +68,8 @@ interface QuotationDetailsDialogProps {
   quotation: Quotation | null
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Keep admin/dealer list row in sync after system config / product edits. */
+  onQuotationUpdated?: (quotation: Quotation) => void
 }
 
 // Company Information
@@ -186,7 +188,12 @@ const getSystemPrice = (products: any): number => {
 
 // getInverterPrice is now imported from pricing-tables.ts
 
-export function QuotationDetailsDialog({ quotation, open, onOpenChange }: QuotationDetailsDialogProps) {
+export function QuotationDetailsDialog({
+  quotation,
+  open,
+  onOpenChange,
+  onQuotationUpdated,
+}: QuotationDetailsDialogProps) {
   const { dealer, role } = useAuth()
   const { toast } = useToast()
   const [quotationId, setQuotationId] = useState("")
@@ -251,91 +258,95 @@ export function QuotationDetailsDialog({ quotation, open, onOpenChange }: Quotat
     else refreshSystemHistoryUi(undefined)
   }, [open, quotation?.id, refreshSystemHistoryUi])
 
-  // Fetch full quotation details when dialog opens
-  // This API call (GET /api/quotations/{quotationId}) is made for both admin and dealer views
+  // Fetch full quotation details when dialog opens (or quotation id changes).
+  // Do not depend on the whole `quotation` object — list rows often still have GI
+  // and would wipe a freshly saved HDGI Structure on parent re-render.
   useEffect(() => {
-    if (quotation && open) {
-      // Immediately set the quotation so data is visible right away
-      setFullQuotation(quotation)
-      setIsLoadingDetails(true)
-      
-      // If using API, fetch full quotation details in the background
-      if (useApi && quotation.id) {
-        // Always fetch full quotation details to ensure complete data (including customer email and address)
-        // This ensures admin panel and dealer panel both get complete customer data
-        // API endpoint: GET http://localhost:3050/api/quotations/{quotationId}
-        api.quotations.getById(quotation.id)
-          .then((response) => {
-            // apiRequest returns data.data, so response is already the quotation object
-            const fullData = response
-            if (fullData && fullData.customer) {
-              // Ensure customer address is properly structured
-              const customerData = fullData.customer
-              const address = customerData.address || {}
-              
-              const mergedQuotation = applyQuotationDetailToRow(
-                {
-                  ...quotation,
-                  products: mergeQuotationProductsForDisplay(quotation),
-                },
-                fullData,
-              )
-              const updatedQuotation = {
-                ...mergedQuotation,
-                customer: {
-                  ...(customerData.id ? { id: customerData.id } : {}),
-                  firstName: customerData.firstName || quotation.customer?.firstName || "",
-                  lastName: customerData.lastName || quotation.customer?.lastName || "",
-                  mobile: customerData.mobile || quotation.customer?.mobile || "",
-                  email: customerData.email || quotation.customer?.email || "",
-                  address: {
-                    street: address.street || "",
-                    city: address.city || "",
-                    state: address.state || "",
-                    pincode: address.pincode || "",
-                  },
-                },
-                customerId: fullData.customerId || (customerData.id ? customerData.id : undefined),
-                createdAt: mergedQuotation.createdAt,
-                updatedAt: mergedQuotation.updatedAt,
-                validUntil: mergedQuotation.validUntil,
-                remaining: fullData.remaining ?? (quotation as Quotation & { remaining?: number }).remaining,
-                remainingAmount:
-                  fullData.remainingAmount ??
-                  (quotation as Quotation & { remainingAmount?: number }).remainingAmount,
-                paymentMode: fullData.paymentMode || fullData.payment_mode || quotation.paymentMode,
-                paymentStatus: fullData.paymentStatus ?? quotation.paymentStatus,
-                bankName: fullData.bankName ?? fullData.bank_name ?? quotation.bankName,
-                bankIfsc: fullData.bankIfsc ?? fullData.bank_ifsc ?? quotation.bankIfsc,
-                dealer: fullData.dealer || quotation.dealer || null,
-                pricing: fullData.pricing ?? mergedQuotation.pricing,
-              } as Quotation & { pricing?: any }
-              
-              setFullQuotation(updatedQuotation)
-            } else {
-              // If API response doesn't have customer data, keep the quotation passed in
-              // (already set above)
-            }
-          })
-          .catch((error) => {
-            console.error("Error loading full quotation details:", error)
-            // Keep the original quotation (already set above) if API call fails
-            // Don't show error toast as the data is already visible
-          })
-          .finally(() => {
-            setIsLoadingDetails(false)
-          })
-      } else {
-        // Not using API or no quotation ID - data already set above
+    if (!open || !quotation?.id) {
+      if (!open) {
+        setFullQuotation(null)
+        setPdfExportData(null)
         setIsLoadingDetails(false)
       }
-    } else if (!open) {
-      // Reset when dialog closes
-      setFullQuotation(null)
-      setPdfExportData(null)
-      setIsLoadingDetails(false)
+      return
     }
-  }, [quotation, open, useApi])
+
+    const quotationId = quotation.id
+    const listSnapshot = quotation
+    setFullQuotation((prev) => (prev?.id === quotationId ? prev : listSnapshot))
+    setIsLoadingDetails(true)
+
+    if (!useApi) {
+      setFullQuotation(listSnapshot)
+      setIsLoadingDetails(false)
+      return
+    }
+
+    let cancelled = false
+    api.quotations
+      .getById(quotationId)
+      .then((fullData) => {
+        if (cancelled || !fullData) return
+        const customerData = fullData.customer || listSnapshot.customer || {}
+        const address = customerData.address || {}
+        const mergedQuotation = applyQuotationDetailToRow(
+          {
+            ...listSnapshot,
+            products: mergeQuotationProductsForDisplay(listSnapshot),
+          },
+          fullData,
+        )
+        const updatedQuotation = {
+          ...mergedQuotation,
+          customer: {
+            ...(customerData.id ? { id: customerData.id } : {}),
+            firstName: customerData.firstName || listSnapshot.customer?.firstName || "",
+            lastName: customerData.lastName || listSnapshot.customer?.lastName || "",
+            mobile: customerData.mobile || listSnapshot.customer?.mobile || "",
+            email: customerData.email || listSnapshot.customer?.email || "",
+            address: {
+              street: address.street || "",
+              city: address.city || "",
+              state: address.state || "",
+              pincode: address.pincode || "",
+            },
+          },
+          customerId: fullData.customerId || (customerData.id ? customerData.id : undefined),
+          createdAt: mergedQuotation.createdAt,
+          updatedAt: mergedQuotation.updatedAt,
+          validUntil: mergedQuotation.validUntil,
+          remaining: fullData.remaining ?? (listSnapshot as Quotation & { remaining?: number }).remaining,
+          remainingAmount:
+            fullData.remainingAmount ??
+            (listSnapshot as Quotation & { remainingAmount?: number }).remainingAmount,
+          paymentMode: fullData.paymentMode || fullData.payment_mode || listSnapshot.paymentMode,
+          paymentStatus: fullData.paymentStatus ?? listSnapshot.paymentStatus,
+          bankName: fullData.bankName ?? fullData.bank_name ?? listSnapshot.bankName,
+          bankIfsc: fullData.bankIfsc ?? fullData.bank_ifsc ?? listSnapshot.bankIfsc,
+          dealer: fullData.dealer || listSnapshot.dealer || null,
+          pricing: fullData.pricing ?? mergedQuotation.pricing,
+          // Prefer API products (HDGI etc.) over stale list snapshot.
+          products: mergeQuotationProductsForDisplay({
+            ...mergedQuotation,
+            products: fullData.products || mergedQuotation.products,
+            quotationProduct: fullData.quotationProduct || fullData.products,
+          }),
+        } as Quotation & { pricing?: any }
+
+        setFullQuotation(updatedQuotation)
+        onQuotationUpdated?.(updatedQuotation)
+      })
+      .catch((error) => {
+        console.error("Error loading full quotation details:", error)
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingDetails(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [quotation?.id, open, useApi])
 
   useEffect(() => {
     if (fullQuotation) {
@@ -1982,7 +1993,24 @@ export function QuotationDetailsDialog({ quotation, open, onOpenChange }: Quotat
                     )
                     
                     if (productsResponse) {
-                      const savedProducts = displayProducts
+                      // Prefer server products so HDGI/Mono round-trip wins over stale list GI.
+                      const apiProducts =
+                        (productsResponse as { products?: ProductSelection; data?: { products?: ProductSelection } })
+                          ?.products ||
+                        (productsResponse as { data?: { products?: ProductSelection } })?.data?.products
+                      const savedProducts = restoreDcrPackageDisplayForForm({
+                        ...displayProducts,
+                        ...(apiProducts || {}),
+                        structureType:
+                          apiProducts?.structureType ||
+                          displayProducts.structureType ||
+                          updatedProducts.structureType,
+                        structureSize:
+                          apiProducts?.structureSize ||
+                          displayProducts.structureSize ||
+                          updatedProducts.structureSize,
+                        ...buildPdfDisplayFlagsPayload(displayProducts),
+                      })
                       // Update pricing with calculated subtotal and discount amount (not percentage)
                       const pricingResponse = await api.quotations.updatePricing(displayQuotation.id, {
                         subtotal: calculatedSubtotal,
@@ -2012,6 +2040,7 @@ export function QuotationDetailsDialog({ quotation, open, onOpenChange }: Quotat
                           ),
                         }
                         setFullQuotation(updatedQuotation)
+                        onQuotationUpdated?.(updatedQuotation)
                         
                         toast({
                           title: "Success",
@@ -2028,6 +2057,7 @@ export function QuotationDetailsDialog({ quotation, open, onOpenChange }: Quotat
                           ...mergeQuotationTimestampsFromApi(displayQuotation, productsResponse),
                         }
                         setFullQuotation(updatedQuotation)
+                        onQuotationUpdated?.(updatedQuotation)
                         refreshSystemHistoryUi(displayQuotation.id)
                         
                         toast({
@@ -2054,6 +2084,7 @@ export function QuotationDetailsDialog({ quotation, open, onOpenChange }: Quotat
                       ...mergeQuotationTimestampsFromApi(displayQuotation),
                     }
                     setFullQuotation(updatedQuotation)
+                    onQuotationUpdated?.(updatedQuotation)
                     refreshSystemHistoryUi(displayQuotation.id)
                     
                     toast({

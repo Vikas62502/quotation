@@ -349,3 +349,73 @@ export function statusLabel(status: DealerPaymentStatus): string {
   if (status === "partial") return "Partial"
   return "Pending"
 }
+
+/** Metering / ops: cash vs loan collection due (not Pending/Partial/Completed). */
+export type CollectionDueStatus =
+  | "collected"
+  | "loan_remaining"
+  | "cash_due"
+  | "cash_and_loan_remaining"
+  | "amount_due"
+
+export function getCollectionDueStatus(
+  row: Pick<
+    DealerPaymentRow,
+    "paymentType" | "paymentStatus" | "remainingAmount" | "loanRemaining" | "cashRemaining"
+  >,
+): CollectionDueStatus {
+  if (row.remainingAmount <= 0 || row.paymentStatus === "completed") return "collected"
+
+  const loanDue = row.loanRemaining > 0
+  const cashDue = row.cashRemaining > 0
+
+  if (row.paymentType === "mix") {
+    if (loanDue && cashDue) return "cash_and_loan_remaining"
+    if (loanDue) return "loan_remaining"
+    if (cashDue) return "cash_due"
+    return "amount_due"
+  }
+  if (row.paymentType === "loan") return loanDue || row.remainingAmount > 0 ? "loan_remaining" : "collected"
+  if (row.paymentType === "cash") return cashDue || row.remainingAmount > 0 ? "cash_due" : "collected"
+  return "amount_due"
+}
+
+export function collectionDueStatusLabel(status: CollectionDueStatus): string {
+  if (status === "collected") return "Collected"
+  if (status === "loan_remaining") return "Loan remaining"
+  if (status === "cash_due") return "Cash due"
+  if (status === "cash_and_loan_remaining") return "Cash + loan remaining"
+  return "Amount due"
+}
+
+export function collectionDueBadgeClass(status: CollectionDueStatus): string {
+  if (status === "collected") return "bg-emerald-100 text-emerald-800 border-emerald-200"
+  if (status === "cash_and_loan_remaining") return "bg-red-100 text-red-800 border-red-300"
+  if (status === "loan_remaining") return "bg-amber-100 text-amber-900 border-amber-300"
+  if (status === "cash_due") return "bg-orange-100 text-orange-800 border-orange-300"
+  return "bg-red-100 text-red-800 border-red-300"
+}
+
+export function formatInrCompact(amount: number): string {
+  return `₹${Math.round(Math.max(0, amount)).toLocaleString("en-IN")}`
+}
+
+/** One-line remaining breakdown for metering modals / amount cells. */
+export function formatCollectionRemainingLines(
+  row: Pick<DealerPaymentRow, "paymentType" | "remainingAmount" | "loanRemaining" | "cashRemaining">,
+): { totalLabel: string; sideLabel?: string } {
+  const totalLabel = `Remaining ${formatInrCompact(row.remainingAmount)}`
+  if (row.paymentType === "mix") {
+    return {
+      totalLabel,
+      sideLabel: `Loan ${formatInrCompact(row.loanRemaining)} · Cash ${formatInrCompact(row.cashRemaining)}`,
+    }
+  }
+  if (row.paymentType === "loan" && row.loanRemaining > 0) {
+    return { totalLabel, sideLabel: `Loan remaining ${formatInrCompact(row.loanRemaining)}` }
+  }
+  if (row.paymentType === "cash" && row.cashRemaining > 0) {
+    return { totalLabel, sideLabel: `Cash due ${formatInrCompact(row.cashRemaining)}` }
+  }
+  return { totalLabel }
+}

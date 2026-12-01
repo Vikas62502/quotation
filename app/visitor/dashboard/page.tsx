@@ -87,6 +87,7 @@ interface Visit {
   unit?: "feet" | "cm"
   rowDiagramImage?: string
   meterImage?: string
+  geotagImage?: string
   images?: string[]
   visitors?: Array<{
     visitorId: string
@@ -364,6 +365,18 @@ const mapVisitApiRecord = (
             visit?.documents?.meter_photo,
         )
       : undefined,
+    geotagImage: includeDetails
+      ? normalizeMediaUrl(
+          visit?.geotagImage ||
+            visit?.geotag_image ||
+            completion.geotagImage ||
+            completion.geotag_image ||
+            visit?.documents?.geotagImage ||
+            visit?.documents?.geotag_image ||
+            visit?.documents?.visitorGeotagImage ||
+            visit?.documents?.visitor_geotag_image,
+        )
+      : undefined,
     images: includeDetails ? extractImageList(visit) : undefined,
     visitors: rawVisitors
       .map((item: any) => ({
@@ -473,6 +486,7 @@ export default function VisitorDashboardPage() {
   const [imagePreviews, setImagePreviews] = useState<string[]>([])
   const [rowDiagramPreview, setRowDiagramPreview] = useState<string | null>(null)
   const [meterImagePreview, setMeterImagePreview] = useState<string | null>(null)
+  const [geotagImagePreview, setGeotagImagePreview] = useState<string | null>(null)
   /** Count of site images already on the visit when the complete dialog opens (URL strings). */
   const [persistedSiteImageCount, setPersistedSiteImageCount] = useState(0)
   const [reason, setReason] = useState("")
@@ -816,7 +830,9 @@ export default function VisitorDashboardPage() {
       setImagePreviews(targetVisit.images || [])
       setPersistedSiteImageCount(targetVisit.images?.length ?? 0)
       setRowDiagramPreview(targetVisit.rowDiagramImage || null)
+      // Never fall back meter/geotag to site images — keep uploads distinct.
       setMeterImagePreview(targetVisit.meterImage || null)
+      setGeotagImagePreview(targetVisit.geotagImage || null)
       setCompleteNotes(targetVisit.notes || "")
       setCompleteDialogOpen(true)
     } else {
@@ -904,6 +920,7 @@ export default function VisitorDashboardPage() {
         frontLegFeet: front || undefined,
         rowDiagramImage: rowDiagramPreview || undefined,
         meterImage: meterImagePreview || undefined,
+        geotagImage: geotagImagePreview || undefined,
         images: allImages.length > 0 ? allImages : undefined,
         notes: completeNotes.trim() || undefined,
       }
@@ -921,6 +938,7 @@ export default function VisitorDashboardPage() {
           notes: completeNotes.trim() || undefined,
           ...(rowDiagramPreview ? { rowDiagramImage: rowDiagramPreview } : {}),
           ...(meterImagePreview ? { meterImage: meterImagePreview } : {}),
+          ...(geotagImagePreview ? { geotagImage: geotagImagePreview } : {}),
         })
       } else {
         // Local-only mode fallback
@@ -1181,6 +1199,36 @@ export default function VisitorDashboardPage() {
     setMeterImagePreview(null)
   }
 
+  const handleGeotagImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ""
+    if (!file) return
+
+    if (useApi && selectedVisit) {
+      setIsUploadingCompleteAsset(true)
+      try {
+        const uploadedUrl = await api.visits.uploadCompletionAsset(selectedVisit.id, "geotagImage", file)
+        setGeotagImagePreview(uploadedUrl)
+      } catch (error) {
+        toast({
+          title: "Geotag image upload failed",
+          description: apiErrorToUserMessage(error),
+          variant: "destructive",
+        })
+      } finally {
+        setIsUploadingCompleteAsset(false)
+      }
+      return
+    }
+
+    const reader = new FileReader()
+    reader.onload = (ev) => setGeotagImagePreview(ev.target?.result as string)
+    reader.readAsDataURL(file)
+  }
+
+  const clearGeotagImage = () => {
+    setGeotagImagePreview(null)
+  }
 
   const getStatusColor = (status?: VisitStatus) => {
     switch (status) {
@@ -1845,6 +1893,7 @@ export default function VisitorDashboardPage() {
                 visitDetails.frontLegFeet != null ||
                 visitDetails.rowDiagramImage ||
                 visitDetails.meterImage ||
+                visitDetails.geotagImage ||
                 (visitDetails.images && visitDetails.images.length > 0)) ? (
                 <div className="rounded-lg border border-blue-200 bg-blue-50/60 p-4 space-y-4">
                   <div className="flex items-center gap-2">
@@ -1912,6 +1961,19 @@ export default function VisitorDashboardPage() {
                           <img
                             src={visitDetails.meterImage}
                             alt="Meter"
+                            className="max-h-44 rounded-md border bg-white object-contain"
+                          />
+                        </a>
+                      </div>
+                    ) : null}
+
+                    {visitDetails.geotagImage ? (
+                      <div>
+                        <p className="text-xs text-muted-foreground mb-2">Geotag image of visitor</p>
+                        <a href={visitDetails.geotagImage} target="_blank" rel="noreferrer">
+                          <img
+                            src={visitDetails.geotagImage}
+                            alt="Visitor geotag"
                             className="max-h-44 rounded-md border bg-white object-contain"
                           />
                         </a>
@@ -2219,6 +2281,55 @@ export default function VisitorDashboardPage() {
             </div>
 
             <div>
+              <Label htmlFor="geotag-image-upload">Geotag image of visitor *</Label>
+              <div className="mt-2 border-2 border-dashed border-sky-200 bg-gradient-to-b from-white to-sky-50/40 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <p className="text-sm text-muted-foreground">
+                  Upload visitor geotag photo at site (PNG, JPG up to 10MB). Kept separate from site and meter images.
+                </p>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Input
+                    id="geotag-image-upload"
+                    type="file"
+                    accept="image/*,.heic,.heif"
+                    onChange={handleGeotagImageUpload}
+                    disabled={isUploadingCompleteAsset}
+                    className="hidden"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isUploadingCompleteAsset}
+                    onClick={() => document.getElementById("geotag-image-upload")?.click()}
+                  >
+                    <Upload className="w-4 h-4 mr-2" />
+                    {isUploadingCompleteAsset ? "Uploading..." : "Select"}
+                  </Button>
+                  {geotagImagePreview && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={isUploadingCompleteAsset}
+                      onClick={clearGeotagImage}
+                    >
+                      Remove
+                    </Button>
+                  )}
+                </div>
+              </div>
+              {geotagImagePreview && (
+                <div className="mt-3 relative inline-block group">
+                  <img
+                    src={geotagImagePreview}
+                    alt="Geotag image preview"
+                    className="max-h-40 rounded-lg border object-contain"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div>
               <Label htmlFor="complete-notes">Notes (Optional)</Label>
               <Textarea
                 id="complete-notes"
@@ -2247,7 +2358,8 @@ export default function VisitorDashboardPage() {
                   !backLegFeet ||
                   !frontLegFeet ||
                   imagePreviews.length === 0 ||
-                  !meterImagePreview
+                  !meterImagePreview ||
+                  !geotagImagePreview
                 }
                 className="border border-sky-200 bg-gradient-to-r from-sky-100 to-cyan-50 text-sky-900 hover:from-sky-200 hover:to-cyan-100"
               >

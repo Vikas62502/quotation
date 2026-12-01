@@ -51,7 +51,7 @@ The frontend has been updated to use **only API data** (no dummy data fallbacks)
       "sizes": ["3kW", "5kW", "6kW", "8kW", "10kW", "15kW", "20kW", "25kW"]
     },
     "structures": {
-      "types": ["GI Structure", "Aluminum Structure", "MS Structure"],
+      "types": ["GI Structure", "HDGI Structure", "Mono Rail"],
       "sizes": ["1kW", "2kW", "3kW", "5kW", "10kW", "15kW", "20kW"]
     },
     "meters": {
@@ -127,7 +127,7 @@ The frontend has been updated to use **only API data** (no dummy data fallbacks)
       "sizes": ["3kW", "5kW", "6kW", "8kW", "10kW", "15kW", "20kW", "25kW"]
     },
     "structures": {
-      "types": ["GI Structure", "Aluminum Structure", "MS Structure"],
+      "types": ["GI Structure", "HDGI Structure", "Mono Rail"],
       "sizes": ["1kW", "2kW", "3kW", "5kW", "10kW", "15kW", "20kW"]
     },
     "meters": {
@@ -206,7 +206,7 @@ Content-Type: application/json
     "sizes": ["3kW", "5kW", "6kW", "8kW", "10kW", "15kW", "20kW", "25kW"]
   },
   "structures": {
-    "types": ["GI Structure", "Aluminum Structure", "MS Structure"],
+    "types": ["GI Structure", "HDGI Structure", "Mono Rail"],
     "sizes": ["1kW", "2kW", "3kW", "5kW", "10kW", "15kW", "20kW"]
   },
   "meters": {
@@ -255,7 +255,7 @@ Content-Type: application/json
       "sizes": ["3kW", "5kW", "6kW", "8kW", "10kW", "15kW", "20kW", "25kW"]
     },
     "structures": {
-      "types": ["GI Structure", "Aluminum Structure", "MS Structure"],
+      "types": ["GI Structure", "HDGI Structure", "Mono Rail"],
       "sizes": ["1kW", "2kW", "3kW", "5kW", "10kW", "15kW", "20kW"]
     },
     "meters": {
@@ -724,7 +724,7 @@ curl -X PUT http://localhost:3050/api/config/products \
       "sizes": ["3kW", "5kW", "6kW", "8kW", "10kW"]
     },
     "structures": {
-      "types": ["GI Structure", "Aluminum Structure"],
+      "types": ["GI Structure", "HDGI Structure", "Mono Rail"],
       "sizes": ["1kW", "2kW", "3kW", "5kW"]
     },
     "meters": {

@@ -51,6 +51,8 @@ import { useProductCatalog } from "@/lib/use-product-catalog"
 import {
   buildInverterBrandDropdownOptions,
   buildStructureTypeDropdownOptions,
+  isUserPinnedStructureType,
+  normalizeStructureTypeForPersist,
   QUOTATION_AS_PER_THE_SET_LABEL,
   isAsPerTheSetLabel,
   isPanelRowComplete,
@@ -307,12 +309,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
   const inverterTypesList = catalog?.inverters?.types || []
   const inverterSizesList = catalog?.inverters?.sizes || []
   const inverterBrandsList = buildInverterBrandDropdownOptions(catalog?.inverters?.brands)
-  const structureTypesList = buildStructureTypeDropdownOptions(catalog?.structures?.types)
   // Get structure sizes from pricing tables instead of catalog
   const structureSizesList = getAvailableStructureSizes(pricingTables || undefined)
-  const meterBrandsList = buildMeterBrandDropdownOptions(catalog?.meters?.brands)
   const cableBrandsList = catalog?.cables?.brands || []
-  const cableSizesList = catalog?.cables?.sizes || []
   const emptyProductDefaults: ProductSelection = {
       phase: "",
       systemType: DEFAULT_QUOTATION_SYSTEM_TYPE,
@@ -358,6 +357,28 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
     initialData ? restoreDcrPackageDisplayForForm(initialData) : emptyProductDefaults,
   )
 
+  const structureTypesList = useMemo(
+    () => buildStructureTypeDropdownOptions(catalog?.structures?.types, formData.structureType),
+    [catalog?.structures?.types, formData.structureType],
+  )
+
+  const meterBrandsList = useMemo(
+    () => buildMeterBrandDropdownOptions(catalog?.meters?.brands, formData.meterBrand),
+    [catalog?.meters?.brands, formData.meterBrand],
+  )
+
+  const cableSizesList = useMemo(() => {
+    const sizes = [...(catalog?.cables?.sizes || [])]
+    for (const size of [formData.acCableSize, formData.dcCableSize]) {
+      const trimmed = String(size || "").trim()
+      if (!trimmed) continue
+      if (!sizes.some((s) => String(s).trim().toLowerCase() === trimmed.toLowerCase())) {
+        sizes.push(trimmed)
+      }
+    }
+    return sizes
+  }, [catalog?.cables?.sizes, formData.acCableSize, formData.dcCableSize])
+
   // Use catalog brands + current form brands (Premier Energy for Crompton set)
   const panelBrandsList = useMemo(() => {
     const brands = [...(catalog?.panels?.brands || [])]
@@ -392,6 +413,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
       initialData.dcrPanelBrand,
       initialData.dcrPanelSize,
       initialData.dcrPanelQuantity,
+      initialData.structureType,
       initialData.structureSize,
       initialData.inverterSize,
       initialData.systemPrice,
@@ -427,15 +449,26 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
       const keepLocalEarthing =
         appliedEarthingKeyRef.current != null &&
         appliedEarthingKeyRef.current === incomingEarthingKey
-      if (keepLocalEarthing) {
-        return {
-          ...restored,
-          earthingWireSize: prev.earthingWireSize,
-          earthingWireBrand: prev.earthingWireBrand,
-        }
+      // Parent snapshot often still has GI while the dealer already picked HDGI/Mono.
+      const keepLocalStructure =
+        isUserPinnedStructureType(prev.structureType) &&
+        !isUserPinnedStructureType(restored.structureType) &&
+        normalizeStructureTypeForPersist(prev.structureType) !==
+          normalizeStructureTypeForPersist(restored.structureType)
+      const next = {
+        ...restored,
+        ...(keepLocalEarthing
+          ? {
+              earthingWireSize: prev.earthingWireSize,
+              earthingWireBrand: prev.earthingWireBrand,
+            }
+          : {}),
+        ...(keepLocalStructure ? { structureType: prev.structureType } : {}),
       }
-      appliedEarthingKeyRef.current = incomingEarthingKey
-      return restored
+      if (!keepLocalEarthing) {
+        appliedEarthingKeyRef.current = incomingEarthingKey
+      }
+      return next
     })
     if (
       restored.systemType === "dcr" &&
@@ -518,18 +551,43 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
     setHasSelectedBothConfig(false)
   }, [formData.systemType, initialData?.systemType])
 
-  // When loading initialData (editing), show fields if config is already populated
+  // When loading initialData (editing), show Meter & Cables / structure even if browse was never clicked.
   useEffect(() => {
-    if (initialData?.systemType === "non-dcr" && (initialData.panelBrand || initialData.panelSize || initialData.inverterSize)) {
+    const hasStandardBits = Boolean(
+      initialData?.panelBrand ||
+        initialData?.panelSize ||
+        initialData?.inverterSize ||
+        initialData?.meterBrand ||
+        initialData?.structureType ||
+        initialData?.acCableSize,
+    )
+    if (initialData?.systemType === "non-dcr" && hasStandardBits) {
       setHasSelectedNonDcrConfig(true)
     }
-    if (initialData?.systemType === "dcr" && (initialData.panelBrand || initialData.panelSize || initialData.inverterSize)) {
+    if (initialData?.systemType === "dcr" && hasStandardBits) {
       setHasSelectedDcrConfig(true)
     }
-    if (initialData?.systemType === "both" && (initialData.dcrPanelBrand || initialData.nonDcrPanelBrand || initialData.inverterSize)) {
+    if (
+      initialData?.systemType === "both" &&
+      (initialData.dcrPanelBrand ||
+        initialData.nonDcrPanelBrand ||
+        initialData.inverterSize ||
+        initialData.meterBrand ||
+        initialData.structureType)
+    ) {
       setHasSelectedBothConfig(true)
     }
-  }, [initialData?.systemType, initialData?.panelBrand, initialData?.panelSize, initialData?.inverterSize, initialData?.dcrPanelBrand, initialData?.nonDcrPanelBrand])
+  }, [
+    initialData?.systemType,
+    initialData?.panelBrand,
+    initialData?.panelSize,
+    initialData?.inverterSize,
+    initialData?.dcrPanelBrand,
+    initialData?.nonDcrPanelBrand,
+    initialData?.meterBrand,
+    initialData?.structureType,
+    initialData?.acCableSize,
+  ])
 
   // Determine phase based on system size and inverter size (BOTH: user-selectable, default 3-Phase)
   let systemSizeForPhase = ""
@@ -630,9 +688,22 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
     )
     return `${closest.num}W`
   }
+  const resolveStructureTypeAfterPackageFill = (
+    prevType: string | undefined,
+    packageType: string | undefined,
+  ): string => {
+    if (isUserPinnedStructureType(prevType)) {
+      return normalizeStructureTypeForPersist(prevType)
+    }
+    return normalizeStructureTypeForPersist(packageType) || packageType || prevType || "GI Structure"
+  }
+
   const updateFormData = <K extends keyof ProductSelection>(field: K, value: ProductSelection[K]) => {
     setFormData((prev) => {
-      const next = { ...prev, [field]: value }
+      const next = {
+        ...prev,
+        [field]: field === "structureType" ? (normalizeStructureTypeForPersist(String(value || "")) || value) : value,
+      }
       if (
         (field === "inverterSize" || field === "structureSize") &&
         String(prev.systemType || "").toLowerCase() === "non-dcr"
@@ -1007,6 +1078,10 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
         const updated = {
           ...prev,
           ...preFilledData,
+          structureType: resolveStructureTypeAfterPackageFill(
+            prev.structureType,
+            preFilledData.structureType,
+          ),
           phase: effPhase,
           // Override panel quantities for BOTH system
           dcrPanelBrand: systemConfig.panelBrand,
@@ -1136,6 +1211,10 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
         const updated = {
           ...prev,
           ...preFilledData,
+          structureType: resolveStructureTypeAfterPackageFill(
+            prev.structureType,
+            preFilledData.structureType,
+          ),
           phase: effPhase,
           panelSize: panelSizeToSet,
           acdb: acdbForPhase,
@@ -1291,6 +1370,10 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
         const updated = {
           ...prev,
           ...preFilledData,
+          structureType: resolveStructureTypeAfterPackageFill(
+            prev.structureType,
+            preFilledData.structureType,
+          ),
           ...inaMarkers,
           ...cromptonMarkers,
           phase: effPhase,
@@ -1377,7 +1460,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
           : isCromptonSet
             ? (config.inverterSize || config.systemSize || "3kW")
             : config.inverterSize,
-        structureType: "GI Structure",
+        structureType: resolveStructureTypeAfterPackageFill(prev.structureType, "GI Structure"),
         structureSize: config.systemSize,
         acdb: isTataPackage ? DCR_AS_PER_THE_SET : cromptonAcdb,
         dcdb: isTataPackage ? DCR_AS_PER_THE_SET : cromptonDcdb,
@@ -1528,6 +1611,8 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
           ...formData,
           systemType: effectiveSystemType,
           phase: formData.phase || currentPhase,
+          structureType:
+            normalizeStructureTypeForPersist(formData.structureType) || formData.structureType,
           stateSubsidy: formData.pdfCommercialSet ? 0 : Number(formData.stateSubsidy) || 0,
           centralSubsidy: formData.pdfCommercialSet ? 0 : Number(formData.centralSubsidy) || 0,
           // Persist unchecked explicitly so reopen / PDF never revive INA 500–600W.
@@ -1547,9 +1632,19 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
   const showCustomizeFields = formData.systemType === "customize"
   const showStandardFields =
     effectiveSystemType && !showCustomizeFields && !showBothFields
+  const hasPackageOrSavedProducts = Boolean(
+    formData.meterBrand ||
+      formData.structureType ||
+      formData.inverterBrand ||
+      formData.panelBrand ||
+      formData.dcrPanelBrand ||
+      formData.nonDcrPanelBrand ||
+      formData.acCableSize,
+  )
   const hasSelectedStandardConfig =
-    (effectiveSystemType === "non-dcr" && hasSelectedNonDcrConfig) ||
-    (effectiveSystemType === "dcr" && hasSelectedDcrConfig)
+    (effectiveSystemType === "non-dcr" && (hasSelectedNonDcrConfig || hasPackageOrSavedProducts)) ||
+    (effectiveSystemType === "dcr" && (hasSelectedDcrConfig || hasPackageOrSavedProducts))
+  const showBothMeterCables = hasSelectedBothConfig || (showBothFields && hasPackageOrSavedProducts)
   /** Commercial PDF set: hide subsidy inputs (also omit from proposal PDF). */
   const showSubsidyFields = !Boolean(formData.pdfCommercialSet)
 
@@ -1972,7 +2067,10 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   <div>
                     <Label>Structure Type</Label>
-                    <Select value={formData.structureType} onValueChange={(v) => updateFormData("structureType", v)}>
+                    <Select
+                      value={formData.structureType || undefined}
+                      onValueChange={(v) => updateFormData("structureType", v)}
+                    >
                       <SelectTrigger>
                         <SelectValue placeholder="Select type" />
                       </SelectTrigger>
@@ -1999,7 +2097,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
               )}
 
               {/* Meter & Cables for Both */}
-              {hasSelectedBothConfig && (
+              {showBothMeterCables && (
               <>
               <div className="border-t border-border pt-4 sm:pt-6">
                 <div className="flex items-center gap-2 mb-4">
@@ -2011,7 +2109,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
                   <div>
                     <Label>Meter Brand</Label>
-                    <Select value={formData.meterBrand} onValueChange={(v) => updateFormData("meterBrand", v)}>
+                    <Select value={formData.meterBrand || undefined} onValueChange={(v) => updateFormData("meterBrand", v)}>
                       <SelectTrigger>
                         <SelectValue placeholder="Select brand" />
                       </SelectTrigger>
@@ -2026,7 +2124,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
                   </div>
                   <div>
                     <Label>AC Cable Brand</Label>
-                    <Select value={formData.acCableBrand} onValueChange={(v) => updateFormData("acCableBrand", v)}>
+                    <Select value={formData.acCableBrand || undefined} onValueChange={(v) => updateFormData("acCableBrand", v)}>
                       <SelectTrigger>
                         <SelectValue placeholder="Select brand" />
                       </SelectTrigger>
@@ -2041,7 +2139,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
                   </div>
                   <div>
                     <Label>AC Cable Size</Label>
-                    <Select value={formData.acCableSize} onValueChange={(v) => updateFormData("acCableSize", v)}>
+                    <Select value={formData.acCableSize || undefined} onValueChange={(v) => updateFormData("acCableSize", v)}>
                       <SelectTrigger>
                         <SelectValue placeholder="Select size" />
                       </SelectTrigger>
@@ -2618,7 +2716,10 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   <div>
                     <Label>Structure Type</Label>
-                    <Select value={formData.structureType} onValueChange={(v) => updateFormData("structureType", v)}>
+                    <Select
+                      value={formData.structureType || undefined}
+                      onValueChange={(v) => updateFormData("structureType", v)}
+                    >
                       <SelectTrigger>
                         <SelectValue placeholder="Select type" />
                       </SelectTrigger>
@@ -2657,7 +2758,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
                   <div>
                     <Label>Meter Brand</Label>
-                    <Select value={formData.meterBrand} onValueChange={(v) => updateFormData("meterBrand", v)}>
+                    <Select value={formData.meterBrand || undefined} onValueChange={(v) => updateFormData("meterBrand", v)}>
                       <SelectTrigger>
                         <SelectValue placeholder="Select brand" />
                       </SelectTrigger>
@@ -2672,7 +2773,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
                   </div>
                   <div>
                     <Label>AC Cable Brand</Label>
-                    <Select value={formData.acCableBrand} onValueChange={(v) => updateFormData("acCableBrand", v)}>
+                    <Select value={formData.acCableBrand || undefined} onValueChange={(v) => updateFormData("acCableBrand", v)}>
                       <SelectTrigger>
                         <SelectValue placeholder="Select brand" />
                       </SelectTrigger>
@@ -2687,7 +2788,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
                   </div>
                   <div>
                     <Label>AC Cable Size</Label>
-                    <Select value={formData.acCableSize} onValueChange={(v) => updateFormData("acCableSize", v)}>
+                    <Select value={formData.acCableSize || undefined} onValueChange={(v) => updateFormData("acCableSize", v)}>
                       <SelectTrigger>
                         <SelectValue placeholder="Select size" />
                       </SelectTrigger>
@@ -3127,7 +3228,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
                       <div>
                         <Label>Structure Type</Label>
                         <Select
-                          value={formData.structureType}
+                          value={formData.structureType || undefined}
                           onValueChange={(v) => updateFormData("structureType", v)}
                         >
                           <SelectTrigger>
@@ -3164,7 +3265,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                       <div>
                         <Label>Meter Brand</Label>
-                        <Select value={formData.meterBrand} onValueChange={(v) => updateFormData("meterBrand", v)}>
+                        <Select value={formData.meterBrand || undefined} onValueChange={(v) => updateFormData("meterBrand", v)}>
                           <SelectTrigger>
                             <SelectValue placeholder="Select brand" />
                           </SelectTrigger>
@@ -3179,7 +3280,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
                       </div>
                       <div>
                         <Label>AC Cable Brand</Label>
-                        <Select value={formData.acCableBrand} onValueChange={(v) => updateFormData("acCableBrand", v)}>
+                        <Select value={formData.acCableBrand || undefined} onValueChange={(v) => updateFormData("acCableBrand", v)}>
                           <SelectTrigger>
                             <SelectValue placeholder="Select brand" />
                           </SelectTrigger>
@@ -3194,7 +3295,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
                       </div>
                       <div>
                         <Label>AC Cable Size</Label>
-                        <Select value={formData.acCableSize} onValueChange={(v) => updateFormData("acCableSize", v)}>
+                        <Select value={formData.acCableSize || undefined} onValueChange={(v) => updateFormData("acCableSize", v)}>
                           <SelectTrigger>
                             <SelectValue placeholder="Select size" />
                           </SelectTrigger>

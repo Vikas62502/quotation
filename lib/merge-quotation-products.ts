@@ -314,7 +314,15 @@ export function mergeQuotationProductSources(raw: unknown): QuotationProductsPha
       : nested?.pricing && typeof nested.pricing === "object" && !Array.isArray(nested.pricing)
         ? (nested.pricing as RecordLike)
         : null
-  if (pricing) merged = { ...merged, ...pickProductFieldsFromRecord(pricing) }
+  // Pricing may carry package defaults (always GI). Never let that clobber a saved HDGI/Mono type.
+  if (pricing) {
+    const pricingFields = pickProductFieldsFromRecord(pricing)
+    const keptStructureType = merged.structureType
+    const keptStructureSize = merged.structureSize
+    merged = { ...merged, ...pricingFields }
+    if (keptStructureType) merged.structureType = keptStructureType
+    if (keptStructureSize) merged.structureSize = keptStructureSize
+  }
 
   const customPanelsRows = record.customPanels ?? record.custom_panels ?? nested?.customPanels ?? nested?.custom_panels
   if (Array.isArray(customPanelsRows) && customPanelsRows.length > 0) {

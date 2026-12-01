@@ -2666,6 +2666,7 @@ export const api = {
         frontLegFeet?: number
         rowDiagramImage?: string
         meterImage?: string
+        geotagImage?: string
       },
     ) => {
       return apiRequest(`/visits/${visitId}/complete`, {
@@ -2693,10 +2694,12 @@ export const api = {
         existingImages?: string[]
         existingRowDiagramImage?: string
         existingMeterImage?: string
+        existingGeotagImage?: string
       },
       siteImageFiles: File[],
       rowDiagramFile?: File | null,
       meterImageFile?: File | null,
+      geotagImageFile?: File | null,
     ) => {
       const formData = new FormData()
       formData.append("length", String(completeData.length))
@@ -2718,6 +2721,9 @@ export const api = {
       if (completeData.existingMeterImage) {
         formData.append("existingMeterImage", completeData.existingMeterImage)
       }
+      if (completeData.existingGeotagImage) {
+        formData.append("existingGeotagImage", completeData.existingGeotagImage)
+      }
 
       siteImageFiles.forEach((file) => {
         formData.append("images", file)
@@ -2727,6 +2733,9 @@ export const api = {
       }
       if (meterImageFile) {
         formData.append("meterImage", meterImageFile)
+      }
+      if (geotagImageFile) {
+        formData.append("geotagImage", geotagImageFile)
       }
 
       const attempts = [
@@ -2756,7 +2765,7 @@ export const api = {
 
     uploadCompletionAsset: async (
       visitId: string,
-      field: "images" | "rowDiagramImage" | "meterImage",
+      field: "images" | "rowDiagramImage" | "meterImage" | "geotagImage",
       file: File,
     ): Promise<string> => {
       const formData = new FormData()
@@ -3260,6 +3269,35 @@ export const api = {
 
   // Metering APIs
   metering: {
+    /**
+     * Metering queue list (same stages as Admin → Metering).
+     * GET /metering/quotations?status=processing|approved|meter_installation_pending|mco
+     * No office-scope filter on backend — full Meter Pending set for metering JWTs.
+     */
+    getQueue: async (
+      params?: {
+        page?: number
+        limit?: number
+        status?: string
+        search?: string
+        includeMedia?: boolean
+        includeVisits?: boolean
+      },
+      options?: { suppressErrorLog?: boolean },
+    ) => {
+      const query = new URLSearchParams()
+      if (params?.page != null) query.set("page", String(params.page))
+      if (params?.limit != null) query.set("limit", String(params.limit))
+      if (params?.status) query.set("status", params.status)
+      if (params?.search) query.set("search", params.search)
+      if (params?.includeMedia != null) query.set("includeMedia", String(params.includeMedia))
+      if (params?.includeVisits != null) query.set("includeVisits", String(params.includeVisits))
+      const qs = query.toString()
+      return apiRequest(`/metering/quotations${qs ? `?${qs}` : ""}`, {
+        suppressErrorLog: options?.suppressErrorLog,
+      })
+    },
+
     /** Update metering workflow status/stage. */
     updateStatus: async (
       quotationId: string,
@@ -3337,6 +3375,9 @@ export const api = {
         netMeterNo?: string
         remarks?: string
         authorizedRepresentative?: string
+        /** Free-text loan / cash collection status (Meter Install Update). */
+        loanStatus?: string
+        cashStatus?: string
         /** Optional DISCOM office / site location for WCC Pending. */
         discomLocation?: string
         /** Meter Installation Pending photos. */
@@ -3357,6 +3398,14 @@ export const api = {
       if (payload.authorizedRepresentative) {
         formData.append("authorizedRepresentative", payload.authorizedRepresentative)
         formData.append("authorized_representative", payload.authorizedRepresentative)
+      }
+      if (payload.loanStatus != null) {
+        formData.append("loanStatus", payload.loanStatus)
+        formData.append("loan_status", payload.loanStatus)
+      }
+      if (payload.cashStatus != null) {
+        formData.append("cashStatus", payload.cashStatus)
+        formData.append("cash_status", payload.cashStatus)
       }
       if (payload.discomLocation) {
         formData.append("discomLocation", payload.discomLocation)

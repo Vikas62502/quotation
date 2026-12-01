@@ -211,7 +211,7 @@ export function AdminProjectEstimatedCost() {
   const reloadPricing = useCallback(async () => {
     const useApi = process.env.NEXT_PUBLIC_USE_API !== "false"
     if (!useApi) {
-      setPricing(loadCatalogComponentPricing())
+    setPricing(loadCatalogComponentPricing())
       return
     }
     try {
@@ -682,9 +682,9 @@ export function AdminProjectEstimatedCost() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" onClick={reloadPricing}>
-            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-            Refresh Price set
-          </Button>
+          <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+          Refresh Price set
+        </Button>
           <Button
             type="button"
             variant="outline"
@@ -695,8 +695,8 @@ export function AdminProjectEstimatedCost() {
             <Download className="mr-1.5 h-3.5 w-3.5" />
             Download PDF
           </Button>
-        </div>
       </div>
+        </div>
 
       <div className="space-y-4">
       <div className="rounded-xl border border-emerald-100 bg-white px-3 shadow-sm sm:px-4">
@@ -813,9 +813,9 @@ export function AdminProjectEstimatedCost() {
                           </Select>
                         </Field>
                         <Field label="Watt">
-                          <Input
-                            type="number"
-                            min={0}
+              <Input
+                type="number"
+                min={0}
                             className="h-9"
                             value={row.watt || ""}
                             onChange={(e) => {
@@ -846,9 +846,9 @@ export function AdminProjectEstimatedCost() {
                           />
                         </Field>
                         <Field label="Qty">
-                          <Input
-                            type="number"
-                            min={1}
+              <Input
+                type="number"
+                min={1}
                             className="h-9"
                             value={row.qty || ""}
                             onChange={(e) => {
@@ -875,7 +875,7 @@ export function AdminProjectEstimatedCost() {
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
-                        </div>
+            </div>
                       </div>
                     </div>
                   ))
@@ -935,9 +935,9 @@ export function AdminProjectEstimatedCost() {
                           />
                         </Field>
                         <Field label="kW">
-                          <Input
-                            type="number"
-                            min={0}
+              <Input
+                type="number"
+                min={0}
                             step="0.1"
                             className="h-9"
                             value={row.kw || ""}
@@ -1031,9 +1031,9 @@ export function AdminProjectEstimatedCost() {
                           </Select>
                         </Field>
                         <Field label="Price (₹)">
-                          <Input
-                            type="number"
-                            min={0}
+              <Input
+                type="number"
+                min={0}
                             step="0.01"
                             className="h-9 bg-muted/30"
                             value={row.price || ""}
@@ -1060,7 +1060,7 @@ export function AdminProjectEstimatedCost() {
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
-                        </div>
+            </div>
                       </div>
                     </div>
                   ))
@@ -1199,9 +1199,9 @@ export function AdminProjectEstimatedCost() {
                           {row.measurement === "kg" ? (
                             <>
                               <Field label="Weight (kg)">
-                                <Input
-                                  type="number"
-                                  min={0}
+              <Input
+                type="number"
+                min={0}
                                   step="0.1"
                                   className="h-9 bg-muted/30"
                                   value={row.weightKg || ""}
@@ -1220,9 +1220,9 @@ export function AdminProjectEstimatedCost() {
                                 />
                               </Field>
                               <Field label="Per kg (₹)">
-                                <Input
-                                  type="number"
-                                  min={0}
+              <Input
+                type="number"
+                min={0}
                                   step="0.01"
                                   className="h-9 bg-muted/30"
                                   value={row.perKgPrice || ""}
@@ -1298,8 +1298,8 @@ export function AdminProjectEstimatedCost() {
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>
-                          </div>
-                        </div>
+            </div>
+          </div>
                       </div>
                     )
                   })
@@ -1565,7 +1565,7 @@ export function AdminProjectEstimatedCost() {
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
-                        </div>
+          </div>
                       </div>
                     </div>
                   ))
@@ -1821,7 +1821,7 @@ export function AdminProjectEstimatedCost() {
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
-                        </div>
+          </div>
                       </div>
                     </div>
                   ))
@@ -1903,14 +1903,14 @@ function BrandSelect({
     >
       <SelectTrigger className="h-9">
         <SelectValue placeholder={options.length ? "Select brand" : "No brands in Price set"} />
-      </SelectTrigger>
+        </SelectTrigger>
       <SelectContent>
         {options.map((name) => (
           <SelectItem key={name} value={name}>
             {name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
   )
 }

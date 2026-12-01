@@ -66,56 +66,127 @@ export function buildInverterBrandDropdownOptions(catalogBrands?: string[]): str
 }
 
 /** Extra structure type always offered in the quotation form (catalog may only list GI). */
-export const QUOTATION_EXTRA_STRUCTURE_TYPE_OPTIONS = ["Mono Rail"] as const
+export const QUOTATION_EXTRA_STRUCTURE_TYPE_OPTIONS = ["Mono Rail", "HDGI Structure"] as const
 
 export function isMonoRealStructureType(type?: string | null): boolean {
   return /mono\s*(real|rail)/i.test(String(type || "").trim())
 }
 
-export function buildStructureTypeDropdownOptions(catalogTypes?: string[]): string[] {
+/** Hot-dip galvanized mount (HDGI) — distinct from GI; PDF uses Leg-72*72 without kW. */
+export function isHdgiStructureType(type?: string | null): boolean {
+  return /\bhdgi\b|hot\s*dip/i.test(String(type || "").trim())
+}
+
+/** Hot-dip or GI mount package (shared Leg-72*72 PDF lines). */
+export function isHdgiOrGiStructureType(type?: string | null): boolean {
+  const t = String(type || "").trim()
+  if (!t) return false
+  if (isMonoRealStructureType(t)) return false
+  return isHdgiStructureType(t) || /\bgi\s*structure\b|^gi$/i.test(t)
+}
+
+/** User-picked types that must not be overwritten by GI package presets. */
+export function isUserPinnedStructureType(type?: string | null): boolean {
+  return isHdgiStructureType(type) || isMonoRealStructureType(type)
+}
+
+/** Canonical label for persist / dropdown (HDGI + Mono aliases). */
+export function normalizeStructureTypeForPersist(type?: string | null): string {
+  const t = String(type || "").trim()
+  if (!t) return ""
+  if (isMonoRealStructureType(t)) return "Mono Rail"
+  if (isHdgiStructureType(t)) return "HDGI Structure"
+  return t
+}
+
+/** Section size like 72*72 / 60x40 — not a system kW rating. */
+export function isDimensionalStructureSize(size?: string | null): boolean {
+  return /\d+\s*[x×*]\s*\d+/i.test(String(size || "").trim())
+}
+
+function stripKwSuffixFromStructureSize(size: string): string {
+  return size.replace(/\s*kW\s*$/i, "").trim()
+}
+
+/** Removed from Structure Type dropdown (catalog may still return them until BE cleans up). */
+const REMOVED_STRUCTURE_TYPE_KEYS = new Set([
+  "ms structure",
+  "ms",
+  "aluminum structure",
+  "aluminium structure",
+  "aluminum",
+  "aluminium",
+])
+
+function isRemovedStructureType(type: string): boolean {
+  return REMOVED_STRUCTURE_TYPE_KEYS.has(type.trim().toLowerCase())
+}
+
+function structureTypeDropdownKey(type: string): string {
+  if (isMonoRealStructureType(type)) return "mono-rail"
+  if (isHdgiStructureType(type)) return "hdgi-structure"
+  return type.trim().toLowerCase()
+}
+
+function structureTypeDropdownLabel(type: string): string {
+  return normalizeStructureTypeForPersist(type) || type.trim()
+}
+
+export function buildStructureTypeDropdownOptions(
+  catalogTypes?: string[],
+  currentType?: string | null,
+): string[] {
   const seen = new Set<string>()
   const result: string[] = []
 
-  for (const type of catalogTypes ?? []) {
-    const trimmed = type?.trim()
-    if (!trimmed) continue
-    const key = isMonoRealStructureType(trimmed) ? "mono-rail" : trimmed.toLowerCase()
-    if (seen.has(key)) continue
+  const push = (raw: string) => {
+    const trimmed = raw?.trim()
+    if (!trimmed || isRemovedStructureType(trimmed)) return
+    const key = structureTypeDropdownKey(trimmed)
+    if (seen.has(key)) return
     seen.add(key)
-    result.push(isMonoRealStructureType(trimmed) ? "Mono Rail" : trimmed)
+    result.push(structureTypeDropdownLabel(trimmed))
   }
 
-  for (const extra of QUOTATION_EXTRA_STRUCTURE_TYPE_OPTIONS) {
-    const key = isMonoRealStructureType(extra) ? "mono-rail" : extra.toLowerCase()
-    if (seen.has(key)) continue
-    seen.add(key)
-    result.push(extra)
-  }
+  for (const type of catalogTypes ?? []) push(type)
+  for (const extra of QUOTATION_EXTRA_STRUCTURE_TYPE_OPTIONS) push(extra)
+  // Always keep the saved/current value selectable (avoids Radix reset → GI).
+  if (currentType) push(currentType)
 
-  return result
+  // Prefer GI, HDGI, Mono order when all present.
+  const rank = (t: string) => {
+    const k = structureTypeDropdownKey(t)
+    if (k === "gi structure") return 0
+    if (k === "hdgi-structure") return 1
+    if (k === "mono-rail") return 2
+    return 9
+  }
+  return result.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
 }
 
 /** Combined meter label for quotation form dropdown and PDF. */
 export const QUOTATION_COMBINED_METER_BRAND = "L&T/HPL/Genus/Secure"
 
-/** Catalog meter brands plus combined option at the end. */
-export function buildMeterBrandDropdownOptions(catalogBrands?: string[]): string[] {
+/** Catalog meter brands plus combined option at the end (and current saved value). */
+export function buildMeterBrandDropdownOptions(
+  catalogBrands?: string[],
+  currentBrand?: string | null,
+): string[] {
   const seen = new Set<string>()
   const result: string[] = []
 
-  for (const brand of catalogBrands ?? []) {
-    const trimmed = brand?.trim()
-    if (!trimmed) continue
+  const push = (raw?: string | null) => {
+    const trimmed = String(raw || "").trim()
+    if (!trimmed) return
     const key = trimmed.toLowerCase()
-    if (seen.has(key)) continue
+    if (seen.has(key)) return
     seen.add(key)
     result.push(trimmed)
   }
 
-  const combinedKey = QUOTATION_COMBINED_METER_BRAND.toLowerCase()
-  if (!seen.has(combinedKey)) {
-    result.push(QUOTATION_COMBINED_METER_BRAND)
-  }
+  for (const brand of catalogBrands ?? []) push(brand)
+  push(currentBrand)
+  push(QUOTATION_COMBINED_METER_BRAND)
 
   return result
 }
@@ -668,9 +739,16 @@ export function getPdfPanelSpecLine(products: ProductSelection): string {
   )
 }
 
-/** Fixed Mounting Structure specification lines on the solar proposal PDF. */
+/** Fixed Mounting Structure specification lines on the solar proposal PDF (no kW on dimensions). */
 export const MOUNTING_STRUCTURE_PDF_SPEC_LINES = [
   "Tata GI Structure & Tata GI Pipes(2mm)",
+  "Leg-72*72",
+  "Rafter-60*40",
+  "Parlin-40*40",
+] as const
+
+export const HDGI_MOUNTING_STRUCTURE_PDF_SPEC_LINES = [
+  "Tata HDGI Structure & Tata GI Pipes(2mm)",
   "Leg-72*72",
   "Rafter-60*40",
   "Parlin-40*40",
@@ -685,6 +763,10 @@ export function getMountingStructurePdfSpecification(
   if (isMonoRealStructureType(products?.structureType)) {
     return MONO_RAIL_MOUNTING_STRUCTURE_PDF_SPEC
   }
+  // HDGI (hot-dip): package is "as per the set" — do not print Leg-72*72 on the PDF.
+  if (isHdgiStructureType(products?.structureType)) {
+    return QUOTATION_AS_PER_THE_SET_LABEL
+  }
   return MOUNTING_STRUCTURE_PDF_SPEC_LINES.join("\n")
 }
 
@@ -696,7 +778,26 @@ export function getMountingStructurePdfBrandModel(
   if (isMonoRealStructureType(type)) {
     return "As per Standard"
   }
-  if (type && size) return `${type} — ${size}`
+  // HDGI: Brand/Model stays type only; kW goes in Qty (not next to dimensions).
+  if (isHdgiStructureType(type)) {
+    return normalizeStructureTypeForPersist(type) || "HDGI Structure"
+  }
+  // GI: Leg-72*72 is dimensional — never print "72*72 kW" in Brand/Model.
+  if (isHdgiOrGiStructureType(type)) {
+    if (size && isDimensionalStructureSize(size)) {
+      return `${type} — ${stripKwSuffixFromStructureSize(size)}`
+    }
+    if (size && isAsPerTheSetLabel(size)) {
+      return `${type} — ${QUOTATION_AS_PER_THE_SET_LABEL}`
+    }
+    return type || "GI Structure"
+  }
+  if (type && size) {
+    if (isDimensionalStructureSize(size)) {
+      return `${type} — ${stripKwSuffixFromStructureSize(size)}`
+    }
+    return `${type} — ${size}`
+  }
   if (type) return type
   return `GI Structure for RCC/Tin Roof — ${size || "As Required"}`
 }
@@ -706,6 +807,14 @@ export function getMountingStructurePdfQty(
 ): string {
   if (isMonoRealStructureType(products.structureType)) {
     return products.structureSize?.trim() || "As Required"
+  }
+  // HDGI: show structure capacity (e.g. 5kW) in Qty.
+  if (isHdgiStructureType(products.structureType)) {
+    const size = products.structureSize?.trim()
+    if (!size || isAsPerTheSetLabel(size) || isDimensionalStructureSize(size)) {
+      return "As Required"
+    }
+    return size
   }
   return "As Required"
 }

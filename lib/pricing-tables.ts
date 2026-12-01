@@ -25,7 +25,7 @@ export interface InverterPricing {
 }
 
 export interface StructurePricing {
-  type: string // e.g., "GI Structure", "Aluminum Structure"
+  type: string // e.g., "GI Structure", "HDGI Structure", "Mono Rail"
   size: string // e.g., "1kW", "5kW"
   price: number // Price per kW or total
 }
@@ -394,12 +394,10 @@ export const defaultStructurePricing: StructurePricing[] = [
   { type: "GI Structure", size: "3kW", price: 24000 },
   { type: "GI Structure", size: "5kW", price: 40000 },
   { type: "GI Structure", size: "10kW", price: 80000 },
-  { type: "Aluminum Structure", size: "1kW", price: 10000 },
-  { type: "Aluminum Structure", size: "3kW", price: 30000 },
-  { type: "Aluminum Structure", size: "5kW", price: 50000 },
-  { type: "MS Structure", size: "1kW", price: 9000 },
-  { type: "MS Structure", size: "3kW", price: 27000 },
-  { type: "MS Structure", size: "5kW", price: 45000 },
+  { type: "HDGI Structure", size: "1kW", price: 8000 },
+  { type: "HDGI Structure", size: "3kW", price: 24000 },
+  { type: "HDGI Structure", size: "5kW", price: 40000 },
+  { type: "HDGI Structure", size: "10kW", price: 80000 },
   { type: "Mono Rail", size: "1kW", price: 0 },
   { type: "Mono Rail", size: "3kW", price: 0 },
   { type: "Mono Rail", size: "5kW", price: 0 },
@@ -1964,14 +1962,22 @@ export function getStructurePrice(
   const data = pricingData || getPricingData()
   const pricingTable = data.structures || defaultStructurePricing
   
+  // HDGI / hot-dip uses the same price matrix as GI Structure.
+  const lookupType = /\bhdgi\b|hot\s*dip/i.test(type) ? "GI Structure" : type
+
   // Try exact match first
   let pricing = pricingTable.find(
-    (p) => p.type === type && p.size === size
+    (p) => p.type === lookupType && p.size === size
   )
-  
+  if (!pricing && lookupType !== type) {
+    pricing = pricingTable.find((p) => p.type === type && p.size === size)
+  }
+
   // If no exact match, calculate based on size (price per kW)
   if (!pricing) {
-    const typePricing = pricingTable.find((p) => p.type === type)
+    const typePricing =
+      pricingTable.find((p) => p.type === lookupType) ||
+      pricingTable.find((p) => p.type === type)
     if (typePricing && typePricing.size) {
       const baseSize = Number.parseInt(typePricing.size.replace("kW", ""))
       const targetSize = Number.parseInt(size.replace("kW", ""))

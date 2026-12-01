@@ -215,6 +215,7 @@ import { CityMultiSelectFilter } from "@/components/city-multi-select-filter"
 import { matchesCityFilter } from "@/lib/service-cities"
 import { cn } from "@/lib/utils"
 import { confirmSave } from "@/lib/confirm-save"
+import { MeteringPaymentCollectionBlock } from "@/components/metering/metering-payment-collection-block"
 import {
   annotateQuotationsWithCurrent,
   getCustomerMobileFromQuotation,
@@ -516,10 +517,12 @@ function MeteringAmountCell({
   quotation,
   primaryClassName = "text-xs font-semibold",
   secondaryClassName = "text-[10px] text-muted-foreground",
+  showCollection = true,
 }: {
   quotation: Quotation | Record<string, unknown>
   primaryClassName?: string
   secondaryClassName?: string
+  showCollection?: boolean
 }) {
   const amt = getMeteringAmountDisplay(quotation)
   return (
@@ -534,6 +537,11 @@ function MeteringAmountCell({
         <p className={cn(secondaryClassName, "max-w-[11rem] truncate")} title={amt.bankLabel}>
           {amt.bankLabel}
         </p>
+      ) : null}
+      {showCollection ? (
+        <div className="mt-1.5 pt-1.5 border-t border-border/60">
+          <MeteringPaymentCollectionBlock quotation={quotation} />
+        </div>
       ) : null}
     </div>
   )
@@ -1785,7 +1793,7 @@ export default function AdminPanelPage() {
     Record<string, { file?: File | null; url?: string; name?: string }>
   >({})
   const [adminMeterInstallDraftByQuotation, setAdminMeterInstallDraftByQuotation] = useState<
-    Record<string, { assignedPersonName: string; remarks: string }>
+    Record<string, { assignedPersonName: string; remarks: string; loanStatus: string; cashStatus: string }>
   >({})
   const [adminMeteringDocByQuotation, setAdminMeteringDocByQuotation] = useState<Record<string, File | null>>({})
   const [adminMeteringSaving, setAdminMeteringSaving] = useState(false)
@@ -7155,6 +7163,8 @@ export default function AdminPanelPage() {
           q.assigned_person_name ||
           "",
       ),
+      loanStatus: String(q.loanStatus || q.loan_status || ""),
+      cashStatus: String(q.cashStatus || q.cash_status || ""),
     }
   }
 
@@ -7163,13 +7173,15 @@ export default function AdminPanelPage() {
 
   const patchAdminMeterInstallDraft = (
     quotationId: string,
-    patch: Partial<{ assignedPersonName: string; remarks: string }>,
+    patch: Partial<{ assignedPersonName: string; remarks: string; loanStatus: string; cashStatus: string }>,
   ) => {
     setAdminMeterInstallDraftByQuotation((prev) => {
       const quotation = quotations.find((q) => q.id === quotationId)
       const base =
         prev[quotationId] ||
-        (quotation ? seedAdminMeterInstallDraft(quotation) : { assignedPersonName: "", remarks: "" })
+        (quotation
+          ? seedAdminMeterInstallDraft(quotation)
+          : { assignedPersonName: "", remarks: "", loanStatus: "", cashStatus: "" })
       return { ...prev, [quotationId]: { ...base, ...patch } }
     })
   }
@@ -7226,6 +7238,8 @@ export default function AdminPanelPage() {
     const draft = getAdminMeterInstallDraft(quotation)
     const assignedPersonName = draft.assignedPersonName.trim()
     const remarks = draft.remarks.trim()
+    const loanStatus = draft.loanStatus.trim()
+    const cashStatus = draft.cashStatus.trim()
     const meterSlot = resolveMeterInstallPhotoSlot(quotation)
     const plantSlot = resolvePlantLivePhotoSlot(quotation)
     const meterFile = meterSlot.file || null
@@ -7256,6 +7270,8 @@ export default function AdminPanelPage() {
         const resp = await api.metering.saveDetails(quotation.id, {
           remarks,
           authorizedRepresentative: assignedPersonName,
+          loanStatus,
+          cashStatus,
           meterInstallationPhoto: meterFile,
           plantLivePhoto: plantFile,
         })
@@ -7287,6 +7303,10 @@ export default function AdminPanelPage() {
                 authorized_representative: assignedPersonName,
                 assignedPersonName,
                 assigned_person_name: assignedPersonName,
+                loanStatus,
+                loan_status: loanStatus,
+                cashStatus,
+                cash_status: cashStatus,
                 meterInstallationPhotoUrl: meterUrl || undefined,
                 meter_installation_photo_url: meterUrl || undefined,
                 plantLivePhotoUrl: plantUrl || undefined,
@@ -11431,6 +11451,9 @@ export default function AdminPanelPage() {
                                       <span className="mx-1.5 text-border">|</span>
                                       Assigned {assignedPerson}
                                     </p>
+                                    <div className="mt-1.5">
+                                      <MeteringPaymentCollectionBlock quotation={quotation} compact />
+                                    </div>
                                     {remarks !== "—" ? (
                                       <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2">
                                         Remarks: {remarks}
@@ -14362,6 +14385,12 @@ export default function AdminPanelPage() {
           quotation={selectedQuotation}
           open={dialogOpen}
           onOpenChange={setDialogOpen}
+          onQuotationUpdated={(updated) => {
+            setSelectedQuotation(updated)
+            setQuotations((prev) =>
+              prev.map((row) => (row.id === updated.id ? { ...row, ...updated, products: updated.products } : row)),
+            )
+          }}
         />
 
         {/* Document Submission Dialog */}
@@ -18108,16 +18137,19 @@ export default function AdminPanelPage() {
                           WCC Pending
                         </Badge>
                       </div>
-                      <DialogDescription className="text-xs">
-                        {quotation.customer.mobile || "No mobile"} • {quotation.id} • {dealerName}
-                        <span className="mx-1.5 text-border">|</span>
-                        Amount {getMeteringAmountDisplay(quotation).primaryLabel}
-                        <span className="mx-1.5 text-border">|</span>
-                        <span className="inline-flex items-center gap-1">
-                          <Calendar className="w-3 h-3" />
-                          Approved{" "}
-                          {approvedAt ? new Date(String(approvedAt)).toLocaleDateString("en-IN") : "N/A"}
+                      <DialogDescription className="text-xs space-y-1.5">
+                        <span className="block">
+                          {quotation.customer.mobile || "No mobile"} • {quotation.id} • {dealerName}
+                          <span className="mx-1.5 text-border">|</span>
+                          Amount {getMeteringAmountDisplay(quotation).primaryLabel}
+                          <span className="mx-1.5 text-border">|</span>
+                          <span className="inline-flex items-center gap-1">
+                            <Calendar className="w-3 h-3" />
+                            Approved{" "}
+                            {approvedAt ? new Date(String(approvedAt)).toLocaleDateString("en-IN") : "N/A"}
+                          </span>
                         </span>
+                        <MeteringPaymentCollectionBlock quotation={quotation} compact />
                       </DialogDescription>
                     </DialogHeader>
                   </div>
@@ -18279,10 +18311,13 @@ export default function AdminPanelPage() {
                           Meter Installation Pending
                         </Badge>
                       </div>
-                      <DialogDescription className="text-xs">
-                        {quotation.customer.mobile || "No mobile"} • {quotation.id}
-                        <span className="mx-1.5 text-border">|</span>
-                        Amount {getMeteringAmountDisplay(quotation).primaryLabel}
+                      <DialogDescription className="text-xs space-y-1.5">
+                        <span className="block">
+                          {quotation.customer.mobile || "No mobile"} • {quotation.id}
+                          <span className="mx-1.5 text-border">|</span>
+                          Amount {getMeteringAmountDisplay(quotation).primaryLabel}
+                        </span>
+                        <MeteringPaymentCollectionBlock quotation={quotation} compact />
                       </DialogDescription>
                     </DialogHeader>
                   </div>
@@ -18397,6 +18432,46 @@ export default function AdminPanelPage() {
                           placeholder="Notes / remarks"
                         />
                       </div>
+                      {(() => {
+                        const paymentType = getQuotationPaymentTypeRaw(quotation)
+                        const showLoan = paymentType === "loan" || paymentType === "mix" || !paymentType
+                        const showCash = paymentType === "cash" || paymentType === "mix" || !paymentType
+                        if (!showLoan && !showCash) return null
+                        return (
+                          <>
+                            {showLoan ? (
+                              <div className="space-y-1">
+                                <Label className="text-xs">Loan status</Label>
+                                <Input
+                                  className="h-9 text-sm"
+                                  value={draft.loanStatus}
+                                  onChange={(e) =>
+                                    patchAdminMeterInstallDraft(quotation.id, {
+                                      loanStatus: e.target.value,
+                                    })
+                                  }
+                                  placeholder="e.g. Collected / Pending / Partial"
+                                />
+                              </div>
+                            ) : null}
+                            {showCash ? (
+                              <div className="space-y-1">
+                                <Label className="text-xs">Cash status</Label>
+                                <Input
+                                  className="h-9 text-sm"
+                                  value={draft.cashStatus}
+                                  onChange={(e) =>
+                                    patchAdminMeterInstallDraft(quotation.id, {
+                                      cashStatus: e.target.value,
+                                    })
+                                  }
+                                  placeholder="e.g. Collected / Due / Partial"
+                                />
+                              </div>
+                            ) : null}
+                          </>
+                        )
+                      })()}
                     </div>
                   </div>
 

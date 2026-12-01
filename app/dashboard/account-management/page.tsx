@@ -603,13 +603,17 @@ function pickCollectChairbordAmountFromPhase(phase: any): number | undefined {
   return n == null ? undefined : roundCollectInr(n)
 }
 
-function accountsPaymentGridClass(showProfit: boolean) {
+function accountsPaymentGridClass(showProfit: boolean, showActions = true) {
   return cn(
     "grid w-full items-start gap-x-2 gap-y-2",
     "grid-cols-2 sm:grid-cols-3",
     showProfit
-      ? "xl:grid-cols-[minmax(10.5rem,1.15fr)_minmax(6rem,0.65fr)_minmax(5.25rem,0.55fr)_minmax(5.5rem,0.55fr)_minmax(5.5rem,0.55fr)_minmax(5.75rem,0.6fr)_minmax(10rem,0.95fr)_minmax(6.25rem,0.7fr)_minmax(4.75rem,0.45fr)_minmax(4.75rem,0.45fr)_8.5rem]"
-      : "xl:grid-cols-[minmax(11rem,1.3fr)_minmax(6.25rem,0.7fr)_minmax(5.5rem,0.6fr)_minmax(5.5rem,0.6fr)_minmax(5.75rem,0.6fr)_minmax(6rem,0.65fr)_minmax(10.25rem,1fr)_minmax(6.75rem,0.8fr)_8.5rem]",
+      ? showActions
+        ? "xl:grid-cols-[minmax(10.5rem,1.15fr)_minmax(6rem,0.65fr)_minmax(5.25rem,0.55fr)_minmax(5.5rem,0.55fr)_minmax(5.5rem,0.55fr)_minmax(5.75rem,0.6fr)_minmax(10rem,0.95fr)_minmax(6.25rem,0.7fr)_minmax(4.75rem,0.45fr)_minmax(4.75rem,0.45fr)_8.5rem]"
+        : "xl:grid-cols-[minmax(10.5rem,1.15fr)_minmax(6rem,0.65fr)_minmax(5.25rem,0.55fr)_minmax(5.5rem,0.55fr)_minmax(5.5rem,0.55fr)_minmax(5.75rem,0.6fr)_minmax(10rem,0.95fr)_minmax(6.25rem,0.7fr)_minmax(4.75rem,0.45fr)_minmax(4.75rem,0.45fr)]"
+      : showActions
+        ? "xl:grid-cols-[minmax(11rem,1.3fr)_minmax(6.25rem,0.7fr)_minmax(5.5rem,0.6fr)_minmax(5.5rem,0.6fr)_minmax(5.75rem,0.6fr)_minmax(6rem,0.65fr)_minmax(10.25rem,1fr)_minmax(6.75rem,0.8fr)_8.5rem]"
+        : "xl:grid-cols-[minmax(11rem,1.3fr)_minmax(6.25rem,0.7fr)_minmax(5.5rem,0.6fr)_minmax(5.5rem,0.6fr)_minmax(5.75rem,0.6fr)_minmax(6rem,0.65fr)_minmax(10.25rem,1fr)_minmax(6.75rem,0.8fr)]",
   )
 }
 
@@ -2184,8 +2188,13 @@ export default function AccountManagementPage() {
   }
   const accountsReadOnly = isWorkflowModuleReadOnly(modulePermissions, "accounts", accountsPermissionCtx)
   const canWriteAccounts = canWriteWorkflowModule(modulePermissions, "accounts", accountsPermissionCtx)
-  /** Cost of site / profit are write-side fields — hide for Accounts read-only. */
-  const showAccountsSiteProfit = canWriteAccounts && !accountsReadOnly
+  /** Admin-only UI on Accounts table (not Accounts role users). */
+  const isAccountsAdminViewer =
+    role === "admin" || role === "super-admin" || dealer?.username === "admin"
+  /** Cost of site / profit — Admin only. */
+  const showAccountsSiteProfit = isAccountsAdminViewer && canWriteAccounts && !accountsReadOnly
+  /** Actions (Manage / Send to installer) — Admin only. */
+  const showAccountsActions = isAccountsAdminViewer
   const permissionVisibleQuotations = useMemo(
     () =>
       filterQuotationsByWorkflowPermission(
@@ -5772,11 +5781,22 @@ export default function AccountManagementPage() {
                             : "No pending or partial payments match current filters."}
                       </div>
                     ) : (
-                      <div className={cn("space-y-2 p-1", showAccountsSiteProfit ? "min-w-[78rem]" : "min-w-[68rem]")}>
+                      <div
+                        className={cn(
+                          "space-y-2 p-1",
+                          showAccountsSiteProfit
+                            ? showAccountsActions
+                              ? "min-w-[78rem]"
+                              : "min-w-[70rem]"
+                            : showAccountsActions
+                              ? "min-w-[68rem]"
+                              : "min-w-[60rem]",
+                        )}
+                      >
                       <div
                         className={cn(
                           "hidden xl:grid sticky top-0 z-30 rounded-lg border border-orange-200/70 bg-amber-50 px-3 py-2",
-                          accountsPaymentGridClass(showAccountsSiteProfit),
+                          accountsPaymentGridClass(showAccountsSiteProfit, showAccountsActions),
                         )}
                       >
                         {(
@@ -5790,11 +5810,11 @@ export default function AccountManagementPage() {
                             "File status",
                             "Bank · IFSC",
                             ...(showAccountsSiteProfit ? ["Cost of site", "Profit"] : []),
-                            "",
+                            ...(showAccountsActions ? [""] : []),
                           ] as const
                         ).map((label, index) => {
                           const isFirst = index === 0
-                          const isActions = !label
+                          const isActions = showAccountsActions && !label
                           return (
                           <p
                             key={`${label || "actions"}-${index}`}
@@ -5850,7 +5870,7 @@ export default function AccountManagementPage() {
                                     : "border-l-orange-300 bg-card",
                             )}
                           >
-                            <div className={accountsPaymentGridClass(showAccountsSiteProfit)}>
+                            <div className={accountsPaymentGridClass(showAccountsSiteProfit, showAccountsActions)}>
                               <AccountsCol className={cn("col-span-2 sm:col-span-3 xl:col-span-1", ACCOUNTS_STICKY_CUSTOMER)}>
                                 <p className="text-[13px] font-semibold leading-tight break-words">
                                   {payment.customerName}
@@ -6168,6 +6188,7 @@ export default function AccountManagementPage() {
                               </>
                               ) : null}
 
+                              {showAccountsActions ? (
                               <AccountsCol className={cn("col-span-2 sm:col-span-3 xl:col-span-1 min-w-0 flex xl:justify-end", ACCOUNTS_STICKY_ACTIONS)}>
                                 <div className="flex flex-col items-stretch gap-1 w-full max-w-[8.5rem] min-w-0">
                                   {isOfficeOutsidePayment(payment) ? (
@@ -6301,6 +6322,7 @@ export default function AccountManagementPage() {
                                   </Button>
                                 </div>
                               </AccountsCol>
+                              ) : null}
                             </div>
                           </Card>
                         )

@@ -588,7 +588,14 @@ export function buildSpecRows(products: ProductSelection | ProductsLike): SpecRo
     },
     {
       component: "AC Cables",
-      specification: `AC Output Cables, ${formatQuotationPhaseLabel(resolveQuotationPhase(p))}`,
+      specification: (() => {
+        const size = String(p.acCableSize || "").trim()
+        const phase = formatQuotationPhaseLabel(resolveQuotationPhase(p))
+        if (size && !isAsPerTheSetLabel(size)) {
+          return `${size} AC Output Cables, ${phase}`
+        }
+        return `AC Output Cables, ${phase}`
+      })(),
       brandModel: p.acCableBrand || "Polycab / Standard",
       qty: "As Per BOM",
     },

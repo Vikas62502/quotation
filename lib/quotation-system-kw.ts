@@ -25,11 +25,15 @@ function pickNumber(...values: unknown[]): number | undefined {
 export function kwFromSizeLabel(label: string | null | undefined): number {
   if (!label) return 0
   const normalized = String(label).trim().replace(/,/g, "")
+  // Dimensional sizes (Leg 72*72 / 60x40) are not system kW.
+  if (/\d+\s*[x×*]\s*\d+/i.test(normalized)) return 0
   const matched = normalized.match(/([\d.]+)\s*kW/i)
   if (matched) {
     const n = Number.parseFloat(matched[1])
     return Number.isNaN(n) || n <= 0 ? 0 : n
   }
+  // Bare numbers only when the label is a plain capacity (e.g. "5"), not "72*72".
+  if (!/^\d+(\.\d+)?$/.test(normalized)) return 0
   const n = Number.parseFloat(normalized)
   return Number.isNaN(n) || n <= 0 ? 0 : n
 }

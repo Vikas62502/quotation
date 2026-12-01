@@ -13,7 +13,8 @@ export const inverterSizes = ["3kW", "5kW", "6kW", "8kW", "10kW", "12kW", "15kW"
 
 // Structure Types and Sizes
 export const MONO_REAL_STRUCTURE_TYPE = "Mono Rail"
-export const structureTypes = ["GI Structure", "Aluminum Structure", "MS Structure", MONO_REAL_STRUCTURE_TYPE]
+export const HDGI_STRUCTURE_TYPE = "HDGI Structure"
+export const structureTypes = ["GI Structure", HDGI_STRUCTURE_TYPE, MONO_REAL_STRUCTURE_TYPE]
 export const structureSizes = ["1kW", "2kW", "3kW", "5kW", "10kW", "15kW", "20kW"]
 
 // Meter Brands
