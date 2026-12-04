@@ -1593,16 +1593,16 @@ export default function InstallerDashboardPage() {
         ) : (
           <div className="native-scroll-list max-h-[min(70vh,820px)] overflow-y-auto overscroll-y-contain">
             <div className="overflow-x-auto rounded-2xl border border-teal-200/80 bg-white/90 shadow-sm">
-              <table className="w-full min-w-[78rem] border-collapse text-left">
+              <table className="w-full min-w-0 md:min-w-[78rem] border-collapse text-left">
                 <thead className="sticky top-0 z-10 bg-gradient-to-r from-teal-50 via-sky-50 to-violet-50">
                   <tr className="border-b border-teal-100 text-[10px] font-semibold uppercase tracking-wider text-teal-900/80">
-                    <th className="px-3 py-2.5 whitespace-nowrap">Customer</th>
-                    <th className="px-3 py-2.5 whitespace-nowrap">Dealer</th>
-                    <th className="px-3 py-2.5 whitespace-nowrap">Sent</th>
-                    <th className="px-3 py-2.5 whitespace-nowrap">Install date</th>
-                    <th className="px-3 py-2.5 whitespace-nowrap">Team</th>
-                    <th className="px-3 py-2.5 whitespace-nowrap">Status</th>
-                    <th className="px-3 py-2.5 whitespace-nowrap text-right md:sticky md:right-0 md:bg-violet-50 md:z-10 md:shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]">
+                    <th className="px-2 sm:px-3 py-2.5 whitespace-nowrap">Customer</th>
+                    <th className="hidden md:table-cell px-3 py-2.5 whitespace-nowrap">Dealer</th>
+                    <th className="hidden md:table-cell px-3 py-2.5 whitespace-nowrap">Sent</th>
+                    <th className="hidden lg:table-cell px-3 py-2.5 whitespace-nowrap">Install date</th>
+                    <th className="hidden lg:table-cell px-3 py-2.5 whitespace-nowrap">Team</th>
+                    <th className="px-2 sm:px-3 py-2.5 whitespace-nowrap">Status</th>
+                    <th className="px-2 sm:px-3 py-2.5 whitespace-nowrap text-right md:sticky md:right-0 md:bg-violet-50 md:z-10 md:shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]">
                       Actions
                     </th>
                   </tr>
@@ -1643,8 +1643,8 @@ export default function InstallerDashboardPage() {
                     className={cn("border-b border-border/50 transition-colors", overdueUi.row)}
                     title={overdueUi.title}
                   >
-                    <td className="px-3 py-2.5 align-middle">
-                      <div className="min-w-[11rem] max-w-[14rem]">
+                    <td className="px-2 sm:px-3 py-2.5 align-middle">
+                      <div className="min-w-0 max-w-[10rem] sm:min-w-[11rem] sm:max-w-[14rem]">
                         <p className="text-sm font-semibold leading-tight truncate">
                           {formatPersonName(q.customer?.firstName, q.customer?.lastName, "Unknown")}
                         </p>
@@ -1654,7 +1654,7 @@ export default function InstallerDashboardPage() {
                         <p className="text-[10px] font-medium text-muted-foreground/90 truncate">{q.id}</p>
                       </div>
                     </td>
-                    <td className="px-3 py-2.5 align-middle">
+                    <td className="hidden md:table-cell px-3 py-2.5 align-middle">
                       <div className="min-w-[8.5rem] max-w-[11rem]">
                         <p className="text-xs font-medium leading-tight truncate text-primary" title={dealer.name}>
                           {dealer.name}
@@ -1662,7 +1662,7 @@ export default function InstallerDashboardPage() {
                         <p className="text-[11px] text-muted-foreground truncate">{dealer.mobile}</p>
                       </div>
                     </td>
-                    <td className="px-3 py-2.5 align-middle whitespace-nowrap">
+                    <td className="hidden md:table-cell px-3 py-2.5 align-middle whitespace-nowrap">
                       <p className="text-xs font-medium inline-flex items-center gap-1">
                         <Calendar className="w-3 h-3 text-muted-foreground shrink-0" />
                         {installationListDate
@@ -1670,7 +1670,7 @@ export default function InstallerDashboardPage() {
                           : "N/A"}
                       </p>
                     </td>
-                    <td className="px-3 py-2.5 align-middle">
+                    <td className="hidden lg:table-cell px-3 py-2.5 align-middle">
                       <div className="min-w-[9.5rem]">
                         <Input
                           id={`install-date-${q.id}`}
@@ -1702,7 +1702,7 @@ export default function InstallerDashboardPage() {
                         ) : null}
                       </div>
                     </td>
-                    <td className="px-3 py-2.5 align-middle">
+                    <td className="hidden lg:table-cell px-3 py-2.5 align-middle">
                       {canManageInstallationTeams ? (
                         <Select
                           key={`inst-team-${q.id}-${installationTeamsRefresh}`}
@@ -1726,7 +1726,7 @@ export default function InstallerDashboardPage() {
                         <p className="text-xs font-medium">{getTeamDisplayName(q)}</p>
                       )}
                     </td>
-                    <td className="px-3 py-2.5 align-middle">
+                    <td className="px-2 sm:px-3 py-2.5 align-middle">
                       <Badge
                         variant="outline"
                         className={cn("text-[10px] capitalize font-medium", installerStageBadgeTone(installerStatus))}
@@ -1736,7 +1736,7 @@ export default function InstallerDashboardPage() {
                     </td>
                     <td
                       className={cn(
-                        "px-3 py-2.5 align-middle text-right md:sticky md:right-0 md:z-10 md:shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]",
+                        "px-2 sm:px-3 py-2.5 align-middle text-right md:sticky md:right-0 md:z-10 md:shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]",
                         overdueUi.sticky,
                       )}
                     >
@@ -1862,104 +1862,106 @@ export default function InstallerDashboardPage() {
                   </tr>
                   {showExpanded ? (
                     <tr className="border-b border-teal-100 bg-gradient-to-r from-teal-50/40 via-white to-sky-50/40">
-                      <td colSpan={7} className="px-3 py-4">
-                        <InstallationCompletionPanel
-                          loadingText={loadingDetailsForId === q.id ? "Loading full customer/quotation details..." : undefined}
-                          imageFields={INSTALLATION_IMAGE_FIELDS}
-                          filesByField={uploadFilesByQuotation[q.id] || {}}
-                          onFilesChange={(fieldKey, files) =>
-                            uploadInstallerFieldFiles(q.id, fieldKey as InstallationImageFieldKey, files)
-                          }
-                          piFiles={piUploadByQuotation[q.id] || []}
-                          onPiFilesChange={(files) => void uploadInstallerPiFiles(q.id, files)}
-                          onRemovePiFile={(index) =>
-                            setPiUploadByQuotation((prev) => ({
-                              ...prev,
-                              [q.id]: (prev[q.id] || []).filter((_, i) => i !== index),
-                            }))
-                          }
-                          uploadingKey={
-                            uploadingAssetKey?.startsWith(`${q.id}:`)
-                              ? uploadingAssetKey.slice(`${q.id}:`.length)
-                              : null
-                          }
-                          extraExpenses={extraExpenseLinesByQuotation[q.id] || []}
-                          onAddExpense={() =>
-                            setExtraExpenseLinesByQuotation((prev) => ({
-                              ...prev,
-                              [q.id]: [...(prev[q.id] || []), { id: newExpenseLineId(), description: "", amount: "" }],
-                            }))
-                          }
-                          onExpenseChange={(id, patch) =>
-                            setExtraExpenseLinesByQuotation((prev) => ({
-                              ...prev,
-                              [q.id]: (prev[q.id] || []).map((line) => (line.id === id ? { ...line, ...patch } : line)),
-                            }))
-                          }
-                          onRemoveExpense={(id) =>
-                            setExtraExpenseLinesByQuotation((prev) => ({
-                              ...prev,
-                              [q.id]: (prev[q.id] || []).filter((line) => line.id !== id),
-                            }))
-                          }
-                          dimensions={dimensionsByQuotation[q.id] || { length: "", width: "", height: "" }}
-                          onDimensionsChange={(next) =>
-                            setDimensionsByQuotation((prev) => ({
-                              ...prev,
-                              [q.id]: {
-                                ...(prev[q.id] || { length: "", width: "", height: "" }),
-                                ...(next.length !== undefined ? { length: next.length } : {}),
-                                ...(next.width !== undefined ? { width: next.width } : {}),
-                                ...(next.height !== undefined ? { height: next.height } : {}),
+                      <td colSpan={7} className="p-0">
+                        <div className="sticky left-0 z-[5] box-border w-[min(100vw-1.25rem,100%)] max-w-[100vw] px-2.5 py-3 sm:px-3 sm:py-4 md:relative md:w-auto md:max-w-none">
+                          <InstallationCompletionPanel
+                            loadingText={loadingDetailsForId === q.id ? "Loading full customer/quotation details..." : undefined}
+                            imageFields={INSTALLATION_IMAGE_FIELDS}
+                            filesByField={uploadFilesByQuotation[q.id] || {}}
+                            onFilesChange={(fieldKey, files) =>
+                              uploadInstallerFieldFiles(q.id, fieldKey as InstallationImageFieldKey, files)
+                            }
+                            piFiles={piUploadByQuotation[q.id] || []}
+                            onPiFilesChange={(files) => void uploadInstallerPiFiles(q.id, files)}
+                            onRemovePiFile={(index) =>
+                              setPiUploadByQuotation((prev) => ({
+                                ...prev,
+                                [q.id]: (prev[q.id] || []).filter((_, i) => i !== index),
+                              }))
+                            }
+                            uploadingKey={
+                              uploadingAssetKey?.startsWith(`${q.id}:`)
+                                ? uploadingAssetKey.slice(`${q.id}:`.length)
+                                : null
+                            }
+                            extraExpenses={extraExpenseLinesByQuotation[q.id] || []}
+                            onAddExpense={() =>
+                              setExtraExpenseLinesByQuotation((prev) => ({
+                                ...prev,
+                                [q.id]: [...(prev[q.id] || []), { id: newExpenseLineId(), description: "", amount: "" }],
+                              }))
+                            }
+                            onExpenseChange={(id, patch) =>
+                              setExtraExpenseLinesByQuotation((prev) => ({
+                                ...prev,
+                                [q.id]: (prev[q.id] || []).map((line) => (line.id === id ? { ...line, ...patch } : line)),
+                              }))
+                            }
+                            onRemoveExpense={(id) =>
+                              setExtraExpenseLinesByQuotation((prev) => ({
+                                ...prev,
+                                [q.id]: (prev[q.id] || []).filter((line) => line.id !== id),
+                              }))
+                            }
+                            dimensions={dimensionsByQuotation[q.id] || { length: "", width: "", height: "" }}
+                            onDimensionsChange={(next) =>
+                              setDimensionsByQuotation((prev) => ({
+                                ...prev,
+                                [q.id]: {
+                                  ...(prev[q.id] || { length: "", width: "", height: "" }),
+                                  ...(next.length !== undefined ? { length: next.length } : {}),
+                                  ...(next.width !== undefined ? { width: next.width } : {}),
+                                  ...(next.height !== undefined ? { height: next.height } : {}),
+                                },
+                              }))
+                            }
+                            notes={uploadNotes[q.id] || ""}
+                            onNotesChange={(value) => setUploadNotes((prev) => ({ ...prev, [q.id]: value }))}
+                            infoSections={[
+                              {
+                                title: "Customer Details",
+                                rows: getCustomerInfoRows(q).map((row) => ({ label: row.label, value: String(row.value) })),
+                                emptyText: "No customer details available.",
                               },
-                            }))
-                          }
-                          notes={uploadNotes[q.id] || ""}
-                          onNotesChange={(value) => setUploadNotes((prev) => ({ ...prev, [q.id]: value }))}
-                          infoSections={[
-                            {
-                              title: "Customer Details",
-                              rows: getCustomerInfoRows(q).map((row) => ({ label: row.label, value: String(row.value) })),
-                              emptyText: "No customer details available.",
-                            },
-                            {
-                              title: "Visitor / Location Details",
-                              rows: [...getVisitorDetailsRows(q), ...getVisitorLegRows(q, dimensionsByQuotation[q.id])].map(
-                                (row) => ({
-                                  label: row.label,
-                                  value:
-                                    row.label === "Location Link" ? (
-                                      <a
-                                        href={String(row.value)}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="font-medium text-right text-primary hover:underline break-all"
-                                      >
-                                        {String(row.value)}
-                                      </a>
-                                    ) : (
-                                      String(row.value)
-                                    ),
-                                }),
-                              ),
-                              emptyText: "No visitor/location details available.",
-                            },
-                            {
-                              title: "Product Specification",
-                              rows: getProductSpecRows(q).map((row) => ({ label: row.label, value: String(row.value) })),
-                              emptyText: "No product specification available.",
-                            },
-                          ]}
-                          saveLabel={installerStatus === "approved" ? "Save changes" : "Complete & Mark as Approved"}
-                          secondarySaveLabel={
-                            installerStatus === "approved" ? undefined : "Partial Approved"
-                          }
-                          saving={savingId === q.id}
-                          readOnly={installationReadOnly}
-                          onCancel={() => setExpandedQuotationId(null)}
-                          onSave={() => void handleApproveInstallation(q, "full")}
-                          onSecondarySave={() => void handleApproveInstallation(q, "partial")}
-                        />
+                              {
+                                title: "Visitor / Location Details",
+                                rows: [...getVisitorDetailsRows(q), ...getVisitorLegRows(q, dimensionsByQuotation[q.id])].map(
+                                  (row) => ({
+                                    label: row.label,
+                                    value:
+                                      row.label === "Location Link" ? (
+                                        <a
+                                          href={String(row.value)}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="font-medium text-right text-primary hover:underline break-all"
+                                        >
+                                          {String(row.value)}
+                                        </a>
+                                      ) : (
+                                        String(row.value)
+                                      ),
+                                  }),
+                                ),
+                                emptyText: "No visitor/location details available.",
+                              },
+                              {
+                                title: "Product Specification",
+                                rows: getProductSpecRows(q).map((row) => ({ label: row.label, value: String(row.value) })),
+                                emptyText: "No product specification available.",
+                              },
+                            ]}
+                            saveLabel={installerStatus === "approved" ? "Save changes" : "Complete & Mark as Approved"}
+                            secondarySaveLabel={
+                              installerStatus === "approved" ? undefined : "Partial Approved"
+                            }
+                            saving={savingId === q.id}
+                            readOnly={installationReadOnly}
+                            onCancel={() => setExpandedQuotationId(null)}
+                            onSave={() => void handleApproveInstallation(q, "full")}
+                            onSecondarySave={() => void handleApproveInstallation(q, "partial")}
+                          />
+                        </div>
                       </td>
                     </tr>
                   ) : null}

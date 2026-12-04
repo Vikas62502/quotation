@@ -240,18 +240,18 @@ export function InstallationCompletionPanel({
     const uploadedCardPreviewUrl = uploadedFieldPreviewMap[field.key]
     const hasUploadedPreview = Boolean(uploadedCardPreviewUrl) && !previewLoadErrorByField[field.key]
     const busy = Boolean(uploadingKey) || liveCapturingKey === field.key
-    const btnClass = `inline-flex items-center gap-1 rounded-md border border-border bg-background/95 text-[11px] font-medium text-foreground hover:bg-background ${
-      compact ? "h-7 px-2" : "h-8 px-2.5"
+    const btnClass = `inline-flex items-center justify-center gap-1 rounded-md border border-border bg-background/95 text-[10px] sm:text-[11px] font-medium text-foreground hover:bg-background min-w-0 ${
+      compact ? "h-7 px-1.5 sm:px-2" : "h-8 px-2 sm:px-2.5"
     } ${busy ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`
 
     return (
-      <div key={field.key} className={compact ? "space-y-1" : "space-y-1.5"}>
-        <p className={compact ? "text-[11px] text-muted-foreground leading-tight" : "text-xs text-muted-foreground"}>
+      <div key={field.key} className={`min-w-0 ${compact ? "space-y-1" : "space-y-1.5"}`}>
+        <p className={compact ? "text-[11px] text-muted-foreground leading-tight" : "text-xs text-muted-foreground line-clamp-2"}>
           {field.label}
           {field.required !== false ? " *" : ""}
         </p>
         <div
-          className={`relative overflow-hidden rounded-md border border-dashed border-border/70 ${compact ? "aspect-[4/3]" : "aspect-square"}`}
+          className={`relative overflow-hidden rounded-md border border-dashed border-border/70 ${compact ? "aspect-[4/3]" : "aspect-[4/3] sm:aspect-square"}`}
           style={{
             backgroundImage: hasUploadedPreview ? undefined : `url(${backgroundImageUrl})`,
             backgroundSize: "cover",
@@ -303,15 +303,17 @@ export function InstallationCompletionPanel({
             </div>
           ) : null}
           <div
-            className={`absolute inset-x-0 z-10 flex flex-wrap items-center justify-center gap-1.5 px-2 ${
-              compact ? "bottom-1.5" : "bottom-2"
+            className={`absolute inset-x-0 z-10 flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-center gap-1 px-1.5 sm:px-2 ${
+              compact ? "bottom-1.5" : "bottom-1.5 sm:bottom-2"
             }`}
           >
             <Label htmlFor={galleryInputId} className={btnClass} title="Choose from gallery / files">
               <Upload className="w-3.5 h-3.5 shrink-0" />
-              {uploadingKey === field.key || liveCapturingKey === field.key
-                ? "Stamping…"
-                : "Upload"}
+              <span className="truncate">
+                {uploadingKey === field.key || liveCapturingKey === field.key
+                  ? "Stamping…"
+                  : "Upload"}
+              </span>
             </Label>
             <Label
               htmlFor={liveInputId}
@@ -319,7 +321,9 @@ export function InstallationCompletionPanel({
               title="Open camera and stamp GPS Map Camera location"
             >
               <Camera className="w-3.5 h-3.5 shrink-0" />
-              {liveCapturingKey === field.key ? "Stamping…" : "Live photo"}
+              <span className="truncate">
+                {liveCapturingKey === field.key ? "Stamping…" : "Live"}
+              </span>
             </Label>
           </div>
         </div>
@@ -372,12 +376,12 @@ export function InstallationCompletionPanel({
 
   const renderPiUploadCard = () => {
     return (
-      <div key="pi-upload-card" className={compact ? "space-y-1" : "space-y-1.5"}>
-        <p className={compact ? "text-[11px] text-muted-foreground leading-tight" : "text-xs text-muted-foreground"}>
+      <div key="pi-upload-card" className={`min-w-0 ${compact ? "space-y-1" : "space-y-1.5"}`}>
+        <p className={compact ? "text-[11px] text-muted-foreground leading-tight" : "text-xs text-muted-foreground line-clamp-2"}>
           PI Upload (multiple)
         </p>
         <div
-          className={`relative overflow-hidden rounded-md border border-dashed border-border/70 ${compact ? "aspect-[4/3]" : "aspect-square"}`}
+          className={`relative overflow-hidden rounded-md border border-dashed border-border/70 ${compact ? "aspect-[4/3]" : "aspect-[4/3] sm:aspect-square"}`}
           style={{
             backgroundImage: `url(${piPreviewUrl || piTemplateBackgroundImageUrl})`,
             backgroundSize: "cover",
@@ -471,11 +475,15 @@ export function InstallationCompletionPanel({
   const anyImageFieldRequired = imageFields.some((f) => f.required !== false)
 
   return (
-    <div className={`rounded-md border border-border/70 space-y-3 ${compact ? "p-2.5" : "p-3"}`}>
+    <div
+      className={`rounded-md border border-border/70 space-y-3 min-w-0 max-w-full overflow-x-hidden ${
+        compact ? "p-2.5" : "p-2.5 sm:p-3"
+      }`}
+    >
       {loadingText ? <p className="text-xs text-muted-foreground">{loadingText}</p> : null}
-      <div className={uploadsOnly ? "space-y-3" : "grid grid-cols-1 xl:grid-cols-[2fr_1fr] gap-4"}>
-        <div className="space-y-3">
-          <div className="space-y-1.5">
+      <div className={uploadsOnly ? "space-y-3 min-w-0" : "grid grid-cols-1 xl:grid-cols-[2fr_1fr] gap-3 sm:gap-4 min-w-0"}>
+        <div className="space-y-3 min-w-0">
+          <div className="space-y-1.5 min-w-0">
             <p className="text-xs font-medium">
               {anyImageFieldRequired
                 ? "Installation Completion Images (required as marked *)"
@@ -484,8 +492,8 @@ export function InstallationCompletionPanel({
             <div
               className={
                 compact
-                  ? "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2"
-                  : "grid grid-cols-1 md:grid-cols-3 gap-3"
+                  ? "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 min-w-0"
+                  : "grid grid-cols-2 md:grid-cols-3 gap-2 sm:gap-3 min-w-0"
               }
             >
               {imageFields.map((field) => renderImageFieldCard(field))}
@@ -614,14 +622,21 @@ export function InstallationCompletionPanel({
       </div>
 
       {!hideFooter ? (
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="outline" size="sm" onClick={onCancel} disabled={locked || saving || Boolean(uploadingKey)}>
+      <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap sm:justify-end gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full sm:w-auto"
+          onClick={onCancel}
+          disabled={locked || saving || Boolean(uploadingKey)}
+        >
           Cancel
         </Button>
         {secondarySaveLabel && onSecondarySave ? (
           <Button
             variant="secondary"
             size="sm"
+            className="w-full sm:w-auto"
             onClick={() => {
               if (!confirmSave(`Save as "${secondarySaveLabel}"?`)) return
               onSecondarySave()
@@ -633,6 +648,7 @@ export function InstallationCompletionPanel({
         ) : null}
         <Button
           size="sm"
+          className="w-full sm:w-auto"
           onClick={() => {
             if (!confirmSave(`Save as "${saveLabel}"?`)) return
             onSave()

@@ -12715,16 +12715,16 @@ export default function AdminPanelPage() {
                     ) : (
                       <div ref={quotationListScrollRef} className="native-scroll-list max-h-[min(70vh,820px)] overflow-y-auto overscroll-y-contain">
                         <div className="overflow-x-auto rounded-xl border border-border/70 bg-card shadow-sm">
-                          <table className="w-full min-w-[78rem] border-collapse text-left">
+                          <table className="w-full min-w-0 md:min-w-[78rem] border-collapse text-left">
                             <thead className="sticky top-0 z-10 bg-muted/80 backdrop-blur supports-[backdrop-filter]:bg-muted/70">
                               <tr className="border-b border-border/70 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                                <th className="px-3 py-2.5 whitespace-nowrap">Customer</th>
-                                <th className="px-3 py-2.5 whitespace-nowrap">Dealer</th>
-                                <th className="px-3 py-2.5 whitespace-nowrap">Sent</th>
-                                <th className="px-3 py-2.5 whitespace-nowrap">Install date</th>
-                                <th className="px-3 py-2.5 whitespace-nowrap">Team</th>
-                                <th className="px-3 py-2.5 whitespace-nowrap">Status</th>
-                                <th className="px-3 py-2.5 whitespace-nowrap text-right md:sticky md:right-0 md:bg-muted/90 md:z-10 md:shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]">
+                                <th className="px-2 sm:px-3 py-2.5 whitespace-nowrap">Customer</th>
+                                <th className="hidden md:table-cell px-3 py-2.5 whitespace-nowrap">Dealer</th>
+                                <th className="hidden md:table-cell px-3 py-2.5 whitespace-nowrap">Sent</th>
+                                <th className="hidden lg:table-cell px-3 py-2.5 whitespace-nowrap">Install date</th>
+                                <th className="hidden lg:table-cell px-3 py-2.5 whitespace-nowrap">Team</th>
+                                <th className="px-2 sm:px-3 py-2.5 whitespace-nowrap">Status</th>
+                                <th className="px-2 sm:px-3 py-2.5 whitespace-nowrap text-right md:sticky md:right-0 md:bg-muted/90 md:z-10 md:shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]">
                                   Actions
                                 </th>
                               </tr>
@@ -12795,8 +12795,8 @@ export default function AdminPanelPage() {
                                       )}
                                       title={overdueUi.title}
                                     >
-                                      <td className="px-3 py-2.5 align-middle">
-                                        <div className="min-w-[11rem] max-w-[14rem]">
+                                      <td className="px-2 sm:px-3 py-2.5 align-middle">
+                                        <div className="min-w-0 max-w-[10rem] sm:min-w-[11rem] sm:max-w-[14rem]">
                                           <p className="text-sm font-semibold leading-tight truncate">
                                             {formatPersonName(
                                               quotation.customer.firstName,
@@ -12812,7 +12812,7 @@ export default function AdminPanelPage() {
                                           </p>
                                   </div>
                                       </td>
-                                      <td className="px-3 py-2.5 align-middle">
+                                      <td className="hidden md:table-cell px-3 py-2.5 align-middle">
                                         <div className="min-w-[8.5rem] max-w-[11rem]">
                                           <p
                                             className="text-xs font-medium leading-tight truncate text-primary"
@@ -12825,7 +12825,7 @@ export default function AdminPanelPage() {
                                           </p>
                                         </div>
                                       </td>
-                                      <td className="px-3 py-2.5 align-middle whitespace-nowrap">
+                                      <td className="hidden md:table-cell px-3 py-2.5 align-middle whitespace-nowrap">
                                         <p className="text-xs font-medium inline-flex items-center gap-1">
                                           <Calendar className="w-3 h-3 text-muted-foreground shrink-0" />
                                       {installationListDate
@@ -12833,7 +12833,7 @@ export default function AdminPanelPage() {
                                         : "N/A"}
                                     </p>
                                       </td>
-                                      <td className="px-3 py-2.5 align-middle">
+                                      <td className="hidden lg:table-cell px-3 py-2.5 align-middle">
                                         <div className="min-w-[9.5rem]">
                                     <Input
                                       id={`install-date-${quotation.id}`}
@@ -12881,7 +12881,7 @@ export default function AdminPanelPage() {
                                     ) : null}
                                   </div>
                                       </td>
-                                      <td className="px-3 py-2.5 align-middle">
+                                      <td className="hidden lg:table-cell px-3 py-2.5 align-middle">
                                     <Select
                                       key={`inst-team-${quotation.id}-${installationTeamsRefresh}`}
                                       value={getInstallationTeamIdForQuotation(quotation.id, qAny) || "__none__"}
@@ -12905,7 +12905,7 @@ export default function AdminPanelPage() {
                                       </SelectContent>
                                     </Select>
                                       </td>
-                                      <td className="px-3 py-2.5 align-middle">
+                                      <td className="px-2 sm:px-3 py-2.5 align-middle">
                                         <Badge
                                           variant="outline"
                                           className={cn(
@@ -12918,7 +12918,7 @@ export default function AdminPanelPage() {
                                       </td>
                                       <td
                                         className={cn(
-                                          "px-3 py-2.5 align-middle text-right md:sticky md:right-0 md:z-10 md:shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]",
+                                          "px-2 sm:px-3 py-2.5 align-middle text-right md:sticky md:right-0 md:z-10 md:shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]",
                                           overdueUi.sticky,
                                         )}
                                       >
@@ -13051,7 +13051,8 @@ export default function AdminPanelPage() {
                                     </tr>
                                     {showDetailRow ? (
                                       <tr className="border-b border-border/50 bg-muted/15">
-                                        <td colSpan={7} className="px-3 py-3">
+                                        <td colSpan={7} className="p-0">
+                                          <div className="sticky left-0 z-[5] box-border w-[min(100vw-1.25rem,100%)] max-w-[100vw] px-2.5 py-3 sm:px-3 md:relative md:w-auto md:max-w-none">
                                           {showExpanded && adminInstallQuotation ? (
                                     <InstallationCompletionPanel
                                       imageFields={
@@ -13199,6 +13200,7 @@ export default function AdminPanelPage() {
                                               onSecondarySave={() => void submitAdminInstallationUpload("partial")}
                                     />
                                 ) : null}
+                                          </div>
                                         </td>
                                       </tr>
                                     ) : null}
