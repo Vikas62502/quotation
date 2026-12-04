@@ -32,9 +32,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { Label } from "@/components/ui/label"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { useToast } from "@/hooks/use-toast"
 import {
   getCallingActiveLeadId,
@@ -1096,6 +1104,152 @@ export default function CallingDataPage() {
   const clearPinnedCurrentLead = () => {
     pinnedCurrentLeadRef.current = null
     setPinnedCurrentLead(null)
+  }
+
+  const resetCustomLeadForm = () => {
+    setCustomLeadForm({
+      name: "",
+      mobile: "",
+      kNumber: "",
+      city: "",
+      state: "",
+      address: "",
+      customerNote: "",
+    })
+  }
+
+  const openCreateCustomLeadDialog = () => {
+    if (pinnedCurrentLead && getNormalizedStatus(pinnedCurrentLead) === "in_progress") {
+      toast({
+        title: "Finish the open call first",
+        description: "Submit the current lead outcome before creating a custom lead.",
+        variant: "destructive",
+      })
+      return
+    }
+    resetCustomLeadForm()
+    setCreateCustomLeadOpen(true)
+  }
+
+  const handleCreateCustomLead = async () => {
+    const name = customLeadForm.name.trim()
+    const mobileDigits = normalizePhoneDigits(customLeadForm.mobile)
+    if (!name) {
+      toast({
+        title: "Name required",
+        description: "Enter the customer name for this custom lead.",
+        variant: "destructive",
+      })
+      return
+    }
+    if (mobileDigits.length < 10) {
+      toast({
+        title: "Valid mobile required",
+        description: "Enter a 10-digit mobile number.",
+        variant: "destructive",
+      })
+      return
+    }
+
+    setIsCreatingCustomLead(true)
+    try {
+      const nowIso = new Date().toISOString()
+      let created: CallingLead | null = null
+
+      if (useApi) {
+        try {
+          const response = (await api.dealers.createCustomCallingLead({
+            name,
+            mobile: mobileDigits.slice(-10),
+            kNumber: customLeadForm.kNumber.trim() || undefined,
+            city: customLeadForm.city.trim() || undefined,
+            state: customLeadForm.state.trim() || undefined,
+            address: customLeadForm.address.trim() || undefined,
+            customerNote: customLeadForm.customerNote.trim() || undefined,
+          })) as Record<string, unknown>
+          const nestedData =
+            response?.data && typeof response.data === "object" && !Array.isArray(response.data)
+              ? (response.data as Record<string, unknown>)
+              : null
+          const rawLead =
+            response?.lead ||
+            response?.currentLead ||
+            response?.nextLead ||
+            nestedData?.lead ||
+            nestedData?.currentLead ||
+            nestedData?.nextLead ||
+            response
+          created = normalizeApiLead(rawLead)
+        } catch (error) {
+          if (
+            !(error instanceof ApiError) ||
+            (error.code !== "HTTP_404" && error.code !== "HTTP_405" && error.code !== "HTTP_501")
+          ) {
+            throw error
+          }
+          // Endpoint not deployed yet — keep a local custom lead so the dealer can call.
+        }
+      }
+
+      if (!created) {
+        created = {
+          id: `custom-${Date.now()}`,
+          name,
+          mobile: mobileDigits.slice(-10),
+          kNumber: customLeadForm.kNumber.trim() || "",
+          city: customLeadForm.city.trim() || "",
+          state: customLeadForm.state.trim() || "",
+          address: customLeadForm.address.trim() || "",
+          customerNote: customLeadForm.customerNote.trim() || "",
+          assignedDealerId: currentDealerId,
+          assignedDealerName:
+            `${callingUser?.firstName || dealer?.firstName || ""} ${callingUser?.lastName || dealer?.lastName || ""}`.trim() ||
+            "Dealer",
+          createdAt: nowIso,
+          assignedAt: nowIso,
+          status: "assigned",
+          sourceType: "custom",
+        }
+      } else {
+        created = {
+          ...created,
+          name: created.name || name,
+          mobile: created.mobile || mobileDigits.slice(-10),
+          assignedDealerId: created.assignedDealerId || currentDealerId,
+          status: created.status === "in_progress" ? "in_progress" : "assigned",
+          sourceType: created.sourceType || "custom",
+        }
+      }
+
+      setLeads((prev) => [created!, ...prev.filter((l) => l.id !== created!.id)])
+      clearPinnedCurrentLead()
+      setEditableLeadDetails({
+        name: created.name || "",
+        mobile: created.mobile || "",
+        kNumber: created.kNumber || "",
+        city: created.city || "",
+        state: created.state || "",
+        address: created.address || "",
+        customerNote: created.customerNote || "",
+      })
+      setIsEditingLead(false)
+      setActiveSubTab("current")
+      setFlowTab("current_lead")
+      setCreateCustomLeadOpen(false)
+      resetCustomLeadForm()
+      toast({
+        title: "Custom lead created",
+        description: `${created.name} is ready on Current Lead.`,
+      })
+    } catch (error) {
+      toast({
+        title: "Could not create lead",
+        description: error instanceof ApiError ? error.message : "Try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setIsCreatingCustomLead(false)
+    }
   }
 
   const restorePinnedLeadInQueue = () => {
@@ -3918,13 +4072,24 @@ export default function CallingDataPage() {
               setNotConnectedPage(1)
             }}
           >
-            <TabsList className="w-full justify-start overflow-x-auto whitespace-nowrap rounded-xl border border-orange-200/70 bg-gradient-to-r from-amber-50/70 to-orange-50/70 p-1 [&_[data-slot=tabs-trigger][data-state=active]]:bg-white [&_[data-slot=tabs-trigger][data-state=active]]:text-orange-700 [&_[data-slot=tabs-trigger][data-state=active]]:shadow-sm">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <TabsList className="w-full sm:w-auto justify-start overflow-x-auto whitespace-nowrap rounded-xl border border-orange-200/70 bg-gradient-to-r from-amber-50/70 to-orange-50/70 p-1 [&_[data-slot=tabs-trigger][data-state=active]]:bg-white [&_[data-slot=tabs-trigger][data-state=active]]:text-orange-700 [&_[data-slot=tabs-trigger][data-state=active]]:shadow-sm">
               <TabsTrigger value="current_lead" className="shrink-0 text-xs sm:text-sm">Current Lead</TabsTrigger>
               <TabsTrigger value="scheduled" className="shrink-0 text-xs sm:text-sm">Scheduled</TabsTrigger>
               <TabsTrigger value="dialled" className="shrink-0 text-xs sm:text-sm">Dialled</TabsTrigger>
               <TabsTrigger value="connected" className="shrink-0 text-xs sm:text-sm">Connected</TabsTrigger>
               <TabsTrigger value="not_connected" className="shrink-0 text-xs sm:text-sm">Not Connected</TabsTrigger>
             </TabsList>
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 gap-1.5 shrink-0 bg-orange-600 hover:bg-orange-700 text-white"
+              onClick={openCreateCustomLeadDialog}
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              Create custom lead
+            </Button>
+            </div>
 
             <TabsContent value="scheduled" className="mt-3 focus-visible:outline-none">
           <Card className="border-blue-200/70 bg-gradient-to-b from-white to-blue-50/25 shadow-sm">
@@ -4977,6 +5142,17 @@ export default function CallingDataPage() {
                 here first, then claim remaining Unassigned until both badges are 0 — see HANDOFF §15 /
                 BACKEND_ASSIGN_UNASSIGNED.ts.
               </p>
+              <div className="pt-3">
+                <Button
+                  type="button"
+                  size="sm"
+                  className="gap-1.5 bg-orange-600 hover:bg-orange-700 text-white"
+                  onClick={openCreateCustomLeadDialog}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Create custom lead
+                </Button>
+              </div>
               {backendCounts?.queued != null && Number(backendCounts.queued) > 0 ? (
                 <span className="block text-sm text-muted-foreground">
                   Queue still reports {backendCounts.queued} queued lead(s). Refresh this tab after backend deploy.
@@ -6109,6 +6285,129 @@ export default function CallingDataPage() {
           scope={pricingViewScope}
         />
       ) : null}
+
+      <Dialog
+        open={createCustomLeadOpen}
+        onOpenChange={(open) => {
+          if (!open && isCreatingCustomLead) return
+          setCreateCustomLeadOpen(open)
+          if (!open) resetCustomLeadForm()
+        }}
+      >
+        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Create custom calling lead</DialogTitle>
+            <DialogDescription>
+              Add a walk-in or manual lead. It opens on Current Lead so you can call and submit the outcome.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 py-2">
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="custom-lead-name">Customer name</Label>
+              <Input
+                id="custom-lead-name"
+                value={customLeadForm.name}
+                onChange={(e) => setCustomLeadForm((prev) => ({ ...prev, name: e.target.value }))}
+                placeholder="Full name"
+                disabled={isCreatingCustomLead}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="custom-lead-mobile">Mobile</Label>
+              <Input
+                id="custom-lead-mobile"
+                inputMode="tel"
+                value={customLeadForm.mobile}
+                onChange={(e) => setCustomLeadForm((prev) => ({ ...prev, mobile: e.target.value }))}
+                placeholder="10-digit mobile"
+                disabled={isCreatingCustomLead}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="custom-lead-k">K Number</Label>
+              <Input
+                id="custom-lead-k"
+                value={customLeadForm.kNumber}
+                onChange={(e) => setCustomLeadForm((prev) => ({ ...prev, kNumber: e.target.value }))}
+                placeholder="Optional"
+                disabled={isCreatingCustomLead}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="custom-lead-city">City</Label>
+              <Input
+                id="custom-lead-city"
+                value={customLeadForm.city}
+                onChange={(e) => setCustomLeadForm((prev) => ({ ...prev, city: e.target.value }))}
+                placeholder="Optional"
+                disabled={isCreatingCustomLead}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="custom-lead-state">State</Label>
+              <Input
+                id="custom-lead-state"
+                value={customLeadForm.state}
+                onChange={(e) => setCustomLeadForm((prev) => ({ ...prev, state: e.target.value }))}
+                placeholder="Optional"
+                disabled={isCreatingCustomLead}
+              />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="custom-lead-address">Address</Label>
+              <Input
+                id="custom-lead-address"
+                value={customLeadForm.address}
+                onChange={(e) => setCustomLeadForm((prev) => ({ ...prev, address: e.target.value }))}
+                placeholder="Optional"
+                disabled={isCreatingCustomLead}
+              />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="custom-lead-note">Note</Label>
+              <Textarea
+                id="custom-lead-note"
+                value={customLeadForm.customerNote}
+                onChange={(e) => setCustomLeadForm((prev) => ({ ...prev, customerNote: e.target.value }))}
+                placeholder="Optional note"
+                className="min-h-[72px] resize-y"
+                disabled={isCreatingCustomLead}
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isCreatingCustomLead}
+              onClick={() => {
+                setCreateCustomLeadOpen(false)
+                resetCustomLeadForm()
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              className="bg-orange-600 hover:bg-orange-700 text-white gap-1.5"
+              disabled={isCreatingCustomLead}
+              onClick={() => void handleCreateCustomLead()}
+            >
+              {isCreatingCustomLead ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  Creating…
+                </>
+              ) : (
+                <>
+                  <Plus className="w-3.5 h-3.5" />
+                  Create lead
+                </>
+              )}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

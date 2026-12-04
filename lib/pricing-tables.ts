@@ -428,14 +428,16 @@ export const defaultCablePricing: CablePricing[] = [
 ]
 
 export const defaultACDBPricing: ACDBPricing[] = [
-  // 1-Phase ACDB
+  // 1-Phase ACDB — catalog SKU is Havells+Elmex (plain Havells is a price alias only)
   { brand: "Havells+Elmex", phase: "1-Phase", price: 2500 },
+  { brand: "Havells", phase: "1-Phase", price: 2500 },
   { brand: "L&T", phase: "1-Phase", price: 2800 },
   { brand: "Polycab", phase: "1-Phase", price: 2300 },
   { brand: "HPL", phase: "1-Phase", price: 2400 },
   { brand: "Crompton", phase: "1-Phase", price: 2500 },
   // 3-Phase ACDB
   { brand: "Havells+Elmex", phase: "3-Phase", price: 5000 },
+  { brand: "Havells", phase: "3-Phase", price: 5000 },
   { brand: "L&T", phase: "3-Phase", price: 5500 },
   { brand: "Polycab", phase: "3-Phase", price: 4800 },
   { brand: "HPL", phase: "3-Phase", price: 4900 },
@@ -443,14 +445,16 @@ export const defaultACDBPricing: ACDBPricing[] = [
 ]
 
 export const defaultDCDBPricing: DCDBPricing[] = [
-  // 1-Phase DCDB
+  // 1-Phase DCDB — catalog SKU is Elmex (plain Havells is a price alias only)
   { brand: "Elmex", phase: "1-Phase", price: 2500 },
+  { brand: "Havells", phase: "1-Phase", price: 2500 },
   { brand: "L&T", phase: "1-Phase", price: 2800 },
   { brand: "Polycab", phase: "1-Phase", price: 2300 },
   { brand: "HPL", phase: "1-Phase", price: 2400 },
   { brand: "Crompton", phase: "1-Phase", price: 2500 },
   // 3-Phase DCDB
   { brand: "Elmex", phase: "3-Phase", price: 5000 },
+  { brand: "Havells", phase: "3-Phase", price: 5000 },
   { brand: "L&T", phase: "3-Phase", price: 5500 },
   { brand: "Polycab", phase: "3-Phase", price: 4800 },
   { brand: "HPL", phase: "3-Phase", price: 4900 },
@@ -2068,15 +2072,85 @@ export function formatDCDBOption(brand: string, phase: "1-Phase" | "3-Phase"): s
   return `${brand} (${phase})`
 }
 
+/**
+ * Default package brands. Plain `Havells` is not a catalog SKU —
+ * map to Havells+Elmex (ACDB) / Elmex (DCDB). Polycab / L&T / HPL / Crompton
+ * are valid catalog options (backend DEFAULT_ACDB/DCDB_OPTIONS).
+ */
 export const DEFAULT_ACDB_BRAND = "Havells+Elmex"
 export const DEFAULT_DCDB_BRAND = "Elmex"
 
+/** Fallback when product-catalog API options are empty — mirrors backend defaults. */
+export const CATALOG_FALLBACK_ACDB_OPTIONS = [
+  "Havells+Elmex (1-Phase)",
+  "Havells+Elmex (3-Phase)",
+  "Polycab (1-Phase)",
+  "Polycab (3-Phase)",
+  "L&T (1-Phase)",
+  "L&T (3-Phase)",
+  "HPL (1-Phase)",
+  "HPL (3-Phase)",
+  "Crompton (1-Phase)",
+  "Crompton (3-Phase)",
+] as const
+
+export const CATALOG_FALLBACK_DCDB_OPTIONS = [
+  "Elmex (1-Phase)",
+  "Elmex (3-Phase)",
+  "Polycab (1-Phase)",
+  "Polycab (3-Phase)",
+  "L&T (1-Phase)",
+  "L&T (3-Phase)",
+  "HPL (1-Phase)",
+  "HPL (3-Phase)",
+  "Crompton (1-Phase)",
+  "Crompton (3-Phase)",
+] as const
+
+function brandKey(brand: string): string {
+  return String(brand || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "")
+}
+
+/** Map plain Havells aliases; keep Polycab / L&T / HPL / Crompton as selected. */
 function migrateAcdbBrand(brand: string): string {
-  return brand === "Havells" ? DEFAULT_ACDB_BRAND : brand
+  const raw = String(brand || "").trim()
+  if (!raw) return DEFAULT_ACDB_BRAND
+  const key = brandKey(raw)
+  if (key === "havells" || key === "havells+elmex" || key === "havellselmex") {
+    return DEFAULT_ACDB_BRAND
+  }
+  return raw
 }
 
 function migrateDcdbBrand(brand: string): string {
-  return brand === "Havells" ? DEFAULT_DCDB_BRAND : brand
+  const raw = String(brand || "").trim()
+  if (!raw) return DEFAULT_DCDB_BRAND
+  const key = brandKey(raw)
+  // Plain Havells on DCDB → Elmex (catalog default brand name).
+  if (key === "havells" || key === "havells+elmex" || key === "havellselmex") {
+    return DEFAULT_DCDB_BRAND
+  }
+  if (key === "elmex") return DEFAULT_DCDB_BRAND
+  return raw
+}
+
+/** Normalize a full ACDB/DCDB select label for catalog (e.g. Havells → Havells+Elmex). */
+export function catalogSafeAcdbDcdbLabel(
+  value: string | undefined,
+  kind: "acdb" | "dcdb",
+  phaseFallback: "1-Phase" | "3-Phase" = "1-Phase",
+): string {
+  if (isAsPerSetAcdbDcdbLabel(value)) return String(value || "").trim()
+  const parsed = value?.trim() ? parseACDBOption(value) : null
+  const phase = parsed?.phase || phaseFallback
+  const brand =
+    kind === "acdb"
+      ? migrateAcdbBrand(parsed?.brand || DEFAULT_ACDB_BRAND)
+      : migrateDcdbBrand(parsed?.brand || DEFAULT_DCDB_BRAND)
+  return kind === "acdb" ? formatACDBOption(brand, phase) : formatDCDBOption(brand, phase)
 }
 
 function isAsPerSetAcdbDcdbLabel(value?: string): boolean {
@@ -2084,7 +2158,7 @@ function isAsPerSetAcdbDcdbLabel(value?: string): boolean {
   return v === DCR_AS_PER_THE_SET.toLowerCase() || v === "as per set" || v === "as per the set"
 }
 
-/** Ensure ACDB/DCDB labels match the package phase (e.g. 3-Phase → Havells+Elmex (3-Phase) / Elmex (3-Phase)). */
+/** Ensure ACDB/DCDB labels match the package phase (e.g. 3-Phase → Havells (3-Phase)). */
 export function acdbDcdbLabelsForPhase(
   phase: "1-Phase" | "3-Phase",
   acdb?: string,
@@ -2103,28 +2177,66 @@ export function acdbDcdbLabelsForPhase(
   }
 }
 
-/** Default ACDB/DCDB for a package phase (1-Phase → Havells+Elmex / Elmex). */
+/** Default ACDB/DCDB for a package phase (Havells+Elmex / Elmex — matches live catalog). */
 export function defaultAcdbDcdbForPhase(phase: "1-Phase" | "3-Phase"): { acdb: string; dcdb: string } {
   return acdbDcdbLabelsForPhase(phase)
 }
 
-/** Dropdown labels for ACDB/DCDB — API options plus local defaults so Select always has items. */
+function optionMatchesPhase(label: string, phase: "1-Phase" | "3-Phase"): boolean {
+  if (isAsPerSetAcdbDcdbLabel(label)) return true
+  const parsed = parseACDBOption(label)
+  if (parsed) return parsed.phase === phase
+  return String(label).includes(phase)
+}
+
+/**
+ * Dropdown labels for ACDB/DCDB for the package phase.
+ * Merge live product-catalog options, pricing-table brands, and FE/backend fallbacks
+ * so Polycab / L&T / HPL / Crompton / Havells+Elmex / Elmex are all selectable.
+ */
 export function listAcdbDcdbOptionsForPhase(
   phase: "1-Phase" | "3-Phase",
   pricingData?: PricingTablesData,
+  catalogOptions?: { acdb?: string[]; dcdb?: string[] },
 ): { acdb: string[]; dcdb: string[] } {
-  const acdbFromApi = getACDBOptions(phase, pricingData).map((opt) => formatACDBOption(opt.brand, opt.phase))
-  const dcdbFromApi = getDCDBOptions(phase, pricingData).map((opt) => formatDCDBOption(opt.brand, opt.phase))
-  const acdbFallback = defaultACDBPricing
-    .filter((p) => p.phase === phase)
-    .map((p) => formatACDBOption(p.brand, p.phase))
-  const dcdbFallback = defaultDCDBPricing
-    .filter((p) => p.phase === phase)
-    .map((p) => formatDCDBOption(p.brand, p.phase))
+  const defaults = defaultAcdbDcdbForPhase(phase)
+
+  const acdbFromPricing = getACDBOptions(phase, pricingData).map((opt) =>
+    formatACDBOption(opt.brand, opt.phase),
+  )
+  const dcdbFromPricing = getDCDBOptions(phase, pricingData).map((opt) =>
+    formatDCDBOption(opt.brand, opt.phase),
+  )
+
+  const acdbSource = [
+    ...(catalogOptions?.acdb || []),
+    ...CATALOG_FALLBACK_ACDB_OPTIONS,
+    ...acdbFromPricing,
+  ]
+  const dcdbSource = [
+    ...(catalogOptions?.dcdb || []),
+    ...CATALOG_FALLBACK_DCDB_OPTIONS,
+    ...dcdbFromPricing,
+  ]
+
+  const acdb = [
+    ...new Set(
+      [defaults.acdb, ...acdbSource]
+        .map((label) => catalogSafeAcdbDcdbLabel(label, "acdb", phase))
+        .filter((label) => label && optionMatchesPhase(label, phase)),
+    ),
+  ]
+  const dcdb = [
+    ...new Set(
+      [defaults.dcdb, ...dcdbSource]
+        .map((label) => catalogSafeAcdbDcdbLabel(label, "dcdb", phase))
+        .filter((label) => label && optionMatchesPhase(label, phase)),
+    ),
+  ]
 
   return {
-    acdb: [...new Set([...acdbFromApi, ...acdbFallback])],
-    dcdb: [...new Set([...dcdbFromApi, ...dcdbFallback])],
+    acdb: acdb.length > 0 ? acdb : [defaults.acdb],
+    dcdb: dcdb.length > 0 ? dcdb : [defaults.dcdb],
   }
 }
 

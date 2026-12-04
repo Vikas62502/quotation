@@ -44,7 +44,7 @@ import {
   parseInrAmount,
   parseProfitRatio,
   vendorProfitShare,
-  fileChargesFromVendorRate,
+  resolveLedgerFileCharges,
   formatInrAmountInput,
   pickSubvendorListFromApi,
   pickSubvendorRecordFromApi,
@@ -211,12 +211,11 @@ function officeOutsideToLedgerRow(
   const customer = customerFromOfficeOutsideRecord(row)
   const proposal = stored.proposal && stored.proposal > 0 ? stored.proposal : subtotal
   const pi = stored.pi ?? 0
-  const autoFileCharges = fileChargesFromVendorRate(
+  const fileCharges = resolveLedgerFileCharges(
+    stored.fileCharges,
     getQuotationSystemKw(quotation),
-    vendor.fileCostPerKw ?? 0,
+    vendor.fileCostPerKw,
   )
-  const fileCharges =
-    stored.fileCharges != null && stored.fileCharges > 0 ? stored.fileCharges : autoFileCharges
   const gstCharges = officeInsideGstCharges(proposal, pi)
   const others = stored.others ?? 0
   const vendorAmounts = { proposal, pi, fileCharges, gstCharges, others }
@@ -427,12 +426,11 @@ export function AdminSubvendorPanel({
       const payment = summarizeQuotationPayment(quotation)
       const proposal = stored.proposal ?? 0
       const pi = stored.pi ?? 0
-      const autoFileCharges = fileChargesFromVendorRate(
+      const fileCharges = resolveLedgerFileCharges(
+        stored.fileCharges,
         getQuotationSystemKw(quotation),
-        vendor.fileCostPerKw ?? 0,
+        vendor.fileCostPerKw,
       )
-      const fileCharges =
-        stored.fileCharges != null && stored.fileCharges > 0 ? stored.fileCharges : autoFileCharges
       const vendorAmounts = {
         proposal,
         pi,
@@ -496,12 +494,11 @@ export function AdminSubvendorPanel({
           quotation,
           proposal > 0 ? proposal : payment.subtotal,
         )
-        const autoFileCharges = fileChargesFromVendorRate(
+        const fileCharges = resolveLedgerFileCharges(
+          stored.fileCharges,
           getQuotationSystemKw(quotation),
-          vendor?.fileCostPerKw ?? 0,
+          vendor?.fileCostPerKw,
         )
-        const fileCharges =
-          stored.fileCharges != null && stored.fileCharges > 0 ? stored.fileCharges : autoFileCharges
         return {
           quotationId: quotation.id,
           dealerId,
@@ -626,12 +623,11 @@ export function AdminSubvendorPanel({
       if (!vendor || !stats[vendor.id]) continue
       const stored = getLedgerAmounts(ledgerMap, quotation.id)
       const payment = summarizeQuotationPayment(quotation)
-      const autoFileCharges = fileChargesFromVendorRate(
+      const fileCharges = resolveLedgerFileCharges(
+        stored.fileCharges,
         getQuotationSystemKw(quotation),
-        vendor.fileCostPerKw ?? 0,
+        vendor.fileCostPerKw,
       )
-      const fileCharges =
-        stored.fileCharges != null && stored.fileCharges > 0 ? stored.fileCharges : autoFileCharges
       const proposal = stored.proposal ?? 0
       const pi = stored.pi ?? 0
       const vendorAmounts = {
@@ -800,12 +796,11 @@ export function AdminSubvendorPanel({
         quotation,
         proposal > 0 ? proposal : payment.subtotal,
       )
-      const autoFileCharges = fileChargesFromVendorRate(
+      const fileCharges = resolveLedgerFileCharges(
+        stored.fileCharges,
         getQuotationSystemKw(quotation),
-        vendor.fileCostPerKw ?? 0,
+        vendor.fileCostPerKw,
       )
-      const fileCharges =
-        stored.fileCharges != null && stored.fileCharges > 0 ? stored.fileCharges : autoFileCharges
       ;(out[vendor.id] ||= []).push({
         quotationId: quotation.id,
         dealerId,

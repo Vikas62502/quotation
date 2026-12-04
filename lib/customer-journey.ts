@@ -25,12 +25,25 @@ export type JourneyHoldInfo = {
   stageLabel: string
 }
 
+/** Admin/dealer display label for stored file-login status. */
+export function getFileLoginStatusLabel(status?: string | null): string {
+  const raw = String(status || "").trim().toLowerCase()
+  if (raw === "pending_for_login" || raw === "pending_login" || raw === "pending") {
+    return "Pending for login"
+  }
+  if (raw === "already_login" || raw === "logged_in") {
+    return "Already Login"
+  }
+  if (raw === "login_now" || raw === "loggined") {
+    return "Loggined"
+  }
+  if (!raw || raw === "unset" || raw === "not_set") return "Not set"
+  return String(status || "").trim() || "Not set"
+}
+
 export function getJourneyFileLoginLabel(quotation: Quotation): string {
   const raw = String((quotation as any).fileLoginStatus || (quotation as any).file_login_status || "").toLowerCase()
-  if (raw === "pending_for_login" || raw === "pending_login" || raw === "pending") return "Pending for login"
-  if (raw === "already_login") return "Already login"
-  if (raw === "login_now") return "Login now"
-  return "Not set"
+  return getFileLoginStatusLabel(raw)
 }
 
 export function hasJourneyFileLoginStatus(quotation: Quotation): boolean {

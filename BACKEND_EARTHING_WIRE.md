@@ -31,7 +31,7 @@
 | Value | Notes |
 |-------|--------|
 | `As per the set` | Package default |
-| `JMP` / `Polycab` / `Havells` / `KEI` / `Finolex` | Presets |
+| `Havells` / `JMP` / `Polycab` / `KEI` / `Finolex` | Presets (FE default **Havells**) |
 | any other string | Custom |
 
 ---
@@ -99,7 +99,7 @@ Also wired in:
 
 ## Optional
 
-`systemConfigs[].earthingWireBrand` / `earthingWireSize` on pricing tables — FE defaults to **JMP** + **As per the set** when absent.
+`systemConfigs[].earthingWireBrand` / `earthingWireSize` on pricing tables — FE defaults to **Havells** + **As per the set** when absent.
 
 ---
 

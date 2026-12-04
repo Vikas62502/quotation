@@ -945,8 +945,8 @@ export default function QuotationsPage() {
                   <SelectItem value="all">All login status</SelectItem>
                   <SelectItem value="unset">Not set</SelectItem>
                   <SelectItem value="pending_for_login">Pending for login</SelectItem>
-                  <SelectItem value="login_now">Login now</SelectItem>
-                  <SelectItem value="already_login">Already login</SelectItem>
+                  <SelectItem value="login_now">Loggined</SelectItem>
+                  <SelectItem value="already_login">Already Login</SelectItem>
                 </SelectContent>
               </Select>
               <Select value={filterMonth} onValueChange={setFilterMonth}>

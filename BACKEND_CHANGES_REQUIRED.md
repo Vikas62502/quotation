@@ -7722,6 +7722,95 @@ Consent email moved off File login into Actions **Mail / Done** (always visible,
 
 ---
 
+## §CH — Structure type HDGI + remove MS / Aluminum — Dec 2026
 
+Accept & persist `structureType: "HDGI Structure"`; catalog GI + HDGI + Mono rail only; price HDGI like GI; never rewrite HDGI → GI.
 
+**Copy-paste:** `BACKEND_HDGI_STRUCTURE.ts` · HANDOFF **§80**
+
+---
+
+## §CI — File login unlock OTP (`purpose: file_login_unlock`) — Dec 1 2026
+
+Admin File login: **Already Login** (`already_login`) / **Loggined** (`login_now`) → **Not set** / **Pending for login** requires OTP. Same send/verify endpoints as Approve; **purpose value changes**.
+
+### Must
+
+1. `approval_otps.purpose` (`approve` default | `file_login_unlock`); unique `(quotation_id, purpose)`.
+2. `POST /api/approval-otp/send` — accept `purpose` / `otpPurpose`; SMS context **file login unlock** vs **quotation approval** (same 2FA_AUTH template).
+3. `POST /api/approval-otp/verify` — match OTP **and** purpose; return `recipientKey` / `recipientLabel` / `purpose` (never OTP digits).
+4. Wrong purpose or wrong OTP → 400; expired → erase + 400.
+5. FE then PATCHes admin file-login (`resetFileLogin: true` or `pending_for_login`). Optional: require recent unlock verify server-side before that PATCH.
+6. Display labels **Already Login** / **Loggined** are FE-only — do **not** rename API enum values.
+
+**Copy-paste:** `BACKEND_FILE_LOGIN_UNLOCK_OTP.ts` · HANDOFF **§81** · related **§CA**, `BACKEND_DEALER_FILE_LOGIN.ts`
+
+---
+
+## §CJ — Dealer custom calling lead — Dec 3 2026
+
+**Status: implemented** on inventorybackend — HANDOFF **§82** · BE notes **§94** / **§CM**
+
+Dealer Calling Data can create a walk-in / manual lead and call it immediately.
+
+### Must
+
+1. `POST /api/dealers/me/calling-queue/custom-leads` — body `name`, `mobile` required; optional `kNumber`, `city`, `state`, `address`, `customerNote`.
+2. Assign to JWT dealer; `source_type = custom` (not social).
+3. Echo lead on GET calling-queue current/next.
+4. Aliases: `/calling-leads/custom`, `/leads/custom`, `/calling-queue/leads`.
+
+**Copy-paste:** `BACKEND_DEALER_CUSTOM_CALLING_LEAD.ts` · HANDOFF **§82**
+
+---
+
+## §CK — Calling Reports include approved quotations — Dec 4 2026
+
+**Status: implemented** on inventorybackend — HANDOFF **§83** · BE notes **§95** / **§CN**
+
+Synthetic approved/completed QT rows on `GET /admin/calling-actions` (Option A) with `fromApprovedQuotation: true`.
+
+**Copy-paste:** `BACKEND_CALLING_REPORTS_APPROVED.ts` · HANDOFF **§83**
+
+---
+
+## §CL — Quotation Ad Source (social vs normal) — Dec 4 2026
+
+**Status: implemented** on inventorybackend — HANDOFF **§84** · BE notes **§96** / **§CO**
+
+Persist/echo `leadSource` / `sourceType` (+ `leadId`) on quotations. `?adSource=social|normal|all`.
+
+**Copy-paste:** `BACKEND_QUOTATION_AD_SOURCE.ts` · HANDOFF **§84**
+
+---
+
+## §CN — ACDB/DCDB catalog Polycab / L&T / HPL + Havells aliases — Dec 4 2026
+
+**Status: implemented** on inventorybackend — HANDOFF **§85** · BE notes **§97** / **§CP**
+
+`DEFAULT_ACDB_OPTIONS` / `DEFAULT_DCDB_OPTIONS` include Polycab, L&T, HPL, Crompton + Havells+Elmex / Elmex. Plain Havells aliased. Restart API after deploy.
+
+**Copy-paste:** `BACKEND_ACDB_DCDB_CATALOG.ts` · HANDOFF **§85**
+
+---
+
+## §CQ — Admin load performance (lean lists) — Dec 4 2026
+
+**Status: implemented** on inventorybackend — HANDOFF **§86** · BE notes **§98** / **§CQ**
+
+Honor `includeMedia=false` / `includeVisits=false`, lean list projection, always `pagination.total`/`totalPages`, cheap `/admin/statistics`.
+
+**Copy-paste:** `BACKEND_ADMIN_LOAD_PERF.ts` · HANDOFF **§86** · related **§BW**
+
+---
+
+## §CR — Subvendor fileCostPerKw allow 0 — Dec 4 2026
+
+**Status: implemented** on inventorybackend — HANDOFF **§87** · BE notes **§99** / **§CR**
+
+`roundFileCostPerKw`: empty/invalid → 1000; explicit **0 kept**. PATCH/GET must not rewrite 0 → 1000. Restart API.
+
+**Copy-paste:** `BACKEND_FILE_COST_ZERO.ts` · HANDOFF **§87**
+
+---
 

@@ -1,6 +1,6 @@
 # Backend changes handoff (May 2026)
 
-Action items for the backend team from recent frontend work. Full detail lives in `BACKEND_CHANGES_REQUIRED.md` (**§7.8**, **§7.9**, dealer calling queue **§E / §E.1 / §E.2 / §H / §J**, **§J.1**, **§X**, **§Z**). **Calling queue:** current lead until Submit — **§4.5.1** / **§E.1**; **reschedule 500** — **§4.5.2** / **§E.2**. **Calling Reports:** echo Social vs Calling data source — **§64** / **§BR**; Filter `source` / `connection` / `search` — **§65** / **§BS**. **Vendor Outside bill ₹0 → GST / profit / remaining ₹0** — **§66** / **§BT**. **Jaipur/Ajmer sheet + 10-min pull + 2-hour write-back** — **§67** / **§BU**. **Approve proposal amount (loan / cash+loan; cash = subtotal)** — **§68** / **§BV**. **Fast list GETs (`includeMedia=false`)** — **§69** / **§BW**. **Bank fees (loan / cash+loan; DB not localStorage)** — **§70** / **§BX**. **Approve proposal 400 even when filled** — **§71** / **§BY**. **SMS + approval email (proposal PDF)** — **§72** / **§BZ**. **Approval OTP + consent on file login** — **§73** / **§CA**. **Dealer Payments — all agent approved files** — **§74** / **§CB**. **Status timeline OTP approver name** — **§75** / **§CC**. **Dealer Payments remaining = Accounts** — **§76** / **§CD**. **Proposal PDF system Chrome (consent email)** — **§77** / **§CE**. **Dealer current quotation → Admin** — **§78** / **§CF**. **Consent email from Actions (Done / resend)** — **§79** / **§CG**. Reference implementations: `BACKEND_ADMIN_QUOTATION_STATUS.ts` (HR uploads, `patchDealerCallingQueueAction`), `lib/quotation-pdf-display.ts` (PDF wording), `lib/calling-remark-payload.ts` (remark PATCH body), `lib/api.ts` (HR/admin calling-actions query params), `BACKEND_CALLING_SOCIAL_SOURCE.ts`, `lib/visit-report.ts` (admin visit list mapping).
+Action items for the backend team from recent frontend work. Full detail lives in `BACKEND_CHANGES_REQUIRED.md` (**§7.8**, **§7.9**, dealer calling queue **§E / §E.1 / §E.2 / §H / §J**, **§J.1**, **§X**, **§Z**). **Calling queue:** current lead until Submit — **§4.5.1** / **§E.1**; **reschedule 500** — **§4.5.2** / **§E.2**. **Calling Reports:** echo Social vs Calling data source — **§64** / **§BR**; Filter `source` / `connection` / `search` — **§65** / **§BS**. **Vendor Outside bill ₹0 → GST / profit / remaining ₹0** — **§66** / **§BT**. **Jaipur/Ajmer sheet + 10-min pull + 2-hour write-back** — **§67** / **§BU**. **Approve proposal amount (loan / cash+loan; cash = subtotal)** — **§68** / **§BV**. **Fast list GETs (`includeMedia=false`)** — **§69** / **§BW**. **Bank fees (loan / cash+loan; DB not localStorage)** — **§70** / **§BX**. **Approve proposal 400 even when filled** — **§71** / **§BY**. **SMS + approval email (proposal PDF)** — **§72** / **§BZ**. **Approval OTP + consent on file login** — **§73** / **§CA**. **Dealer Payments — all agent approved files** — **§74** / **§CB**. **Status timeline OTP approver name** — **§75** / **§CC**. **Dealer Payments remaining = Accounts** — **§76** / **§CD**. **Proposal PDF system Chrome (consent email)** — **§77** / **§CE**. **Dealer current quotation → Admin** — **§78** / **§CF**. **Consent email from Actions (Done / resend)** — **§79** / **§CG**. **HDGI structure** — **§80** / **§CH**. **File login unlock OTP** — **§81** / **§CI**. **Dealer custom calling lead** — **§82** / **§CJ**. **Calling Reports approved quotations** — **§83** / **§CK**. **Quotation Ad Source** — **§84** / **§CL**. **ACDB/DCDB catalog** — **§85** / **§CN**. **Admin load performance** — **§86** / **§CQ**. **Subvendor fileCostPerKw allow 0** — **§87** / **§CR**. Reference implementations: `BACKEND_ADMIN_QUOTATION_STATUS.ts` (HR uploads, `patchDealerCallingQueueAction`), `lib/quotation-pdf-display.ts` (PDF wording), `lib/calling-remark-payload.ts` (remark PATCH body), `lib/api.ts` (HR/admin calling-actions query params), `BACKEND_CALLING_SOCIAL_SOURCE.ts`, `lib/visit-report.ts` (admin visit list mapping).
 
 ---
 
@@ -4965,6 +4965,104 @@ inventorybackend is already patched — **redeploy** if live still rejects HDGI 
 **QA:** Save HDGI → refresh still HDGI; GI still GI; catalog has no MS/Aluminum.
 
 **Copy-paste:** `BACKEND_HDGI_STRUCTURE.ts` (FE + inventorybackend) · REQUIRED **§CH**
+
+---
+
+## 81. File login unlock OTP — Already Login / Loggined → Not set / Pending (**§CI**) — Dec 1 2026
+
+**Frontend (shipped):**
+
+- Labels: `already_login` → **Already Login**, `login_now` → **Loggined** (API values unchanged; Not set / Pending unchanged).
+- Admin moving Already Login or Loggined → **Not set** or **Pending for login** opens the same OTP UI as Approve (Kamlesh / Sunil / HR, 4-digit).
+- FE calls existing endpoints with **`purpose: "file_login_unlock"`** (also sends `otpPurpose` alias).
+- After verify: reset via `{ resetFileLogin: true }` or continue Pending file-login PATCH.
+
+**Backend (shipped on inventorybackend):** purpose-scoped send/verify; SMS context **file login unlock**; unique `(quotation_id, purpose)`. Optional server gate before unlock PATCH still open.
+
+**Copy-paste:** `BACKEND_FILE_LOGIN_UNLOCK_OTP.ts` · REQUIRED **§CI** · related **§73** / **§CA**, `BACKEND_DEALER_FILE_LOGIN.ts` · BE notes **§93** / **§CL**
+
+---
+
+## 82. Dealer custom calling lead (**§CJ**) — Dec 3 2026
+
+**Frontend (shipped):** Dealer → Calling Data → **Create custom lead** (name, mobile, K number, city/state/address, note). Opens on Current Lead as Calling data (`sourceType: custom`).
+
+**Backend (shipped on inventorybackend):**
+
+1. `POST /api/dealers/me/calling-queue/custom-leads` (aliases in `BACKEND_DEALER_CUSTOM_CALLING_LEAD.ts`)
+2. Create lead assigned to JWT dealer; `source_type = custom`
+3. Return lead in same shape as calling-queue current/next
+4. Lead appears on GET current/next for that dealer
+
+**Copy-paste:** `BACKEND_DEALER_CUSTOM_CALLING_LEAD.ts` · REQUIRED **§CJ** · BE notes **§94** / **§CM**
+
+---
+
+## 83. Calling Reports — approved / completed quotations (**§CK**) — Dec 4 2026
+
+**Frontend (shipped workaround):** Calling Reports merges approved + completed quotations into the action list (`lib/calling-report-approved.ts`) so conversions still show when calling-action history is missing.
+
+**Backend (shipped on inventorybackend — Option A):** Synthetic approved/completed QT rows on `GET /admin/calling-actions` (and HR alias) with `fromApprovedQuotation: true`; dedup by mobile+day; respects source / connection / search / dates / dealerId (**§65**).
+
+**Copy-paste:** `BACKEND_CALLING_REPORTS_APPROVED.ts` · REQUIRED **§CK** · BE notes **§95** / **§CN**
+
+---
+
+## 84. Quotation Ad Source filter — Social vs normal (**§CL**) — Dec 4 2026
+
+**Frontend (shipped):** Admin Quotation Filters → Ad Source (`all` | `social` | `normal`). FE infers social via leadId/mobile vs HR sheet leads (`lib/quotation-ad-source.ts`).
+
+**Backend (shipped on inventorybackend):**
+
+1. Persist and echo `leadSource` / `sourceType` (and `leadId`) on quotations when created from a calling lead.
+2. Social sheet leads → `social`; calling / custom walk-in → not social.
+3. `GET …/quotations?adSource=social|normal|all`.
+
+**Copy-paste:** `BACKEND_QUOTATION_AD_SOURCE.ts` · REQUIRED **§CL** · BE notes **§96** / **§CO**
+
+---
+
+## 85. ACDB / DCDB catalog — Polycab / L&T / HPL + Havells aliases (**§CN**) — Dec 4 2026
+
+**Frontend (shipped):** Defaults Havells+Elmex / Elmex; plain `Havells (…)` remapped on save. Dropdown offers Polycab, L&T, HPL, Crompton, Havells+Elmex / Elmex.
+
+**Backend (shipped on inventorybackend):**
+
+1. `DEFAULT_ACDB_OPTIONS` / `DEFAULT_DCDB_OPTIONS` include Polycab, L&T, HPL, Crompton + Havells+Elmex / Elmex (1|3-Phase).
+2. Alias: plain Havells → Havells+Elmex (ACDB) / Elmex (DCDB).
+3. Keep Tata `As per the set` (**§BF**). **Restart API** after deploy.
+
+**Copy-paste:** `BACKEND_ACDB_DCDB_CATALOG.ts` · REQUIRED **§CN** · BE notes **§97** / **§CP**
+
+---
+
+## 86. Admin load performance — lean lists + pagination (**§CQ**) — Dec 4 2026
+
+**Frontend (shipped):** Overview light bootstrap; progressive quotation pages (250/page, paint first page immediately); `includeMedia=false`; dynamic imports for heavy admin panels.
+
+**Backend (shipped on inventorybackend):**
+
+1. Honors `includeMedia=false` / `includeVisits=false` on admin/dealer/installer list GETs (**§BW**).
+2. Lean list rows (docs/photos omitted; strip helper in `utils/listQueryFlags.ts`).
+3. Always echoes `pagination.total` + `totalPages`.
+4. `/admin/statistics` stays pre-aggregated.
+
+**Copy-paste:** `BACKEND_ADMIN_LOAD_PERF.ts` · REQUIRED **§CQ** · related **§69** / **§BW** · BE notes **§98** / **§CQ**
+
+---
+
+## 87. Subvendor File cost ₹/kW — allow explicit 0 (**§CR**) — Dec 4 2026
+
+**Frontend (shipped):** Edit Dealer Office can set File cost to `0`; parse/format keep `0`; ledger file charges become `0`.
+
+**Backend (shipped on inventorybackend):**
+
+1. `roundFileCostPerKw`: missing/invalid → `1000`; **explicit `0` stays `0`** (do not use `n || 1000`).
+2. PATCH `{ fileCostPerKw: 0 }` / `{ file_cost_per_kw: 0 }` persists `0`.
+3. GET echoes `fileCostPerKw: 0` (do not coerce on read).
+4. Restart API after deploy.
+
+**Copy-paste:** `BACKEND_FILE_COST_ZERO.ts` · REQUIRED **§CR** · related `BACKEND_SUBVENDORS.ts` · BE notes **§99** / **§CR**
 
 ---
 

@@ -105,7 +105,7 @@ import {
   rajeshPortalNeedsApply,
 } from "@/lib/rajesh-customer-portal-ledger"
 import {
-  fileChargesFromVendorRate,
+  resolveLedgerFileCharges,
   leaserPaymentsToApiBody,
   pickDealerList,
   pickLeaserPaymentList,
@@ -1697,8 +1697,11 @@ function pickFileLoginTimestampFromQuotation(q: Record<string, unknown>): string
 function fileLoginStatusLabel(raw?: string | null) {
   if (!raw) return ""
   const s = String(raw).toLowerCase()
-  if (s === "already_login") return "Already logged in"
-  if (s === "login_now") return "Login now"
+  if (s === "pending_for_login" || s === "pending_login" || s === "pending") {
+    return "Pending for login"
+  }
+  if (s === "already_login") return "Already Login"
+  if (s === "login_now") return "Loggined"
   return raw
 }
 
@@ -4557,12 +4560,11 @@ export default function AccountManagementPage() {
     const vendor = isOfficeOutsidePayment(payment)
       ? officeOutsideVendors.find((row) => row.id === payment.dealerId)
       : officeInsideVendors.find((row) => row.dealerId === payment.dealerId)
-    const autoFileCharges = fileChargesFromVendorRate(
+    const fileCharges = resolveLedgerFileCharges(
+      stored.fileCharges,
       getQuotationSystemKw(payment.quotation),
-      vendor?.fileCostPerKw ?? 0,
+      vendor?.fileCostPerKw,
     )
-    const fileCharges =
-      stored.fileCharges != null && stored.fileCharges > 0 ? stored.fileCharges : autoFileCharges
     setSubvendorLedgerDrafts(
       applyOfficeInsideGstToDrafts(
         draftsFromLedgerAmounts({

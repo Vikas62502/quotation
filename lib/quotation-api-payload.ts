@@ -1,6 +1,7 @@
 import type { Customer, ProductSelection } from "@/lib/quotation-context"
 import {
   DCR_AS_PER_THE_SET,
+  catalogSafeAcdbDcdbLabel,
   defaultAcdbDcdbForPhase,
   panelQuantityForNominalSystemKw,
   parsePanelSizeWatts,
@@ -695,14 +696,21 @@ function withTataAcdbDcdbAsPerSet(products: ProductSelection): ProductSelection 
   }
 }
 
-/** Backend catalog has no "As per the set" ACDB/DCDB — map to the phase default for create/update. */
+/**
+ * Backend catalog accepts Havells+Elmex / Elmex (1-Phase|3-Phase) for ACDB/DCDB.
+ * Map As per the set → defaults, and plain Havells → catalog brands.
+ */
 function catalogSafeAcdbDcdb(products: ProductSelection): { acdb: string; dcdb: string } {
   const phase: "1-Phase" | "3-Phase" =
     String(products.phase || "").includes("3") ? "3-Phase" : "1-Phase"
   const defaults = defaultAcdbDcdbForPhase(phase)
   return {
-    acdb: isAsPerTheSetLabel(products.acdb) ? defaults.acdb : products.acdb,
-    dcdb: isAsPerTheSetLabel(products.dcdb) ? defaults.dcdb : products.dcdb,
+    acdb: isAsPerTheSetLabel(products.acdb)
+      ? defaults.acdb
+      : catalogSafeAcdbDcdbLabel(products.acdb, "acdb", phase),
+    dcdb: isAsPerTheSetLabel(products.dcdb)
+      ? defaults.dcdb
+      : catalogSafeAcdbDcdbLabel(products.dcdb, "dcdb", phase),
   }
 }
 

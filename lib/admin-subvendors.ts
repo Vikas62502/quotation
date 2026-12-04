@@ -90,18 +90,39 @@ export function roundKwForFileCost(kw: number): number {
   return Math.round(kw)
 }
 
+/** Whole INR per kW. Empty/missing/invalid → default 1000; explicit 0 is allowed. */
 export function parseFileCostPerKw(raw: unknown): number {
-  const n = parseInrAmount(raw)
-  return n > 0 ? n : DEFAULT_FILE_COST_PER_KW
+  const cleaned = String(raw ?? "").replace(/[₹,\s]/g, "").trim()
+  if (cleaned === "") return DEFAULT_FILE_COST_PER_KW
+  const n = Number(cleaned)
+  if (!Number.isFinite(n) || n < 0) return DEFAULT_FILE_COST_PER_KW
+  return Math.round(n)
 }
 
 export function formatFileCostPerKwInput(value: number) {
-  const n = parseFileCostPerKw(value)
-  return n > 0 ? String(n) : String(DEFAULT_FILE_COST_PER_KW)
+  if (!Number.isFinite(value) || value < 0) return String(DEFAULT_FILE_COST_PER_KW)
+  return String(Math.round(value))
 }
 
-export function fileChargesFromVendorRate(kw: number, ratePerKw: number): number {
+export function fileChargesFromVendorRate(kw: number, ratePerKw: number | null | undefined): number {
   return roundKwForFileCost(kw) * parseFileCostPerKw(ratePerKw)
+}
+
+/**
+ * Ledger file charges from vendor ₹/kW rate.
+ * Rate 0 → always 0 (ignores stale stored charges from when rate was 1000).
+ * Rate &gt; 0 → prefer positive stored override, else auto (rounded kW × rate).
+ */
+export function resolveLedgerFileCharges(
+  storedFileCharges: number | null | undefined,
+  systemKw: number,
+  ratePerKw: number | null | undefined,
+): number {
+  const rate = parseFileCostPerKw(ratePerKw)
+  if (rate <= 0) return 0
+  const auto = fileChargesFromVendorRate(systemKw, rate)
+  if (storedFileCharges != null && storedFileCharges > 0) return storedFileCharges
+  return auto
 }
 
 export function normalizeAdminSubvendor(raw: unknown): AdminSubvendorRecord | null {

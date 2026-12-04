@@ -1,6 +1,7 @@
 "use client"
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, startTransition, type ReactNode } from "react"
+import dynamic from "next/dynamic"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
 import { DashboardNav } from "@/components/dashboard-nav"
@@ -120,15 +121,73 @@ import { useQuotationDocumentFileUpload } from "@/hooks/use-quotation-document-f
 import { buildDocumentsMultipartFormData, firstPendingDocumentFileField } from "@/lib/quotation-documents-form"
 import { getRealtime } from "@/lib/realtime"
 import { governmentIds, indianStates } from "@/lib/quotation-data"
-import { AdminProductManagement } from "@/components/admin-product-management"
-import { AdminPricingTablesManagement } from "@/components/admin-pricing-tables-management"
-import { AdminCatalogComponentPricing } from "@/components/admin-catalog-component-pricing"
-import { AdminProjectEstimatedCost } from "@/components/admin-project-estimated-cost"
-import { AdminProductNeededPanel } from "@/components/admin-product-needed-panel"
-import { AdminBankingPanel } from "@/components/admin-banking-panel"
-import { HrWorkspace } from "@/app/dashboard/hr/page"
-import { AdminSubvendorPanel } from "@/components/admin-subvendor-panel"
-import { OfficeOutsideAdminPanel } from "@/components/office-outside-admin-panel"
+const AdminPanelChunkFallback = () => (
+  <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
+    <Loader2 className="h-4 w-4 animate-spin" />
+    Loading panel…
+  </div>
+)
+
+const AdminProductManagement = dynamic(
+  () =>
+    import("@/components/admin-product-management").then((m) => ({
+      default: m.AdminProductManagement,
+    })),
+  { ssr: false, loading: AdminPanelChunkFallback },
+)
+const AdminPricingTablesManagement = dynamic(
+  () =>
+    import("@/components/admin-pricing-tables-management").then((m) => ({
+      default: m.AdminPricingTablesManagement,
+    })),
+  { ssr: false, loading: AdminPanelChunkFallback },
+)
+const AdminCatalogComponentPricing = dynamic(
+  () =>
+    import("@/components/admin-catalog-component-pricing").then((m) => ({
+      default: m.AdminCatalogComponentPricing,
+    })),
+  { ssr: false, loading: AdminPanelChunkFallback },
+)
+const AdminProjectEstimatedCost = dynamic(
+  () =>
+    import("@/components/admin-project-estimated-cost").then((m) => ({
+      default: m.AdminProjectEstimatedCost,
+    })),
+  { ssr: false, loading: AdminPanelChunkFallback },
+)
+const AdminProductNeededPanel = dynamic(
+  () =>
+    import("@/components/admin-product-needed-panel").then((m) => ({
+      default: m.AdminProductNeededPanel,
+    })),
+  { ssr: false, loading: AdminPanelChunkFallback },
+)
+const AdminBankingPanel = dynamic(
+  () =>
+    import("@/components/admin-banking-panel").then((m) => ({
+      default: m.AdminBankingPanel,
+    })),
+  { ssr: false, loading: AdminPanelChunkFallback },
+)
+const HrWorkspace = dynamic(
+  () => import("@/app/dashboard/hr/page").then((m) => ({ default: m.HrWorkspace })),
+  { ssr: false, loading: AdminPanelChunkFallback },
+)
+const AdminSubvendorPanel = dynamic(
+  () =>
+    import("@/components/admin-subvendor-panel").then((m) => ({
+      default: m.AdminSubvendorPanel,
+    })),
+  { ssr: false, loading: AdminPanelChunkFallback },
+)
+const OfficeOutsideAdminPanel = dynamic(
+  () =>
+    import("@/components/office-outside-admin-panel").then((m) => ({
+      default: m.OfficeOutsideAdminPanel,
+    })),
+  { ssr: false, loading: AdminPanelChunkFallback },
+)
 import { fetchOfficeOutsideRecordsFromApi } from "@/lib/office-outside-accounts"
 import { ledgerPatchToApiBody, upsertLedgerAmounts } from "@/lib/admin-subvendor-ledger"
 import {
@@ -137,14 +196,34 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { CustomerJourneyPanel } from "@/components/customer-journey-panel"
-import { FullCustomerJourneyPanel } from "@/components/full-customer-journey-panel"
+const CustomerJourneyPanel = dynamic(
+  () =>
+    import("@/components/customer-journey-panel").then((m) => ({
+      default: m.CustomerJourneyPanel,
+    })),
+  { ssr: false, loading: AdminPanelChunkFallback },
+)
+const FullCustomerJourneyPanel = dynamic(
+  () =>
+    import("@/components/full-customer-journey-panel").then((m) => ({
+      default: m.FullCustomerJourneyPanel,
+    })),
+  { ssr: false, loading: AdminPanelChunkFallback },
+)
 import {
   DealersByRevenueCharts,
   compareDealerStatsByMetric,
   type ChartMetric,
 } from "@/components/dealers-by-revenue-charts"
-import { getJourneyDateRangeBounds, getJourneyHoldInfo, getJourneyStageProgress, formatJourneyStageStatusLabel, type JourneyDateRangeFilter } from "@/lib/customer-journey"
+import {
+  getFileLoginStatusLabel,
+  getJourneyDateRangeBounds,
+  getJourneyHoldInfo,
+  getJourneyStageProgress,
+  formatJourneyStageStatusLabel,
+  isFileLoginLocked,
+  type JourneyDateRangeFilter,
+} from "@/lib/customer-journey"
 import {
   getQuotationApprovalDate,
   matchesQuotationApprovalDateFilter,
@@ -166,6 +245,12 @@ import {
   latestCallingActionPerContact,
   parseCallingActionAt,
 } from "@/lib/calling-report-date-range"
+import { approvedQuotationsToCallingActions } from "@/lib/calling-report-approved"
+import {
+  quotationMatchesAdSourceFilter,
+  type QuotationAdSourceFilter,
+} from "@/lib/quotation-ad-source"
+import { journeyMobileKey } from "@/lib/journey-calling-actions"
 import {
   buildCallingActionSummary,
   buildCallingConnectionSummary,
@@ -941,6 +1026,8 @@ type CallingActionRecord = {
   lead_status?: string
   externalId?: string
   customerNote?: string
+  quotationId?: string
+  fromApprovedQuotation?: boolean
 }
 
 type CallingReportSourceFilter = "all" | "social" | "normal"
@@ -1724,6 +1811,7 @@ export default function AdminPanelPage() {
   const [filterPaymentType, setFilterPaymentType] = useState("all")
   const [filterBankDetails, setFilterBankDetails] = useState("all")
   const [filterInstallOverdue, setFilterInstallOverdue] = useState<InstallOverdueFilter>("all")
+  const [filterAdSource, setFilterAdSource] = useState<QuotationAdSourceFilter>("all")
   const [quotationFiltersOpen, setQuotationFiltersOpen] = useState(false)
   const [quotationExcelColumnsOpen, setQuotationExcelColumnsOpen] = useState(false)
   const [visitorExcelColumnsOpen, setVisitorExcelColumnsOpen] = useState(false)
@@ -1860,7 +1948,19 @@ export default function AdminPanelPage() {
   const [callingSourceFilter, setCallingSourceFilter] = useState<CallingReportSourceFilter>("all")
   const [callingReportSearch, setCallingReportSearch] = useState("")
   const [callingReportFiltersOpen, setCallingReportFiltersOpen] = useState(false)
+  /** Draft filters in the modal — committed on Apply so switching Custom/All Time does not wipe the list mid-edit. */
+  const [draftCallingRange, setDraftCallingRange] = useState<
+    "daily" | "weekly" | "monthly" | "last_month" | "custom" | "all"
+  >("daily")
+  const [draftCallingCustomFromDate, setDraftCallingCustomFromDate] = useState("")
+  const [draftCallingCustomToDate, setDraftCallingCustomToDate] = useState("")
+  const [draftCallingActionDealerFilter, setDraftCallingActionDealerFilter] = useState("all")
+  const [draftCallingConnectionFilter, setDraftCallingConnectionFilter] = useState<
+    "all" | "connected" | "not_connected"
+  >("all")
+  const [draftCallingSourceFilter, setDraftCallingSourceFilter] = useState<CallingReportSourceFilter>("all")
   const [callingReportSocialLeads, setCallingReportSocialLeads] = useState<CallingReportSocialLookup[]>([])
+  const [callingReportApprovedActions, setCallingReportApprovedActions] = useState<CallingActionRecord[]>([])
   const [isCallingActionsLoading, setIsCallingActionsLoading] = useState(false)
   const [topDealersDateFilter, setTopDealersDateFilter] = useState<JourneyDateRangeFilter>("this_month")
   const [topDealersDealerFilter, setTopDealersDealerFilter] = useState("all")
@@ -1925,6 +2025,18 @@ export default function AdminPanelPage() {
   const [fileLoginAtInput, setFileLoginAtInput] = useState("")
   const [optimisticFileLoginSelect, setOptimisticFileLoginSelect] = useState<Record<string, string>>({})
   const [isSavingFileLogin, setIsSavingFileLogin] = useState(false)
+  /** Unlock Already Login / Loggined → Not set / Pending requires OTP (same format as approve, purpose file_login_unlock). */
+  const [fileLoginUnlockDialogOpen, setFileLoginUnlockDialogOpen] = useState(false)
+  const [fileLoginUnlockQuotation, setFileLoginUnlockQuotation] = useState<Quotation | null>(null)
+  const [fileLoginUnlockTarget, setFileLoginUnlockTarget] = useState<"unset" | "pending_for_login">("unset")
+  const [fileLoginUnlockOtpRecipient, setFileLoginUnlockOtpRecipient] =
+    useState<ApprovalOtpRecipientKey>(DEFAULT_APPROVAL_OTP_RECIPIENT)
+  const [fileLoginUnlockOtpCode, setFileLoginUnlockOtpCode] = useState("")
+  const [fileLoginUnlockOtpSent, setFileLoginUnlockOtpSent] = useState(false)
+  const [fileLoginUnlockOtpVerified, setFileLoginUnlockOtpVerified] = useState(false)
+  const [fileLoginUnlockOtpSending, setFileLoginUnlockOtpSending] = useState(false)
+  const [fileLoginUnlockOtpVerifying, setFileLoginUnlockOtpVerifying] = useState(false)
+  const [fileLoginUnlockApplying, setFileLoginUnlockApplying] = useState(false)
   const [consentEmailDialogOpen, setConsentEmailDialogOpen] = useState(false)
   const [consentEmailQuotationId, setConsentEmailQuotationId] = useState<string | null>(null)
   const [consentEmailTo, setConsentEmailTo] = useState("")
@@ -2403,6 +2515,8 @@ export default function AdminPanelPage() {
         limit: number
         range?: "daily" | "weekly" | "monthly" | "last_month" | "all" | "custom"
         dealerId?: string
+        source?: "all" | "social" | "normal"
+        connection?: "all" | "connected" | "not_connected"
         startDate?: string
         endDate?: string
         fromDate?: string
@@ -2410,10 +2524,12 @@ export default function AdminPanelPage() {
       } = { limit: 250 }
 
       if (callingRange === "custom") {
-        const customBounds = getCustomBoundsFromYmd(callingCustomFromDate, callingCustomToDate)
+        const todayYmd = formatYmdLocal(new Date())
+        const fromYmd = callingCustomFromDate || todayYmd
+        const toYmd = callingCustomToDate || fromYmd
+        const customBounds = getCustomBoundsFromYmd(fromYmd, toYmd)
         if (!customBounds) {
-          setCallingActions([])
-          setCallingActionsUnavailable(false)
+          // Incomplete custom range — keep previous rows; do not wipe the list.
           return
         }
         params.range = "custom"
@@ -2435,6 +2551,13 @@ export default function AdminPanelPage() {
       if (callingActionDealerFilter !== "all") {
         params.dealerId = callingActionDealerFilter
       }
+      if (callingSourceFilter !== "all") {
+        params.source = callingSourceFilter
+      }
+      if (callingConnectionFilter !== "all") {
+        params.connection = callingConnectionFilter
+      }
+      // Search stays client-side on the loaded page set (toolbar input).
 
       const collected: unknown[] = []
       const seenKeys = new Set<string>()
@@ -2473,7 +2596,57 @@ export default function AdminPanelPage() {
             (parseCallingActionAt(b.actionAt)?.getTime() || 0) - (parseCallingActionAt(a.actionAt)?.getTime() || 0),
         )
 
+      // Approved quotations should also appear in Calling Reports (Converted).
+      const approvedRows: Quotation[] = []
+      const approvedSeen = new Set<string>()
+      try {
+        let qPage = 1
+        const qMaxPages = callingRange === "all" ? 40 : 20
+        while (qPage <= qMaxPages) {
+          const qResponse = await api.admin.quotations.getAll(
+            {
+              page: qPage,
+              limit: 250,
+              status: "approved",
+              includeMedia: false,
+              includeVisits: false,
+              ...(params.dealerId ? { dealerId: params.dealerId } : {}),
+              ...(params.startDate ? { startDate: params.startDate } : {}),
+              ...(params.endDate ? { endDate: params.endDate } : {}),
+            },
+            { suppressErrorLog: true },
+          )
+          if (requestId !== callingActionsRequestRef.current) return
+          const rows = extractQuotationListFromApiResponse(qResponse)
+          if (rows.length === 0) break
+          let newOnPage = 0
+          for (const row of rows) {
+            const flat = flattenQuotationListRow(row) as unknown as Quotation
+            const id = String(flat.id || "").trim()
+            if (!id || approvedSeen.has(id)) continue
+            approvedSeen.add(id)
+            approvedRows.push(flat)
+            newOnPage += 1
+          }
+          if (newOnPage === 0) break
+          if (rows.length < 250) break
+          qPage += 1
+        }
+      } catch {
+        // Quotation list optional for calling-reports-only users — keep calling actions.
+      }
+
+      const approvedActions = approvedQuotationsToCallingActions(approvedRows, dealers as Dealer[]).map(
+        (row) =>
+          ({
+            ...row,
+            fromApprovedQuotation: true,
+          }) as CallingActionRecord,
+      )
+
+      if (requestId !== callingActionsRequestRef.current) return
       setCallingActions(normalized)
+      setCallingReportApprovedActions(approvedActions)
       setCallingActionsUnavailable(false)
     } catch (error) {
       if (requestId !== callingActionsRequestRef.current) return
@@ -2488,6 +2661,7 @@ export default function AdminPanelPage() {
         console.error("Calling actions endpoint unavailable:", error)
       }
       setCallingActions([])
+      setCallingReportApprovedActions([])
       setCallingActionsUnavailable(true)
     } finally {
       if (requestId === callingActionsRequestRef.current) {
@@ -2501,6 +2675,8 @@ export default function AdminPanelPage() {
     callingCustomFromDate,
     callingCustomToDate,
     callingActionDealerFilter,
+    callingSourceFilter,
+    callingConnectionFilter,
     dealers,
   ])
 
@@ -2822,6 +2998,13 @@ export default function AdminPanelPage() {
     loadCallingReportSocialLeads,
   ])
 
+  // Quotation Ad Source filter needs social-lead lookups (same sheet sources as Calling Reports).
+  useEffect(() => {
+    if (!isAuthenticated || !useApi) return
+    if (activeTab !== "quotations") return
+    void loadCallingReportSocialLeads()
+  }, [isAuthenticated, useApi, activeTab, loadCallingReportSocialLeads])
+
   useEffect(() => {
     if (!isAuthenticated || !useApi) return
     if (activeTab !== "customer-journey") return
@@ -3028,8 +3211,32 @@ export default function AdminPanelPage() {
   const fileLoginRowSummary = (q: Quotation) => {
     if (!q.fileLoginStatus) return "Not set"
     const pt = paymentTypeUiLabel(q.filePaymentType)
-    if (q.fileLoginStatus === "pending_for_login") return `Pending for login · ${pt}`
-    return q.fileLoginStatus === "already_login" ? `Already logged in · ${pt}` : `Login now · ${pt}`
+    const statusLabel = getFileLoginStatusLabel(q.fileLoginStatus)
+    return `${statusLabel} · ${pt}`
+  }
+
+  const resetFileLoginUnlockOtpState = () => {
+    setFileLoginUnlockOtpRecipient(DEFAULT_APPROVAL_OTP_RECIPIENT)
+    setFileLoginUnlockOtpCode("")
+    setFileLoginUnlockOtpSent(false)
+    setFileLoginUnlockOtpVerified(false)
+    setFileLoginUnlockOtpSending(false)
+    setFileLoginUnlockOtpVerifying(false)
+  }
+
+  const closeFileLoginUnlockDialog = (opts?: { keepOptimistic?: boolean }) => {
+    const qid = fileLoginUnlockQuotation?.id
+    if (qid && !opts?.keepOptimistic) {
+      setOptimisticFileLoginSelect((prev) => {
+        const next = { ...prev }
+        delete next[qid]
+        return next
+      })
+    }
+    setFileLoginUnlockDialogOpen(false)
+    setFileLoginUnlockQuotation(null)
+    setFileLoginUnlockTarget("unset")
+    resetFileLoginUnlockOtpState()
   }
 
   const loadData = async (
@@ -3119,10 +3326,11 @@ export default function AdminPanelPage() {
             thisMonthKw: null,
           })
         }
-        await pricingPromise
+        // Do not await pricing on the critical path — Overview cards can paint without it.
+        void pricingPromise
         if (isStale()) return
 
-        // Light Overview bootstrap: stats/pricing + dealers only.
+        // Light Overview bootstrap: stats + dealers only.
         // Defer full quotations + installer queues until an operational tab opens.
         if (mode === "light") {
           try {
@@ -3166,6 +3374,10 @@ export default function AdminPanelPage() {
           if (!isStale()) setIsAdminDataLoading(false)
           return
         }
+
+        // Full mode still wants pricing eventually (non-blocking if already settled).
+        await pricingPromise.catch(() => undefined)
+        if (isStale()) return
 
         let adminQuotationRows: unknown[] = []
         let paginatedQuotationsTotal: number | null = null
@@ -3237,11 +3449,86 @@ export default function AdminPanelPage() {
           }
         }
 
+        const paintQuotationPreview = (rows: unknown[], totalHint: number | null) => {
+          if (isStale() || rows.length === 0) return
+          const earlyRelease = syncInstallerReleaseMapFromRows([
+            ...rows,
+            ...paymentSentRows,
+            ...Object.values(installerQueueById),
+          ])
+          const previewRows = rows.map((row) => {
+            const flat = stampInstallerReleaseFromMap(
+              flattenQuotationListRow(row),
+              earlyRelease,
+            ) as Record<string, unknown>
+            const customerData = (flat.customer || {}) as Record<string, unknown>
+            return {
+              ...flat,
+              id: String(flat.id || ""),
+              customer: {
+                firstName: String(customerData.firstName || ""),
+                lastName: String(customerData.lastName || ""),
+                mobile: String(customerData.mobile || ""),
+                email: String(customerData.email || ""),
+                address: (customerData.address as any) || {
+                  street: "",
+                  city: "",
+                  state: "",
+                  pincode: "",
+                },
+              },
+              products: mergeQuotationProductSources(flat),
+              subtotal: Number((flat as any).pricing?.subtotal ?? flat.subtotal ?? flat.totalAmount ?? 0) || 0,
+              totalAmount: Number((flat as any).pricing?.totalAmount ?? flat.totalAmount ?? 0) || 0,
+              finalAmount: Number((flat as any).pricing?.finalAmount ?? flat.finalAmount ?? 0) || 0,
+              status: ((flat.status as QuotationStatus) || "pending") as QuotationStatus,
+              createdAt: String(flat.createdAt || flat.created_at || ""),
+              updatedAt: String(flat.updatedAt || flat.updated_at || ""),
+              validUntil: (flat as any).validUntil || (flat as any).valid_until,
+              dealerId: (flat as any).dealer?.id || (flat as any).dealerId,
+              dealer: (flat as any).dealer || null,
+              installationStatus: (flat as any).installationStatus ?? (flat as any).installation_status,
+              installation_status: (flat as any).installation_status ?? (flat as any).installationStatus,
+            } as Quotation
+          })
+          startTransition(() => {
+            if (isStale()) return
+            setQuotations((prev) => {
+              if (prev.length === 0) return previewRows
+              const incomingById = new Map(previewRows.map((row) => [String(row.id), row]))
+              const seen = new Set<string>()
+              const next = prev.map((row) => {
+                const id = String(row.id)
+                seen.add(id)
+                return incomingById.get(id) ?? row
+              })
+              for (const row of previewRows) {
+                const id = String(row.id)
+                if (!seen.has(id)) next.push(row)
+              }
+              return next
+            })
+            setQuotationsListTotal((prev) => Math.max(prev ?? 0, totalHint ?? previewRows.length))
+          })
+        }
+
         try {
-          // Sequential bootstrap (was Promise.all of list + 5 queues + payment-sent variants).
-          // That fan-out caused 20–90 concurrent GETs and ~80MB on Overview load.
-          const listResult = await fetchAllPaginatedQuotationListPages((page, limit) =>
-            api.admin.quotations.getAll({ page, limit }),
+          // Progressive list: paint page 1 ASAP, then pull remaining pages sequentially.
+          // Avoids waiting on the full catalog before the Quotations table is usable.
+          const listResult = await fetchAllPaginatedQuotationListPages(
+            (page, limit) => api.admin.quotations.getAll({ page, limit }),
+            {
+              pageSize: 250,
+              shouldCancel: isStale,
+              onFirstPage: ({ rows, total }) => {
+                paginatedQuotationsTotal = total
+                paintQuotationPreview(rows, total)
+              },
+              onPage: ({ allRows, total }) => {
+                paginatedQuotationsTotal = total
+                paintQuotationPreview(allRows, total)
+              },
+            },
           )
           adminQuotationRows = listResult.rows
           paginatedQuotationsTotal = listResult.total
@@ -3261,69 +3548,7 @@ export default function AdminPanelPage() {
           }
 
           await loadInstallerQueues()
-          // Fast first paint for Quotations tab: show lightweight rows immediately,
-          // then enrich with installer/payment/doc details in later steps.
-          if (adminQuotationRows.length > 0) {
-            const earlyRelease = syncInstallerReleaseMapFromRows([
-              ...adminQuotationRows,
-              ...paymentSentRows,
-              ...Object.values(installerQueueById),
-            ])
-            const previewRows = adminQuotationRows.map((row) => {
-              const flat = stampInstallerReleaseFromMap(
-                flattenQuotationListRow(row),
-                earlyRelease,
-              ) as Record<string, unknown>
-              const customerData = (flat.customer || {}) as Record<string, unknown>
-              return {
-                ...flat,
-                id: String(flat.id || ""),
-                customer: {
-                  firstName: String(customerData.firstName || ""),
-                  lastName: String(customerData.lastName || ""),
-                  mobile: String(customerData.mobile || ""),
-                  email: String(customerData.email || ""),
-                  address: (customerData.address as any) || {
-                    street: "",
-                    city: "",
-                    state: "",
-                    pincode: "",
-                  },
-                },
-                products: mergeQuotationProductSources(flat),
-                subtotal: Number((flat as any).pricing?.subtotal ?? flat.subtotal ?? flat.totalAmount ?? 0) || 0,
-                totalAmount: Number((flat as any).pricing?.totalAmount ?? flat.totalAmount ?? 0) || 0,
-                finalAmount: Number((flat as any).pricing?.finalAmount ?? flat.finalAmount ?? 0) || 0,
-                status: ((flat.status as QuotationStatus) || "pending") as QuotationStatus,
-                createdAt: String(flat.createdAt || flat.created_at || ""),
-                updatedAt: String(flat.updatedAt || flat.updated_at || ""),
-                validUntil: (flat as any).validUntil || (flat as any).valid_until,
-                dealerId: (flat as any).dealer?.id || (flat as any).dealerId,
-                dealer: (flat as any).dealer || null,
-                installationStatus: (flat as any).installationStatus ?? (flat as any).installation_status,
-                installation_status: (flat as any).installation_status ?? (flat as any).installationStatus,
-              } as Quotation
-            })
-            if (!isStale()) {
-              setQuotations((prev) => {
-                if (prev.length > 0 && activeTab !== "quotations") return prev
-                if (prev.length === 0) return previewRows
-                const incomingById = new Map(previewRows.map((row) => [String(row.id), row]))
-                const seen = new Set<string>()
-                const next = prev.map((row) => {
-                  const id = String(row.id)
-                  seen.add(id)
-                  return incomingById.get(id) ?? row
-                })
-                for (const row of previewRows) {
-                  const id = String(row.id)
-                  if (!seen.has(id)) next.push(row)
-                }
-                return next
-              })
-              setQuotationsListTotal((prev) => Math.max(prev ?? 0, paginatedQuotationsTotal ?? previewRows.length))
-            }
-          }
+          paintQuotationPreview(adminQuotationRows, paginatedQuotationsTotal)
         } catch (quotationsError) {
           if (isStale()) return
           if (
@@ -4853,6 +5078,28 @@ export default function AdminPanelPage() {
   const isOverviewInitialLoading = isAdminDataLoading && !overviewStatsReady
   const quotationWorkspaceActive = activeTab === "quotations"
 
+  const quotationAdSourceLookups = useMemo(() => {
+    const socialLeadIds = new Set<string>()
+    const socialMobiles = new Set<string>()
+    for (const row of callingReportSocialLeads) {
+      if (row.id) socialLeadIds.add(String(row.id).trim())
+      if (row.mobile && row.mobile.length >= 8) socialMobiles.add(row.mobile.slice(-10))
+    }
+    for (const item of callingActions) {
+      if (!isSocialMediaCallingLead(item)) continue
+      if (item.leadId) socialLeadIds.add(String(item.leadId).trim())
+      const mobile = journeyMobileKey(item.customerMobile)
+      if (mobile.length >= 8) socialMobiles.add(mobile)
+    }
+    for (const item of journeyCallingActions) {
+      if (!isSocialMediaCallingLead(item)) continue
+      if (item.leadId) socialLeadIds.add(String(item.leadId).trim())
+      const mobile = journeyMobileKey(item.customerMobile)
+      if (mobile.length >= 8) socialMobiles.add(mobile)
+    }
+    return { socialLeadIds, socialMobiles }
+  }, [callingReportSocialLeads, callingActions, journeyCallingActions])
+
   // Filter quotations by all active conditions together.
   const normalizedSearchTerm = searchTerm.trim().toLowerCase()
   const filteredQuotations = (quotationWorkspaceActive ? quotations : []).filter((q) => {
@@ -4862,6 +5109,7 @@ export default function AdminPanelPage() {
 
     const matchesDealer = filterDealer === "all" || q.dealerId === filterDealer
     const matchesCity = matchesCityFilter(q, filterCities)
+    const matchesAdSource = quotationMatchesAdSourceFilter(q, filterAdSource, quotationAdSourceLookups)
     const normalizedStatus = String(q.status || "pending").toLowerCase()
     const normalizedFileLogin = String(q.fileLoginStatus || "unset").toLowerCase()
     // Prefer file-login payment/bank (dealer Send for login) over approve-time fields.
@@ -4960,6 +5208,7 @@ export default function AdminPanelPage() {
     return (
       matchesDealer &&
       matchesCity &&
+      matchesAdSource &&
       matchesMonth &&
       matchesStatus &&
       matchesFileLogin &&
@@ -5369,7 +5618,8 @@ export default function AdminPanelPage() {
     filterFileLogin === "all" &&
     filterPaymentType === "all" &&
     filterBankDetails === "all" &&
-    filterInstallOverdue === "all"
+    filterInstallOverdue === "all" &&
+    filterAdSource === "all"
 
   const [outsideOfficeCount, setOutsideOfficeCount] = useState(0)
 
@@ -5413,6 +5663,7 @@ export default function AdminPanelPage() {
     filterPaymentType,
     filterBankDetails,
     filterInstallOverdue,
+    filterAdSource,
   ].join("|")
 
   const {
@@ -5441,6 +5692,7 @@ export default function AdminPanelPage() {
     filterPaymentType,
     filterBankDetails,
     filterInstallOverdue,
+    filterAdSource,
   ].filter((v) => v !== "all").length + (filterCities.length > 0 ? 1 : 0)
 
   function findDealerById(dealerId?: string) {
@@ -5822,8 +6074,29 @@ export default function AdminPanelPage() {
     return callingActions.map((item) => applyCallingReportSocialLookup(item, byLeadId, byMobile))
   }, [callingActions, callingReportSocialLeads])
 
+  const callingActionsIncludingApproved = useMemo(() => {
+    const fromLoadedQuotations = approvedQuotationsToCallingActions(
+      (quotations || []).filter((q) => {
+        const s = String(q.status || "").toLowerCase()
+        return s === "approved" || s === "completed"
+      }),
+      dealers as Dealer[],
+    ).map(
+      (row) =>
+        ({
+          ...row,
+          fromApprovedQuotation: true,
+        }) as CallingActionRecord,
+    )
+    const byId = new Map<string, CallingActionRecord>()
+    for (const row of [...callingReportApprovedActions, ...fromLoadedQuotations]) {
+      byId.set(row.id, row)
+    }
+    return [...callingActionsWithSocialSource, ...byId.values()]
+  }, [callingActionsWithSocialSource, callingReportApprovedActions, quotations, dealers])
+
   const filteredCallingActions = latestCallingActionPerContact(
-    callingActionsWithSocialSource.filter((item) => {
+    callingActionsIncludingApproved.filter((item) => {
       if (String(item.action || "").toLowerCase().trim() === "start") return false
       if (
         !isEntityIdAllowedByModuleScope(
@@ -5869,7 +6142,41 @@ export default function AdminPanelPage() {
     callingSourceFilter !== "all",
     callingConnectionFilter !== "all",
   ].filter(Boolean).length
+  const syncCallingReportDraftFromApplied = () => {
+    setDraftCallingRange(callingRange)
+    setDraftCallingCustomFromDate(callingCustomFromDate)
+    setDraftCallingCustomToDate(callingCustomToDate)
+    setDraftCallingActionDealerFilter(callingActionDealerFilter)
+    setDraftCallingSourceFilter(callingSourceFilter)
+    setDraftCallingConnectionFilter(callingConnectionFilter)
+  }
+
+  const applyCallingReportFilters = () => {
+    let nextFrom = draftCallingCustomFromDate
+    let nextTo = draftCallingCustomToDate
+    if (draftCallingRange === "custom") {
+      const todayYmd = formatYmdLocal(new Date())
+      if (!nextFrom) nextFrom = todayYmd
+      if (!nextTo) nextTo = nextFrom
+      setDraftCallingCustomFromDate(nextFrom)
+      setDraftCallingCustomToDate(nextTo)
+    }
+    setCallingRange(draftCallingRange)
+    setCallingCustomFromDate(nextFrom)
+    setCallingCustomToDate(nextTo)
+    setCallingActionDealerFilter(draftCallingActionDealerFilter)
+    setCallingSourceFilter(draftCallingSourceFilter)
+    setCallingConnectionFilter(draftCallingConnectionFilter)
+    setCallingReportFiltersOpen(false)
+  }
+
   const resetCallingReportFilters = () => {
+    setDraftCallingRange("daily")
+    setDraftCallingCustomFromDate("")
+    setDraftCallingCustomToDate("")
+    setDraftCallingActionDealerFilter("all")
+    setDraftCallingSourceFilter("all")
+    setDraftCallingConnectionFilter("all")
     setCallingRange("daily")
     setCallingCustomFromDate("")
     setCallingCustomToDate("")
@@ -8794,43 +9101,216 @@ export default function AdminPanelPage() {
     setFileLoginDialogOpen(true)
   }
 
-  const handleFileLoginSelectChange = async (quotation: Quotation, value: string) => {
-    if (value === "unset") {
-      setOptimisticFileLoginSelect((prev) => {
-        const next = { ...prev }
-        delete next[quotation.id]
-        return next
+  const clearFileLoginStatus = async (quotation: Quotation) => {
+    setOptimisticFileLoginSelect((prev) => {
+      const next = { ...prev }
+      delete next[quotation.id]
+      return next
+    })
+    try {
+      if (useApi) {
+        await api.admin.quotations.updateFileLogin(quotation.id, { reset: true })
+        await loadData()
+      } else {
+        const updated = quotations.map((q) =>
+          q.id === quotation.id
+            ? {
+                ...q,
+                fileLoginStatus: undefined,
+                filePaymentType: undefined,
+                fileBankName: undefined,
+                fileBankIfsc: undefined,
+                fileSubsidyChequeDetails: undefined,
+                fileLoginAt: undefined,
+                fileLoginDealerEditAccess: false,
+              }
+            : q,
+        )
+        setQuotations(updated)
+        localStorage.setItem("quotations", JSON.stringify(updated))
+      }
+    } catch (error) {
+      console.error(error)
+      toast({
+        title: "Could not clear file login",
+        description: error instanceof ApiError ? error.message : "Try again or update the backend endpoint.",
+        variant: "destructive",
       })
-      try {
-        if (useApi) {
-          await api.admin.quotations.updateFileLogin(quotation.id, { reset: true })
-          await loadData()
-        } else {
-          const updated = quotations.map((q) =>
-            q.id === quotation.id
-              ? {
-                  ...q,
-                  fileLoginStatus: undefined,
-                  filePaymentType: undefined,
-                  fileBankName: undefined,
-                  fileBankIfsc: undefined,
-                  fileSubsidyChequeDetails: undefined,
-                  fileLoginAt: undefined,
-                  fileLoginDealerEditAccess: false,
-                }
-              : q,
-          )
-          setQuotations(updated)
-          localStorage.setItem("quotations", JSON.stringify(updated))
-        }
-      } catch (error) {
-        console.error(error)
+      throw error
+    }
+  }
+
+  const openFileLoginUnlockDialog = (
+    quotation: Quotation,
+    target: "unset" | "pending_for_login",
+  ) => {
+    setOptimisticFileLoginSelect((prev) => ({ ...prev, [quotation.id]: target }))
+    setFileLoginUnlockQuotation(quotation)
+    setFileLoginUnlockTarget(target)
+    resetFileLoginUnlockOtpState()
+    setFileLoginUnlockDialogOpen(true)
+  }
+
+  const handleSendFileLoginUnlockOtp = async () => {
+    const quotationId = fileLoginUnlockQuotation?.id
+    if (!quotationId) return
+    setFileLoginUnlockOtpSending(true)
+    try {
+      if (useApi) {
+        await api.approvalOtp.send({
+          quotationId,
+          recipient: fileLoginUnlockOtpRecipient,
+          purpose: "file_login_unlock",
+        })
+      } else {
+        const otp = String(Math.floor(1000 + Math.random() * 9000))
+        sessionStorage.setItem(
+          `fileLoginUnlockOtp:${quotationId}`,
+          JSON.stringify({ otp, expiresAt: Date.now() + 30 * 60 * 1000 }),
+        )
         toast({
-          title: "Could not clear file login",
-          description: error instanceof ApiError ? error.message : "Try again or update the backend endpoint.",
-          variant: "destructive",
+          title: "OTP (local mode)",
+          description: `Use ${otp} — SMS is skipped without API.`,
         })
       }
+      setFileLoginUnlockOtpSent(true)
+      setFileLoginUnlockOtpVerified(false)
+      setFileLoginUnlockOtpCode("")
+      const recipient = APPROVAL_OTP_RECIPIENTS.find((r) => r.key === fileLoginUnlockOtpRecipient)
+      toast({
+        title: "OTP sent",
+        description: recipient
+          ? `Sent to ${recipient.label} (${recipient.mobileNumber}). Valid 30 minutes.`
+          : "OTP sent. Valid 30 minutes.",
+      })
+    } catch (error) {
+      toast({
+        title: "Could not send OTP",
+        description: error instanceof ApiError ? error.message : "SMS failed. Try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setFileLoginUnlockOtpSending(false)
+    }
+  }
+
+  const handleVerifyFileLoginUnlockOtp = async () => {
+    const quotationId = fileLoginUnlockQuotation?.id
+    if (!quotationId) return
+    const otpTrim = fileLoginUnlockOtpCode.trim()
+    if (!fileLoginUnlockOtpSent) {
+      toast({
+        title: "Send OTP first",
+        description: "Choose Kamlesh / Sunil / HR and send the OTP, then verify.",
+        variant: "destructive",
+      })
+      return
+    }
+    if (!/^\d{4}$/.test(otpTrim)) {
+      toast({
+        title: "Enter 4-digit OTP",
+        description: "OTP must be the 4-digit code sent by SMS.",
+        variant: "destructive",
+      })
+      return
+    }
+    setFileLoginUnlockOtpVerifying(true)
+    try {
+      if (useApi) {
+        const verified = (await api.approvalOtp.verify({
+          quotationId,
+          otp: otpTrim,
+          purpose: "file_login_unlock",
+        })) as {
+          recipientKey?: string
+          recipient?: string
+          recipientLabel?: string
+        }
+        const keyRaw = String(verified?.recipientKey || verified?.recipient || "")
+          .trim()
+          .toLowerCase()
+        if (keyRaw === "kamlesh" || keyRaw === "sunil" || keyRaw === "hr") {
+          setFileLoginUnlockOtpRecipient(keyRaw)
+        }
+        const label =
+          String(verified?.recipientLabel || "").trim() ||
+          approvalOtpRecipientLabel(
+            (keyRaw === "kamlesh" || keyRaw === "sunil" || keyRaw === "hr"
+              ? keyRaw
+              : fileLoginUnlockOtpRecipient) as ApprovalOtpRecipientKey,
+          )
+        setFileLoginUnlockOtpVerified(true)
+        toast({
+          title: "OTP verified",
+          description: `Verified · ${label}. You can unlock file login now.`,
+        })
+      } else {
+        const raw = sessionStorage.getItem(`fileLoginUnlockOtp:${quotationId}`)
+        const parsed = raw ? (JSON.parse(raw) as { otp?: string; expiresAt?: number }) : null
+        if (!parsed?.otp || !parsed.expiresAt || parsed.expiresAt < Date.now()) {
+          sessionStorage.removeItem(`fileLoginUnlockOtp:${quotationId}`)
+          throw new ApiError("OTP expired. Please send a new OTP.", "VAL_OTP")
+        }
+        if (parsed.otp !== otpTrim) {
+          throw new ApiError("Incorrect OTP", "VAL_OTP")
+        }
+        sessionStorage.removeItem(`fileLoginUnlockOtp:${quotationId}`)
+        setFileLoginUnlockOtpVerified(true)
+        toast({
+          title: "OTP verified",
+          description: `Verified · ${approvalOtpRecipientLabel(fileLoginUnlockOtpRecipient)}. You can unlock file login now.`,
+        })
+      }
+    } catch (error) {
+      setFileLoginUnlockOtpVerified(false)
+      toast({
+        title: "OTP verification failed",
+        description: error instanceof ApiError ? error.message : "Incorrect or expired OTP.",
+        variant: "destructive",
+      })
+    } finally {
+      setFileLoginUnlockOtpVerifying(false)
+    }
+  }
+
+  const confirmFileLoginUnlock = async () => {
+    const quotation = fileLoginUnlockQuotation
+    const target = fileLoginUnlockTarget
+    if (!quotation || !fileLoginUnlockOtpVerified) return
+    setFileLoginUnlockApplying(true)
+    try {
+      if (target === "unset") {
+        await clearFileLoginStatus(quotation)
+        toast({
+          title: "File login unlocked",
+          description: "Status cleared to Not set. Dealer edits are unlocked.",
+        })
+        closeFileLoginUnlockDialog({ keepOptimistic: true })
+        return
+      }
+      // pending_for_login — open the existing file-login dialog after OTP
+      closeFileLoginUnlockDialog({ keepOptimistic: true })
+      setOptimisticFileLoginSelect((prev) => ({ ...prev, [quotation.id]: "pending_for_login" }))
+      void openFileLoginDialog(quotation, "pending_for_login")
+    } catch {
+      /* toast already shown in clearFileLoginStatus */
+    } finally {
+      setFileLoginUnlockApplying(false)
+    }
+  }
+
+  const handleFileLoginSelectChange = async (quotation: Quotation, value: string) => {
+    const leavingAlreadyLogin =
+      isFileLoginLocked(quotation) &&
+      (value === "unset" || value === "pending_for_login")
+
+    if (leavingAlreadyLogin) {
+      openFileLoginUnlockDialog(quotation, value as "unset" | "pending_for_login")
+      return
+    }
+
+    if (value === "unset") {
+      await clearFileLoginStatus(quotation)
       return
     }
     if (value === "pending_for_login" || value === "already_login" || value === "login_now") {
@@ -9807,22 +10287,36 @@ export default function AdminPanelPage() {
                   </div>
                 </div>
               </CardHeader>
-              <Dialog open={callingReportFiltersOpen} onOpenChange={setCallingReportFiltersOpen}>
+              <Dialog
+                open={callingReportFiltersOpen}
+                onOpenChange={(open) => {
+                  if (open) syncCallingReportDraftFromApplied()
+                  setCallingReportFiltersOpen(open)
+                }}
+              >
                 <DialogContent className="sm:max-w-xl">
                   <DialogHeader>
                     <DialogTitle>Calling report filters</DialogTitle>
                     <DialogDescription>
-                      Filter by date range, employee, source, and connection. Search stays on the list.
+                      Filter by date range, employee, source, and connection. Search stays on the list. Approved
+                      quotations appear as Converted.
                     </DialogDescription>
                   </DialogHeader>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                     <div className="space-y-1.5">
                       <Label className="text-xs text-muted-foreground">Date range</Label>
                       <Select
-                        value={callingRange}
-                        onValueChange={(value: "daily" | "weekly" | "monthly" | "last_month" | "custom" | "all") =>
-                          setCallingRange(value)
-                        }
+                        value={draftCallingRange}
+                        onValueChange={(value: "daily" | "weekly" | "monthly" | "last_month" | "custom" | "all") => {
+                          setDraftCallingRange(value)
+                          if (value === "custom") {
+                            const todayYmd = formatYmdLocal(new Date())
+                            if (!draftCallingCustomFromDate) setDraftCallingCustomFromDate(todayYmd)
+                            if (!draftCallingCustomToDate) {
+                              setDraftCallingCustomToDate(draftCallingCustomFromDate || todayYmd)
+                            }
+                          }
+                        }}
                       >
                         <SelectTrigger className="h-9 bg-white">
                           <SelectValue placeholder="Select report range" />
@@ -9839,7 +10333,10 @@ export default function AdminPanelPage() {
                     </div>
                     <div className="space-y-1.5">
                       <Label className="text-xs text-muted-foreground">Employee</Label>
-                      <Select value={callingActionDealerFilter} onValueChange={setCallingActionDealerFilter}>
+                      <Select
+                        value={draftCallingActionDealerFilter}
+                        onValueChange={setDraftCallingActionDealerFilter}
+                      >
                         <SelectTrigger className="h-9 bg-white">
                           <SelectValue placeholder="Filter by employee" />
                         </SelectTrigger>
@@ -9858,8 +10355,8 @@ export default function AdminPanelPage() {
                     <div className="space-y-1.5">
                       <Label className="text-xs text-muted-foreground">Source</Label>
                       <Select
-                        value={callingSourceFilter}
-                        onValueChange={(value: CallingReportSourceFilter) => setCallingSourceFilter(value)}
+                        value={draftCallingSourceFilter}
+                        onValueChange={(value: CallingReportSourceFilter) => setDraftCallingSourceFilter(value)}
                       >
                         <SelectTrigger className="h-9 bg-white">
                           <SelectValue placeholder="Source" />
@@ -9874,8 +10371,10 @@ export default function AdminPanelPage() {
                     <div className="space-y-1.5">
                       <Label className="text-xs text-muted-foreground">Connection</Label>
                       <Select
-                        value={callingConnectionFilter}
-                        onValueChange={(value: "all" | "connected" | "not_connected") => setCallingConnectionFilter(value)}
+                        value={draftCallingConnectionFilter}
+                        onValueChange={(value: "all" | "connected" | "not_connected") =>
+                          setDraftCallingConnectionFilter(value)
+                        }
                       >
                         <SelectTrigger className="h-9 bg-white">
                           <SelectValue placeholder="Connection" />
@@ -9887,15 +10386,15 @@ export default function AdminPanelPage() {
                         </SelectContent>
                       </Select>
                     </div>
-                    {callingRange === "custom" ? (
+                    {draftCallingRange === "custom" ? (
                       <>
                         <div className="space-y-1.5">
                           <Label className="text-xs text-muted-foreground">From</Label>
                           <Input
                             type="date"
                             className="h-9 bg-white"
-                            value={callingCustomFromDate}
-                            onChange={(e) => setCallingCustomFromDate(e.target.value)}
+                            value={draftCallingCustomFromDate}
+                            onChange={(e) => setDraftCallingCustomFromDate(e.target.value)}
                           />
                         </div>
                         <div className="space-y-1.5">
@@ -9903,8 +10402,8 @@ export default function AdminPanelPage() {
                           <Input
                             type="date"
                             className="h-9 bg-white"
-                            value={callingCustomToDate}
-                            onChange={(e) => setCallingCustomToDate(e.target.value)}
+                            value={draftCallingCustomToDate}
+                            onChange={(e) => setDraftCallingCustomToDate(e.target.value)}
                           />
                         </div>
                       </>
@@ -9914,7 +10413,7 @@ export default function AdminPanelPage() {
                     <Button type="button" variant="outline" onClick={resetCallingReportFilters}>
                       Reset
                     </Button>
-                    <Button type="button" onClick={() => setCallingReportFiltersOpen(false)}>
+                    <Button type="button" onClick={applyCallingReportFilters}>
                       Apply
                     </Button>
                   </div>
@@ -10055,6 +10554,14 @@ export default function AdminPanelPage() {
                               {CALLING_SUMMARY_BUCKET_LABELS[summaryBucket]}
                             </Badge>
                           ) : null}
+                          {item.fromApprovedQuotation ? (
+                            <Badge
+                              variant="outline"
+                              className="shrink-0 h-5 px-1.5 text-[10px] border-violet-200 bg-violet-50 text-violet-900"
+                            >
+                              Approved quotation
+                            </Badge>
+                          ) : null}
                           <span className="ml-auto text-[11px] text-muted-foreground whitespace-nowrap">
                             {item.actionAt
                               ? parseCallingActionAt(item.actionAt)?.toLocaleString("en-IN") || item.actionAt
@@ -10066,6 +10573,7 @@ export default function AdminPanelPage() {
                             item.customerMobile || null,
                             item.platform || null,
                             item.campaignName || null,
+                            item.quotationId ? `QT ${item.quotationId}` : null,
                           ]
                             .filter(Boolean)
                             .join(" · ") || "Phone —"}
@@ -10378,7 +10886,8 @@ export default function AdminPanelPage() {
                   <DialogHeader>
                     <DialogTitle>Quotation Filters</DialogTitle>
                     <DialogDescription>
-                      Filter by dealer, city, time, status, file login, payment type, bank details, and install overdue.
+                      Filter by dealer, city, time, status, file login, payment type, bank details, install
+                      overdue, and ad source.
                     </DialogDescription>
                   </DialogHeader>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
@@ -10432,8 +10941,8 @@ export default function AdminPanelPage() {
                         <SelectItem value="pending_for_login">
                           Pending for login (dealer send)
                         </SelectItem>
-                        <SelectItem value="already_login">Already logged in</SelectItem>
-                        <SelectItem value="login_now">Login now</SelectItem>
+                        <SelectItem value="already_login">Already Login</SelectItem>
+                        <SelectItem value="login_now">Loggined</SelectItem>
                       </SelectContent>
                     </Select>
                     <Select value={filterPaymentType} onValueChange={setFilterPaymentType}>
@@ -10472,6 +10981,19 @@ export default function AdminPanelPage() {
                         <SelectItem value="gte10">10 equal and more</SelectItem>
                       </SelectContent>
                     </Select>
+                    <Select
+                      value={filterAdSource}
+                      onValueChange={(v) => setFilterAdSource(v as QuotationAdSourceFilter)}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Filter by ad source" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Ad Sources</SelectItem>
+                        <SelectItem value="social">Social Media (Ad)</SelectItem>
+                        <SelectItem value="normal">Calling data</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="flex justify-end gap-2 pt-2">
                     <Button
@@ -10486,6 +11008,7 @@ export default function AdminPanelPage() {
                         setFilterPaymentType("all")
                         setFilterBankDetails("all")
                         setFilterInstallOverdue("all")
+                        setFilterAdSource("all")
                       }}
                     >
                       Reset
@@ -12802,8 +13325,8 @@ export default function AdminPanelPage() {
                               <SelectContent>
                                 <SelectItem value="unset">Not set</SelectItem>
                                 <SelectItem value="pending_for_login">Pending for login</SelectItem>
-                                <SelectItem value="already_login">Already logged in</SelectItem>
-                                <SelectItem value="login_now">Login now</SelectItem>
+                                <SelectItem value="already_login">Already Login</SelectItem>
+                                <SelectItem value="login_now">Loggined</SelectItem>
                               </SelectContent>
                             </Select>
                             <p className="text-[10px] text-muted-foreground leading-snug">{fileLoginRowSummary(quotation)}</p>
@@ -13100,8 +13623,8 @@ export default function AdminPanelPage() {
                                     <SelectContent>
                                       <SelectItem value="unset">Not set</SelectItem>
                                       <SelectItem value="pending_for_login">Pending for login</SelectItem>
-                                      <SelectItem value="already_login">Already logged in</SelectItem>
-                                      <SelectItem value="login_now">Login now</SelectItem>
+                                      <SelectItem value="already_login">Already Login</SelectItem>
+                                      <SelectItem value="login_now">Loggined</SelectItem>
                                     </SelectContent>
                                   </Select>
                               </td>
@@ -17901,22 +18424,10 @@ export default function AdminPanelPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="pending_for_login">Pending for login</SelectItem>
-                    <SelectItem value="already_login">Already logged in</SelectItem>
-                    <SelectItem value="login_now">Login now</SelectItem>
+                    <SelectItem value="already_login">Already Login</SelectItem>
+                    <SelectItem value="login_now">Loggined</SelectItem>
                   </SelectContent>
                 </Select>
-                <p className="text-[11px] text-muted-foreground">
-                  Pending for login is set when a dealer uses Send for login.
-                </p>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="file-login-at">File login date & time</Label>
-                <Input
-                  id="file-login-at"
-                  type="datetime-local"
-                  value={fileLoginAtInput}
-                  onChange={(e) => setFileLoginAtInput(e.target.value)}
-                />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="file-login-payment-type">File payment type</Label>
@@ -18062,6 +18573,153 @@ export default function AdminPanelPage() {
                 </>
               )
             })()}
+          </DialogContent>
+        </Dialog>
+
+        <Dialog
+          open={fileLoginUnlockDialogOpen}
+          onOpenChange={(open) => {
+            if (!open) closeFileLoginUnlockDialog()
+            else setFileLoginUnlockDialogOpen(true)
+          }}
+        >
+          <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Unlock file login</DialogTitle>
+              <DialogDescription>
+                Moving from{" "}
+                {getFileLoginStatusLabel(fileLoginUnlockQuotation?.fileLoginStatus) ||
+                  "Already Login / Loggined"}{" "}
+                to{" "}
+                {fileLoginUnlockTarget === "pending_for_login" ? "Pending for login" : "Not set"}{" "}
+                requires OTP verification
+                {fileLoginUnlockQuotation?.id ? ` (${fileLoginUnlockQuotation.id})` : ""}. Same OTP
+                format as approve — purpose is file login unlock.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-2">
+              <div className="space-y-3 rounded-lg border border-orange-200/80 bg-orange-50/50 p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-foreground">OTP verification</p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Verify first · then Unlock is enabled
+                    </p>
+                  </div>
+                  {fileLoginUnlockOtpVerified ? (
+                    <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 shrink-0">
+                      Verified
+                    </Badge>
+                  ) : null}
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="file-login-unlock-otp-recipient">Send OTP to</Label>
+                  <Select
+                    value={fileLoginUnlockOtpRecipient}
+                    onValueChange={(v) => {
+                      setFileLoginUnlockOtpRecipient(v as ApprovalOtpRecipientKey)
+                      setFileLoginUnlockOtpSent(false)
+                      setFileLoginUnlockOtpVerified(false)
+                      setFileLoginUnlockOtpCode("")
+                    }}
+                    disabled={fileLoginUnlockOtpVerified || fileLoginUnlockApplying}
+                  >
+                    <SelectTrigger id="file-login-unlock-otp-recipient">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {APPROVAL_OTP_RECIPIENTS.map((r) => (
+                        <SelectItem key={r.key} value={r.key}>
+                          {r.label} · {r.mobileNumber}
+                          {r.hint ? ` (${r.hint})` : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={
+                      fileLoginUnlockOtpSending ||
+                      fileLoginUnlockOtpVerified ||
+                      fileLoginUnlockApplying
+                    }
+                    onClick={() => void handleSendFileLoginUnlockOtp()}
+                  >
+                    {fileLoginUnlockOtpSending
+                      ? "Sending…"
+                      : fileLoginUnlockOtpSent
+                        ? "Resend OTP"
+                        : "Send OTP"}
+                  </Button>
+                  {fileLoginUnlockOtpSent && !fileLoginUnlockOtpVerified ? (
+                    <span className="text-[11px] text-muted-foreground self-center">
+                      OTP sent — enter code below
+                    </span>
+                  ) : null}
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="file-login-unlock-otp-code">Enter OTP</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="file-login-unlock-otp-code"
+                      inputMode="numeric"
+                      maxLength={4}
+                      value={fileLoginUnlockOtpCode}
+                      onChange={(e) => {
+                        setFileLoginUnlockOtpCode(e.target.value.replace(/\D/g, "").slice(0, 4))
+                        if (fileLoginUnlockOtpVerified) setFileLoginUnlockOtpVerified(false)
+                      }}
+                      placeholder="4-digit OTP"
+                      className="font-mono tracking-widest"
+                      autoComplete="one-time-code"
+                      disabled={fileLoginUnlockOtpVerified || fileLoginUnlockApplying}
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={
+                        fileLoginUnlockOtpVerifying ||
+                        fileLoginUnlockOtpVerified ||
+                        fileLoginUnlockApplying ||
+                        !fileLoginUnlockOtpSent
+                      }
+                      onClick={() => void handleVerifyFileLoginUnlockOtp()}
+                    >
+                      {fileLoginUnlockOtpVerifying
+                        ? "Verifying…"
+                        : fileLoginUnlockOtpVerified
+                          ? "Verified"
+                          : "Verify OTP"}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                variant="outline"
+                disabled={fileLoginUnlockApplying}
+                onClick={() => closeFileLoginUnlockDialog()}
+              >
+                Cancel
+              </Button>
+              <Button
+                disabled={fileLoginUnlockApplying || !fileLoginUnlockOtpVerified}
+                onClick={() => void confirmFileLoginUnlock()}
+              >
+                {fileLoginUnlockApplying
+                  ? "Unlocking…"
+                  : fileLoginUnlockOtpVerified
+                    ? fileLoginUnlockTarget === "pending_for_login"
+                      ? "Unlock → Pending for login"
+                      : "Unlock → Not set"
+                    : "Verify OTP to unlock"}
+              </Button>
+            </div>
           </DialogContent>
         </Dialog>
 

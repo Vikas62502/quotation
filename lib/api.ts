@@ -1177,6 +1177,66 @@ export const api = {
       return null
     },
 
+    /**
+     * Dealer creates a custom calling lead (manual / walk-in) and assigns it to self.
+     * See BACKEND_DEALER_CUSTOM_CALLING_LEAD.ts
+     */
+    createCustomCallingLead: async (payload: {
+      name: string
+      mobile: string
+      kNumber?: string
+      city?: string
+      state?: string
+      address?: string
+      customerNote?: string
+      altMobile?: string
+      email?: string
+    }) => {
+      const body = {
+        name: String(payload.name || "").trim(),
+        mobile: String(payload.mobile || "").trim(),
+        kNumber: String(payload.kNumber || "").trim() || undefined,
+        k_number: String(payload.kNumber || "").trim() || undefined,
+        city: String(payload.city || "").trim() || undefined,
+        state: String(payload.state || "").trim() || undefined,
+        address: String(payload.address || "").trim() || undefined,
+        customerNote: String(payload.customerNote || "").trim() || undefined,
+        customer_note: String(payload.customerNote || "").trim() || undefined,
+        altMobile: String(payload.altMobile || "").trim() || undefined,
+        email: String(payload.email || "").trim() || undefined,
+        sourceType: "custom",
+        source_type: "custom",
+        status: "assigned",
+      }
+      const endpoints = [
+        "/dealers/me/calling-queue/custom-leads",
+        "/dealers/me/calling-leads/custom",
+        "/dealers/me/leads/custom",
+        "/dealers/me/calling-queue/leads",
+      ]
+      let lastError: unknown = null
+      for (const path of endpoints) {
+        try {
+          return await apiRequest(path, {
+            method: "POST",
+            body,
+            suppressErrorLog: path !== endpoints[0],
+          })
+        } catch (error) {
+          lastError = error
+          if (!(error instanceof ApiError)) throw error
+          const retryable =
+            error.code === "HTTP_404" ||
+            error.code === "HTTP_405" ||
+            error.code === "HTTP_501"
+          if (!retryable) throw error
+        }
+      }
+      throw lastError instanceof Error
+        ? lastError
+        : new ApiError("Custom calling lead create unavailable", "HTTP_404")
+    },
+
     /** Dealer-scoped calling action history (same data as Admin Calling Reports for this login). */
     callingActions: {
       getAll: async (params?: {
@@ -5270,27 +5330,39 @@ export const api = {
     })
   },
 
-  /** 4-digit admin-approve OTP (Kamlesh / Sunil / HR). Stored 30 min on server. */
+  /**
+   * 4-digit admin OTP (Kamlesh / Sunil / HR). Stored 30 min on server.
+   * `purpose`: "approve" (default) | "file_login_unlock" — same format, different value/scope.
+   */
   approvalOtp: {
     send: async (payload: {
       quotationId: string
       recipient?: "kamlesh" | "sunil" | "hr"
+      purpose?: "approve" | "file_login_unlock"
     }) => {
       return apiRequest("/approval-otp/send", {
         method: "POST",
         body: {
           quotationId: payload.quotationId,
           recipient: payload.recipient || "kamlesh",
+          purpose: payload.purpose || "approve",
+          otpPurpose: payload.purpose || "approve",
         },
         requiresAuth: true,
       })
     },
-    verify: async (payload: { quotationId: string; otp: string }) => {
+    verify: async (payload: {
+      quotationId: string
+      otp: string
+      purpose?: "approve" | "file_login_unlock"
+    }) => {
       return apiRequest("/approval-otp/verify", {
         method: "POST",
         body: {
           quotationId: payload.quotationId,
           otp: String(payload.otp || "").trim(),
+          purpose: payload.purpose || "approve",
+          otpPurpose: payload.purpose || "approve",
         },
         requiresAuth: true,
       })

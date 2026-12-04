@@ -622,16 +622,20 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
     : "1-Phase" as "1-Phase" | "3-Phase"
   
   const acdbDcdbOptionLists = useMemo(
-    () => listAcdbDcdbOptionsForPhase(currentPhase, pricingTables || undefined),
-    [currentPhase, pricingTables],
+    () =>
+      listAcdbDcdbOptionsForPhase(currentPhase, pricingTables || undefined, {
+        acdb: catalog?.acdb?.options,
+        dcdb: catalog?.dcdb?.options,
+      }),
+    [currentPhase, pricingTables, catalog?.acdb?.options, catalog?.dcdb?.options],
   )
   const acdbOptionsList = useMemo(() => {
     const merged = [...new Set([...acdbDcdbOptionLists.acdb, formData.acdb].filter(Boolean))]
-    return merged.length > 0 ? merged : [formatACDBOption("Havells+Elmex", currentPhase)]
+    return merged.length > 0 ? merged : [defaultAcdbDcdbForPhase(currentPhase).acdb]
   }, [acdbDcdbOptionLists.acdb, formData.acdb, currentPhase])
   const dcdbOptionsList = useMemo(() => {
     const merged = [...new Set([...acdbDcdbOptionLists.dcdb, formData.dcdb].filter(Boolean))]
-    return merged.length > 0 ? merged : [formatDCDBOption("Elmex", currentPhase)]
+    return merged.length > 0 ? merged : [defaultAcdbDcdbForPhase(currentPhase).dcdb]
   }, [acdbDcdbOptionLists.dcdb, formData.dcdb, currentPhase])
 
   // Ensure non-dcr systems always have 0 subsidies
@@ -1069,8 +1073,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
           : systemConfig.phase === "1-Phase" || systemConfig.phase === "3-Phase"
             ? (systemConfig.phase as "1-Phase" | "3-Phase")
             : "3-Phase"
-      const baseAcdb = systemConfig.acdb || preFilledData.acdb || formatACDBOption("Havells+Elmex", effPhase)
-      const baseDcdb = systemConfig.dcdb || preFilledData.dcdb || formatDCDBOption("Elmex", effPhase)
+      const phaseDefaults = defaultAcdbDcdbForPhase(effPhase)
+      const baseAcdb = systemConfig.acdb || preFilledData.acdb || phaseDefaults.acdb
+      const baseDcdb = systemConfig.dcdb || preFilledData.dcdb || phaseDefaults.dcdb
       const acdbForPhase = baseAcdb.replace(/\((1-Phase|3-Phase)\)/, `(${effPhase})`)
       const dcdbForPhase = baseDcdb.replace(/\((1-Phase|3-Phase)\)/, `(${effPhase})`)
       
@@ -1143,8 +1148,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
       
       const bothPhase: "1-Phase" | "3-Phase" =
         config.phase === "1-Phase" || config.phase === "3-Phase" ? config.phase : "3-Phase"
-      const defaultAcdb = formatACDBOption("Havells+Elmex", bothPhase)
-      const defaultDcdb = formatDCDBOption("Elmex", bothPhase)
+      const { acdb: defaultAcdb, dcdb: defaultDcdb } = defaultAcdbDcdbForPhase(bothPhase)
       
       setFormData((prev) => ({
         ...prev,
@@ -1267,8 +1271,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
 
       const systemSizeForPhase = `${systemKw}kW`
       const fallbackPhase = determinePhase(systemSizeForPhase, config.inverterSize, pricingTables || undefined)
-      const defaultAcdb = formatACDBOption("Havells+Elmex", fallbackPhase)
-      const defaultDcdb = formatDCDBOption("Elmex", fallbackPhase)
+      const { acdb: defaultAcdb, dcdb: defaultDcdb } = defaultAcdbDcdbForPhase(fallbackPhase)
       const pdfRangeKey =
         config.systemSize === "80kW"
           ? (defaultPdfPanelRangeKeyForNonDcr80KwPackage(panelBrand) ?? "")
@@ -1648,8 +1651,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
   /** Commercial PDF set: hide subsidy inputs (also omit from proposal PDF). */
   const showSubsidyFields = !Boolean(formData.pdfCommercialSet)
 
-  // Auto-select Havells+Elmex / Elmex ACDB/DCDB when package phase is known.
+  // Auto-select catalog-safe ACDB/DCDB (Havells+Elmex / Elmex) when package phase is known.
   // Tata packages include ACDB/DCDB in the set — keep As per the set.
+  // Remap plain "Havells (...)" which is not on the live catalog allowlist.
   useEffect(() => {
     if (!hasSelectedStandardConfig && !showBothFields) return
 
@@ -1666,7 +1670,15 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
         if (prev.dcdb !== DCR_AS_PER_THE_SET) updates.dcdb = DCR_AS_PER_THE_SET
       } else {
         if (!prev.acdb?.trim()) updates.acdb = defaults.acdb
+        else {
+          const safeAcdb = acdbDcdbLabelsForPhase(phase, prev.acdb, prev.dcdb).acdb
+          if (safeAcdb !== prev.acdb) updates.acdb = safeAcdb
+        }
         if (!prev.dcdb?.trim()) updates.dcdb = defaults.dcdb
+        else {
+          const safeDcdb = acdbDcdbLabelsForPhase(phase, prev.acdb, prev.dcdb).dcdb
+          if (safeDcdb !== prev.dcdb) updates.dcdb = safeDcdb
+        }
       }
       if (Object.keys(updates).length === 0) return prev
       return { ...prev, ...updates }
@@ -2036,10 +2048,10 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
                             phase: p,
                             acdb: tataPackage
                               ? DCR_AS_PER_THE_SET
-                              : swap(prev.acdb) || formatACDBOption("Havells+Elmex", p),
+                              : swap(prev.acdb) || defaultAcdbDcdbForPhase(p).acdb,
                             dcdb: tataPackage
                               ? DCR_AS_PER_THE_SET
-                              : swap(prev.dcdb) || formatDCDBOption("Elmex", p),
+                              : swap(prev.dcdb) || defaultAcdbDcdbForPhase(p).dcdb,
                           }
                         })
                       }}

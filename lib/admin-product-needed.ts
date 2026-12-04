@@ -324,8 +324,11 @@ export function parseInverterFromSummary(summary: string): {
 
 function fileLoginStatusLabel(status?: string): string {
   const raw = String(status || "").toLowerCase()
-  if (raw === "already_login") return "Already logged in"
-  if (raw === "login_now") return "Login now"
+  if (raw === "pending_for_login" || raw === "pending_login" || raw === "pending") {
+    return "Pending for login"
+  }
+  if (raw === "already_login") return "Already Login"
+  if (raw === "login_now") return "Loggined"
   return raw ? raw : "—"
 }
 
