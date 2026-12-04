@@ -69,7 +69,7 @@ import { downloadPricingPdf, PRICING_PDF_SCOPE_OPTIONS, type PricingPdfScope } f
 import { downloadCsvFile } from "@/lib/excel-column-export"
 import { PricingSheetViewDialog } from "@/components/pricing-sheet-view-dialog"
 import { usePricingTables } from "@/lib/use-pricing-tables"
-import { PhoneCall, Pencil, Check, X, Loader2, Download, ChevronDown, Eye, Sheet, Sparkles, PhoneOff, PhoneIncoming, CalendarDays, User, Phone, MapPin, Hash, StickyNote, Copy, Inbox, ArrowLeftRight } from "lucide-react"
+import { PhoneCall, Pencil, Check, X, Loader2, Download, ChevronDown, Eye, Sheet, Sparkles, PhoneOff, PhoneIncoming, CalendarDays, User, Phone, MapPin, Hash, StickyNote, Copy, Inbox, ArrowLeftRight, UserPlus, Plus } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import {
@@ -1077,6 +1077,17 @@ export default function CallingDataPage() {
   const shownScheduledReminderRef = useRef<Record<string, true>>({})
   const submittingLeadIdsRef = useRef<Set<string>>(new Set())
   const [queueSanctionedLeadIds, setQueueSanctionedLeadIds] = useState<Set<string>>(() => new Set())
+  const [createCustomLeadOpen, setCreateCustomLeadOpen] = useState(false)
+  const [isCreatingCustomLead, setIsCreatingCustomLead] = useState(false)
+  const [customLeadForm, setCustomLeadForm] = useState({
+    name: "",
+    mobile: "",
+    kNumber: "",
+    city: "",
+    state: "",
+    address: "",
+    customerNote: "",
+  })
   const isLeadSubmitting = (leadId?: string) => !!(leadId && submittingLeadMap[leadId])
 
   useEffect(() => {
