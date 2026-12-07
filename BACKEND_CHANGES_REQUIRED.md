@@ -7814,3 +7814,14 @@ Honor `includeMedia=false` / `includeVisits=false`, lean list projection, always
 
 ---
 
+
+## §CY — Site-addition expenses: more submitters + Accounts verification — Dec 7 2026
+
+**Status: frontend shipped (browser-local until echoed)** — HANDOFF **§94** · `BACKEND_SITE_ADDITION_EXPENSES.ts` (UPDATE Dec 7 2026 (2))
+
+1. `POST /quotations/:id/site-addition-expenses` `{ stage: dealer|visitor|installation|metering|final_confirmation, lines, … }` → stored **pending**.
+2. `POST /quotations/:id/site-addition-expenses/verify` `{ stage, decision: approved|rejected, remarks? }` — Accounts only.
+3. Echo `siteAdditionExpenses` (per stage with `verification`), `siteAdditionTotal` (**approved only**), `siteAdditionPendingTotal`.
+4. Installation / metering / final stage approvals create rows as **pending** (never auto-approved).
+
+---

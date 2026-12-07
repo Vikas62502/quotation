@@ -253,6 +253,9 @@ export function summarizeQuotationPayment(q: Quotation): DealerPaymentRow {
       loanAmount = Math.max(0, cap - cashAmount)
     } else if (cashAmount <= 0 && loanAmount > 0) {
       cashAmount = Math.max(0, cap - loanAmount)
+    } else if (loanAmount <= 0 && cashAmount <= 0 && cap > 0) {
+      // Cash + loan with no split saved yet — still show pending cash (full balance) so it is not ₹0.
+      cashAmount = cap
     }
   } else if (paymentType === "loan") {
     loanAmount = loanAmountRaw > 0 ? Math.min(loanAmountRaw, cap) : cap
@@ -398,6 +401,35 @@ export function collectionDueBadgeClass(status: CollectionDueStatus): string {
 
 export function formatInrCompact(amount: number): string {
   return `₹${Math.round(Math.max(0, amount)).toLocaleString("en-IN")}`
+}
+
+/** Metering → Meter Installation Pending: pending cash (Cash + Cash+loan) and loan (when applicable). */
+export function getMeteringPendingPaymentLines(q: Quotation | Record<string, unknown>): {
+  paymentType: DealerPaymentType
+  paymentTypeLabel: string
+  cashPending: number
+  loanPending: number
+  hasPending: boolean
+  lines: Array<{ label: string; amount: number; tone: "cash" | "loan" }>
+} {
+  const row = summarizeQuotationPayment(q as Quotation)
+  const cashPending = row.paymentType === "cash" || row.paymentType === "mix" ? row.cashRemaining : 0
+  const loanPending = row.paymentType === "loan" || row.paymentType === "mix" ? row.loanRemaining : 0
+  const lines: Array<{ label: string; amount: number; tone: "cash" | "loan" }> = []
+  if (row.paymentType === "cash" || row.paymentType === "mix") {
+    lines.push({ label: "Cash pending", amount: cashPending, tone: "cash" })
+  }
+  if (row.paymentType === "mix" || row.paymentType === "loan") {
+    lines.push({ label: "Loan pending", amount: loanPending, tone: "loan" })
+  }
+  return {
+    paymentType: row.paymentType,
+    paymentTypeLabel: row.paymentTypeLabel,
+    cashPending,
+    loanPending,
+    hasPending: cashPending > 0 || loanPending > 0,
+    lines,
+  }
 }
 
 /** One-line remaining breakdown for metering modals / amount cells. */

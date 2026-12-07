@@ -22,6 +22,7 @@ import {
 import { formatPersonName } from "@/lib/name-display"
 import { formatQuotationVisitLocation } from "@/lib/format-customer-address"
 import { confirmSave } from "@/lib/confirm-save"
+import { useMeteringStepOtp } from "@/components/metering/metering-step-otp"
 import {
   getQuotationPaymentTypeForMetering,
   MeteringPaymentCollectionBlock,
@@ -70,6 +71,12 @@ export type MeteringStage =
   | "mco"
   | "bank_process"
   | "pending_payment"
+
+const METERING_STEP_LABELS: Partial<Record<MeteringStage, string>> = {
+  approved: "Meter in Discom",
+  meter_install: "Meter Installation Pending",
+  mco: "Final Step",
+}
 
 const METER_PROCESS_TABS: MeteringStage[] = ["processing", "approved", "wcc", "meter_install", "mco"]
 const BANK_PROCESS_TABS: MeteringStage[] = ["bank_process", "pending_payment"]
@@ -342,6 +349,20 @@ export function MeteringWorkflowPanel({
     Record<string, { file?: File | null; url?: string; name?: string }>
   >({})
   const useApi = process.env.NEXT_PUBLIC_USE_API !== "false"
+  /** Every forward Metering step needs a verified 4-digit OTP sent to the assigned person (Metering access). */
+  const { requestOtp: requestMeteringStepOtp, otpDialog: meteringStepOtpDialog } = useMeteringStepOtp({ useApi })
+  const requestStepOtp = (quotationId: string, stepLabel: string) => {
+    const q = quotations.find((row) => row.id === quotationId)
+    const qx = (q || {}) as Record<string, unknown>
+    return requestMeteringStepOtp({
+      quotationId,
+      stepLabel,
+      customerLabel: q ? formatPersonName(q.customer?.firstName, q.customer?.lastName, "") : undefined,
+      assignedPersonName: String(
+        qx.assignedPersonName || qx.assigned_person_name || qx.authorizedRepresentative || qx.authorized_representative || "",
+      ).trim(),
+    })
+  }
 
   useEffect(() => {
     return () => {
@@ -578,7 +599,7 @@ export function MeteringWorkflowPanel({
 
   const moveToWccPending = async (id: string) => {
     if (effectiveReadOnly) return
-    if (!confirmSave("Move this file to WCC Pending and save? It will leave Meter in Discom until Retrieve.")) return
+    if (!(await requestStepOtp(id, "Move to WCC Pending"))) return
     try {
       await api.admin.quotations.setMeteringWccAfterDiscom(id, true)
     } catch (error) {
@@ -622,10 +643,15 @@ export function MeteringWorkflowPanel({
   const setStage = async (
     id: string,
     stage: Exclude<MeteringStage, "wcc" | "bank_process" | "pending_payment">,
+    options?: { backward?: boolean },
   ) => {
     if (effectiveReadOnly) return
     if (!useApi) return
-    if (!confirmSave(`Move this file to the next stage (${stage.replaceAll("_", " ")}) and save?`)) return
+    if (options?.backward) {
+      if (!confirmSave(`Move this file back to ${stage.replaceAll("_", " ")} and save?`)) return
+    } else if (!(await requestStepOtp(id, `Move to ${METERING_STEP_LABELS[stage] || stage.replaceAll("_", " ")}`))) {
+      return
+    }
 
     if (stage === "mco") {
       applyLocalMeteringStage(id, "mco")
@@ -1229,7 +1255,7 @@ export function MeteringWorkflowPanel({
       })
       return
     }
-    if (!confirmSave("Move to Baldev / final confirmation and save?")) return
+    if (!(await requestStepOtp(quotationId, "Move to Confirmation"))) return
     try {
       await api.metering.updateStatus(quotationId, "mark_completed")
       setQuotations((prev) =>
@@ -1544,7 +1570,7 @@ export function MeteringWorkflowPanel({
                   className="h-8 shrink-0 border-slate-200 bg-white/90 text-slate-700 hover:bg-cyan-50 hover:text-cyan-900"
                   disabled={effectiveReadOnly}
                   title={effectiveReadOnly ? actionsLockedTitle : undefined}
-                  onClick={() => void setStage(q.id, "processing")}
+                  onClick={() => void setStage(q.id, "processing", { backward: true })}
                 >
                   To Pending
                 </Button>
@@ -1637,7 +1663,7 @@ export function MeteringWorkflowPanel({
                   className="h-8 shrink-0 border-slate-200 bg-white/90 text-slate-700 hover:bg-cyan-50 hover:text-cyan-900"
                   disabled={effectiveReadOnly}
                   title={effectiveReadOnly ? actionsLockedTitle : undefined}
-                  onClick={() => void setStage(q.id, "meter_install")}
+                  onClick={() => void setStage(q.id, "meter_install", { backward: true })}
                 >
                   To Meter Install
                 </Button>
@@ -1698,6 +1724,7 @@ export function MeteringWorkflowPanel({
 
   return (
     <div className="space-y-4">
+      {meteringStepOtpDialog}
       {effectiveReadOnly ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
           Metering is <span className="font-semibold">read-only</span> — stage actions (To Discom, etc.) are disabled.
@@ -2135,17 +2162,15 @@ export function MeteringWorkflowPanel({
                         Meter Installation Pending
                       </Badge>
                     </div>
-                    <DialogDescription className="text-xs space-y-1.5">
-                      <span className="block">
-                        {quotation.customer?.mobile || "No mobile"} • {quotation.id}
-                        <span className="mx-1.5 text-border">|</span>
-                        Amount {amountLabel}
-                      </span>
-                      <MeteringPaymentCollectionBlock
-                        quotation={quotation as Record<string, unknown>}
-                        compact
-                      />
+                    <DialogDescription className="text-xs">
+                      {quotation.customer?.mobile || "No mobile"} • {quotation.id}
+                      <span className="mx-1.5 text-border">|</span>
+                      Amount {amountLabel}
                     </DialogDescription>
+                    <MeteringPaymentCollectionBlock
+                      quotation={quotation as Record<string, unknown>}
+                      compact
+                    />
                   </DialogHeader>
                 </div>
 

@@ -13,9 +13,16 @@ import {
   ChevronDown,
   FileCheck2,
   FileText,
+  Receipt,
   Search,
   ShieldCheck,
 } from "lucide-react"
+import { SiteAdditionExpenseSubmitDialog } from "@/components/site-addition-expense-submit-dialog"
+import {
+  bundleVerification,
+  getSiteAdditionRecord,
+  SITE_ADDITION_VERIFICATION_LABELS,
+} from "@/lib/site-addition-expenses"
 import { api } from "@/lib/api"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
@@ -88,6 +95,7 @@ export function FinalConfirmationWorkflowPanel({
   const [quotations, setQuotations] = useState<FinalConfirmationQuotation[]>([])
   const [dcrGeneratedIds, setDcrGeneratedIds] = useState<Record<string, boolean>>({})
   const [savingId, setSavingId] = useState<string | null>(null)
+  const [expenseQuotationId, setExpenseQuotationId] = useState<string | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [savingDocsId, setSavingDocsId] = useState<string | null>(null)
   const [finalBillFileByQuotation, setFinalBillFileByQuotation] = useState<Record<string, File | null>>({})
@@ -536,6 +544,24 @@ export function FinalConfirmationWorkflowPanel({
                           </Button>
                         </>
                       )}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="border-amber-200 text-amber-900 hover:bg-amber-50"
+                        onClick={() => setExpenseQuotationId(q.id)}
+                        disabled={readOnly}
+                      >
+                        <Receipt className="w-3.5 h-3.5 mr-1" />
+                        Add expenses
+                        {(() => {
+                          const b = getSiteAdditionRecord(q.id)?.stages?.final_confirmation
+                          return b ? (
+                            <span className="ml-1 text-[10px] opacity-80">
+                              (₹{b.total.toLocaleString("en-IN")} · {SITE_ADDITION_VERIFICATION_LABELS[bundleVerification(b)]})
+                            </span>
+                          ) : null
+                        })()}
+                      </Button>
                     </div>
                   </div>
 
@@ -622,6 +648,35 @@ export function FinalConfirmationWorkflowPanel({
           })}
         </div>
       )}
+      {(() => {
+        const expenseQuotation = expenseQuotationId
+          ? quotations.find((row) => row.id === expenseQuotationId)
+          : undefined
+        if (!expenseQuotation) return null
+        return (
+          <SiteAdditionExpenseSubmitDialog
+            open
+            onOpenChange={(next) => {
+              if (!next) setExpenseQuotationId(null)
+            }}
+            stage="final_confirmation"
+            quotationId={expenseQuotation.id}
+            customerName={formatPersonName(
+              expenseQuotation.customer?.firstName,
+              expenseQuotation.customer?.lastName,
+              "Unknown",
+            )}
+            customerMobile={expenseQuotation.customer?.mobile}
+            submittedByLabel={
+              [baldev?.firstName, baldev?.lastName].filter(Boolean).join(" ").trim() ||
+              baldev?.username ||
+              "Final confirmation"
+            }
+            submittedByRole="final_confirmation"
+            useApi={useApi}
+          />
+        )
+      })()}
     </div>
   )
 }

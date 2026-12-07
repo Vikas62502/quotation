@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import type { StatusHistoryEntry } from "@/lib/quotation-context"
+import { STEP_OTP_PURPOSE_LABELS, type StepOtpVerification } from "@/lib/step-otp-verifications"
 
 type InstallationStatusTimelineDialogProps = {
   open: boolean
@@ -14,6 +15,8 @@ type InstallationStatusTimelineDialogProps = {
   statusApprovedAt?: string
   status?: string
   statusHistory?: StatusHistoryEntry[]
+  /** Who verified the OTP at each step (installation submit, metering steps, visit actions). */
+  stepVerifications?: StepOtpVerification[]
 }
 
 export function InstallationStatusTimelineDialog({
@@ -25,6 +28,7 @@ export function InstallationStatusTimelineDialog({
   statusApprovedAt,
   status,
   statusHistory,
+  stepVerifications,
 }: InstallationStatusTimelineDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -78,6 +82,37 @@ export function InstallationStatusTimelineDialog({
               <span className="font-medium capitalize">{status || "pending"}</span>.
             </p>
           )}
+          {stepVerifications && stepVerifications.length > 0 ? (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Step OTP verifications
+              </p>
+              <ul className="space-y-2">
+                {stepVerifications.map((v) => (
+                  <li
+                    key={v.id}
+                    className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 rounded-md border border-border/60 px-3 py-2"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant="secondary" className="w-fit">
+                          {STEP_OTP_PURPOSE_LABELS[v.purpose] || "Step"}
+                        </Badge>
+                        <span className="text-xs font-medium text-foreground">{v.stepLabel}</span>
+                      </div>
+                      <p className="text-xs text-foreground">
+                        Verified by <span className="font-medium">{v.byLabel}</span>
+                        {v.byMobile ? <span className="text-muted-foreground"> · {v.byMobile}</span> : null}
+                      </p>
+                    </div>
+                    <span className="text-xs text-muted-foreground whitespace-nowrap">
+                      {v.at ? new Date(v.at).toLocaleString() : "—"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </div>
         <div className="flex justify-end pt-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>Close</Button>

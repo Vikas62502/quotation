@@ -1469,6 +1469,48 @@ export const api = {
     },
 
     /**
+     * Dealer / Visitor / Installation / Metering / Final confirmation submit extra (site-addition)
+     * expenses. Saved as PENDING until Accounts verifies. Backend: POST /quotations/:id/site-addition-expenses
+     */
+    submitSiteAdditionExpenses: async (
+      quotationId: string,
+      payload: {
+        stage: "dealer" | "visitor" | "installation" | "metering" | "final_confirmation"
+        lines: Array<{ description: string; amount: number }>
+        submittedByLabel?: string
+        submittedByRole?: string
+      },
+    ) => {
+      return apiRequest(`/quotations/${quotationId}/site-addition-expenses`, {
+        method: "POST",
+        body: {
+          stage: payload.stage,
+          lines: payload.lines,
+          total: payload.lines.reduce((s, l) => s + (Number(l.amount) || 0), 0),
+          submittedByLabel: payload.submittedByLabel,
+          submittedByRole: payload.submittedByRole,
+        },
+        suppressErrorLog: true,
+      })
+    },
+
+    /** Accounts verifies (approved) or rejects one stage's expenses. */
+    verifySiteAdditionExpenses: async (
+      quotationId: string,
+      payload: {
+        stage: "dealer" | "visitor" | "installation" | "metering" | "final_confirmation"
+        decision: "approved" | "rejected"
+        remarks?: string
+      },
+    ) => {
+      return apiRequest(`/quotations/${quotationId}/site-addition-expenses/verify`, {
+        method: "POST",
+        body: payload,
+        suppressErrorLog: true,
+      })
+    },
+
+    /**
      * Mark this quotation as the current one for its customer.
      * Other quotations for the same customer become previous (is_current=false).
      * Backend: POST /quotations/:id/restore-current (see §23).
@@ -5337,14 +5379,38 @@ export const api = {
   approvalOtp: {
     send: async (payload: {
       quotationId: string
-      recipient?: "kamlesh" | "sunil" | "hr"
-      purpose?: "approve" | "file_login_unlock"
+      recipient?: "kamlesh" | "sunil" | "hr" | "assignee" | "visitor"
+      purpose?: "approve" | "file_login_unlock" | "metering_step" | "visit_action" | "installation_submit"
+      /** `metering_step` / `installation_submit`: user (with Metering / Installation access) who receives the SMS. Server resolves the mobile from the user record. */
+      recipientUserId?: string
+      recipientUsername?: string
+      /** `visit_action`: visit being acted on (complete / reschedule / cancel…). OTP goes to the visit's visitor. */
+      visitId?: string
+      visitAction?: string
+      /** Human step label stored with the verification for the customer timeline ("Move to WCC Pending"). */
+      stepLabel?: string
     }) => {
+      const toAssignee = Boolean(payload.recipientUserId)
       return apiRequest("/approval-otp/send", {
         method: "POST",
         body: {
           quotationId: payload.quotationId,
-          recipient: payload.recipient || "kamlesh",
+          recipient: toAssignee ? "assignee" : payload.recipient || "kamlesh",
+          ...(payload.stepLabel ? { stepLabel: payload.stepLabel, step_label: payload.stepLabel } : {}),
+          ...(payload.visitId
+            ? {
+                visitId: payload.visitId,
+                visit_id: payload.visitId,
+                ...(payload.visitAction ? { visitAction: payload.visitAction } : {}),
+              }
+            : {}),
+          ...(toAssignee
+            ? {
+                recipientUserId: payload.recipientUserId,
+                recipient_user_id: payload.recipientUserId,
+                ...(payload.recipientUsername ? { recipientUsername: payload.recipientUsername } : {}),
+              }
+            : {}),
           purpose: payload.purpose || "approve",
           otpPurpose: payload.purpose || "approve",
         },
@@ -5354,12 +5420,14 @@ export const api = {
     verify: async (payload: {
       quotationId: string
       otp: string
-      purpose?: "approve" | "file_login_unlock"
+      purpose?: "approve" | "file_login_unlock" | "metering_step" | "visit_action" | "installation_submit"
+      visitId?: string
     }) => {
       return apiRequest("/approval-otp/verify", {
         method: "POST",
         body: {
           quotationId: payload.quotationId,
+          ...(payload.visitId ? { visitId: payload.visitId, visit_id: payload.visitId } : {}),
           otp: String(payload.otp || "").trim(),
           purpose: payload.purpose || "approve",
           otpPurpose: payload.purpose || "approve",
@@ -5367,6 +5435,24 @@ export const api = {
         requiresAuth: true,
       })
     },
+    /**
+     * Active users with the given access (Metering / Installation) + mobile — recipients for the
+     * `metering_step` / `installation_submit` OTP. `GET /approval-otp/assignees?access=…`
+     * (metering also falls back to the older `/approval-otp/metering-assignees` alias).
+     */
+    assignees: async (access: "metering" | "installation"): Promise<Array<Record<string, unknown>>> => {
+      const unwrap = (res: any) => {
+        const list = res?.assignees ?? res?.users ?? res?.data?.assignees ?? res?.data ?? res
+        return Array.isArray(list) ? list : []
+      }
+      try {
+        return unwrap(await apiRequest(`/approval-otp/assignees?access=${access}`, { requiresAuth: true }))
+      } catch (error) {
+        if (access !== "metering") throw error
+        return unwrap(await apiRequest("/approval-otp/metering-assignees", { requiresAuth: true }))
+      }
+    },
+    meteringAssignees: async (): Promise<Array<Record<string, unknown>>> => api.approvalOtp.assignees("metering"),
   },
 
   // Admin Product Management

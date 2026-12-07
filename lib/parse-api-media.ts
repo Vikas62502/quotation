@@ -48,7 +48,10 @@ function pickString(container: Record<string, unknown>, keys: readonly string[])
   return undefined
 }
 
-function pickUrlFromContainer(container: Record<string, unknown>): string | undefined {
+function pickUrlFromContainer(
+  container: Record<string, unknown>,
+  options?: { allowSelfFallback?: boolean },
+): string | undefined {
   for (const key of METER_DOC_URL_KEYS) {
     if (!(key in container)) continue
     const fromValue = pickMediaUrlFromValue(container[key])
@@ -57,7 +60,9 @@ function pickUrlFromContainer(container: Record<string, unknown>): string | unde
       return normalizeMediaUrl(container[key]) || container[key].trim()
     }
   }
-  // Generic document object: { publicUrl, url, key, ... }
+  // Generic document object: { publicUrl, url, key, ... }.
+  // Never for the quotation row itself — its `location` is the customer address, not a file.
+  if (options?.allowSelfFallback === false) return undefined
   const fromSelf = pickMediaUrlFromValue(container)
   if (fromSelf) return fromSelf
   return undefined
@@ -115,8 +120,9 @@ export function parseMediaUrlFromApiPayload(payload: unknown, keys: string[]): s
 }
 
 export function parseMeterDocumentUrlFromApiPayload(payload: unknown): string | undefined {
-  for (const container of collectContainers(payload)) {
-    const url = pickUrlFromContainer(container)
+  const containers = collectContainers(payload)
+  for (let i = 0; i < containers.length; i += 1) {
+    const url = pickUrlFromContainer(containers[i], { allowSelfFallback: i > 0 })
     if (url) return url
   }
   return parseMediaUrlFromApiPayload(payload, [...METER_DOC_URL_KEYS])
@@ -168,8 +174,9 @@ export function readQuotationMeterDocument(quotation: Record<string, unknown> | 
   const containers = collectContainers(quotation)
   let url: string | undefined
   let name: string | undefined
-  for (const container of containers) {
-    if (!url) url = pickUrlFromContainer(container)
+  for (let i = 0; i < containers.length; i += 1) {
+    const container = containers[i]
+    if (!url) url = pickUrlFromContainer(container, { allowSelfFallback: i > 0 })
     if (!name) {
       const n = pickString(container, METER_DOC_NAME_KEYS)
       if (n && !n.includes("://")) name = n

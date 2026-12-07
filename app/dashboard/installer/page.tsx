@@ -78,12 +78,16 @@ import {
 import { getInstallationTeamIdForQuotation, type InstallationTeamRecord } from "@/lib/installation-teams"
 import { AccessSwitchBar } from "@/components/access-switch-bar"
 import { canOpenSection, getAccessOptions, getPostLoginPath } from "@/lib/user-access"
+import { useInstallationSubmitOtp } from "@/components/metering/metering-step-otp"
+import { toOtpAssignee } from "@/lib/metering-assignable-directory"
+import { getStepOtpVerifications } from "@/lib/step-otp-verifications"
 import { isWorkflowModuleReadOnly, filterQuotationsByWorkflowPermission, shouldLoadAllWorkflowQuotations } from "@/lib/module-field-permissions"
 import {
   INSTALLATION_IMAGE_FIELDS,
   type InstallationImageFieldKey,
   isInstallationImageFieldMultiple,
 } from "@/lib/installation-image-fields"
+import { upsertApprovedSiteAdditionExpenses } from "@/lib/site-addition-expenses"
 
 type InstallerQuotation = {
   id: string
@@ -270,6 +274,14 @@ export default function InstallerDashboardPage() {
   const [installationTeamsDialogOpen, setInstallationTeamsDialogOpen] = useState(false)
   const [installationTeamsRefresh, setInstallationTeamsRefresh] = useState(0)
   const useApi = process.env.NEXT_PUBLIC_USE_API !== "false"
+  /** The logged-in installation user (fallback OTP recipient if the Installation-access list can't load). */
+  const selfAssignee = useMemo(() => {
+    const u = (installer || installationTeamUser || null) as Record<string, unknown> | null
+    return u ? toOtpAssignee({ ...u, id: u.id ?? u.username }) : null
+  }, [installer, installationTeamUser])
+  /** Submitting installation needs a verified 4-digit OTP sent to the assigned person. */
+  const { requestOtp: requestInstallationSubmitOtp, otpDialog: installationSubmitOtpDialog } =
+    useInstallationSubmitOtp({ useApi, fallbackAssignees: selfAssignee ? [selfAssignee] : undefined })
   const canManageInstallationTeams = role === "installer"
   const sessionUserId =
     dealer?.id ?? accountManager?.id ?? installer?.id ?? installationTeamUser?.id ?? undefined
@@ -1178,6 +1190,15 @@ export default function InstallerDashboardPage() {
 
     const cmToFeet = (cm: number) => Number((cm / CM_PER_FT).toFixed(4))
 
+    // Submitting installation needs an OTP sent to the assigned person (Installation access).
+    const otpOk = await requestInstallationSubmitOtp({
+      quotationId: quotation.id,
+      stepLabel: isPartial ? "Submit installation (Partial Approved)" : "Submit installation (Approved)",
+      customerLabel: formatPersonName(quotation.customer?.firstName, quotation.customer?.lastName, ""),
+      assignedPersonName: selfAssignee?.name,
+    })
+    if (!otpOk) return
+
     setSavingId(quotation.id)
     let apiSaved = false
     let uploadErrorMessage: string | undefined
@@ -1364,6 +1385,21 @@ export default function InstallerDashboardPage() {
           clearInstallationForcedPending(quotation.id)
           setInstallerQueueApprovedIds((prev) => new Set([...prev, quotation.id]))
         }
+        const dealer = getDealerDisplay(quotation)
+        upsertApprovedSiteAdditionExpenses({
+          quotationId: quotation.id,
+          stage: "installation",
+          lines: expenseLines,
+          customerName: formatPersonName(
+            quotation.customer?.firstName,
+            quotation.customer?.lastName,
+            "Unknown",
+          ),
+          customerMobile: quotation.customer?.mobile || "",
+          dealerName: dealer.name,
+          sourceStatus: isPartial ? "installer_partial_approved" : "installer_approved",
+          clearIfEmpty: true,
+        })
         setWorkflowMap((prev) => ({
           ...prev,
           [quotation.id]: {
@@ -1382,7 +1418,7 @@ export default function InstallerDashboardPage() {
           title: isPartial ? "Partial Approved" : "Installation complete",
           description: isPartial
             ? "Saved under Partial Approved — finish remaining photos to move to Approved Installation."
-            : "Installation approved. Staying on Pending Installation.",
+            : "Installation approved. Expenses (if any) were sent to Accounts → Expenses for verification.",
         })
       } else if (useApi) {
         toast({
@@ -1982,6 +2018,7 @@ export default function InstallerDashboardPage() {
           statusApprovedAt={(statusHistoryQuotation as Record<string, unknown>)?.statusApprovedAt as string | undefined}
           status={statusHistoryQuotation?.status}
           statusHistory={(statusHistoryQuotation as Record<string, unknown>)?.statusHistory as import("@/lib/quotation-context").StatusHistoryEntry[] | undefined}
+          stepVerifications={statusHistoryQuotation ? getStepOtpVerifications(statusHistoryQuotation) : undefined}
         />
         <InstallationPhotosViewerDialog
           open={!!installPhotosViewer}
@@ -2028,6 +2065,7 @@ export default function InstallerDashboardPage() {
             </div>
           </DialogContent>
         </Dialog>
+        {installationSubmitOtpDialog}
       </main>
     </div>
   )

@@ -35,7 +35,9 @@ import {
   Upload,
   X,
   Image as ImageIcon,
+  Receipt,
 } from "lucide-react"
+import { SiteAdditionExpenseSubmitDialog } from "@/components/site-addition-expense-submit-dialog"
 import type { Quotation } from "@/lib/quotation-context"
 import type { Dealer } from "@/lib/auth-context"
 import { QuotationDetailsDialog } from "@/components/quotation-details-dialog"
@@ -51,6 +53,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useVisitActionOtp } from "@/components/visitor/visit-action-otp"
 
 type VisitStatus = "pending" | "approved" | "completed" | "incomplete" | "rejected" | "rescheduled"
 type VisitStatusTab = VisitStatus | "all"
@@ -476,6 +479,7 @@ export default function VisitorDashboardPage() {
   const [mobileStatusMenuOpen, setMobileStatusMenuOpen] = useState(false)
   const [approveOutcome, setApproveOutcome] = useState<"completed" | "incomplete" | "rescheduled" | null>(null)
   const [approvedVisits, setApprovedVisits] = useState<Set<string>>(new Set())
+  const [expenseVisit, setExpenseVisit] = useState<VisitWithQuotation | null>(null)
   const [completeDialogOpen, setCompleteDialogOpen] = useState(false)
   const [incompleteRescheduleDialogOpen, setIncompleteRescheduleDialogOpen] = useState(false)
   const [lengthFeet, setLengthFeet] = useState("")
@@ -524,6 +528,22 @@ export default function VisitorDashboardPage() {
   }, [isAuthenticated, role, access, router, visitor])
 
   const useApi = process.env.NEXT_PUBLIC_USE_API !== "false"
+
+  /** Every visit action (accept, complete, incomplete, reschedule, cancel) needs an OTP sent to the visitor. */
+  const { requestOtp: requestVisitActionOtp, otpDialog: visitActionOtpDialog } = useVisitActionOtp({
+    useApi,
+    visitorName: visitor ? `${visitor.firstName || ""} ${visitor.lastName || ""}`.trim() : "",
+    visitorMobile: visitor?.mobile,
+  })
+  const requestOtpForVisit = (visit: VisitWithQuotation, actionLabel: string) =>
+    requestVisitActionOtp({
+      visitId: visit.id,
+      quotationId: visit.quotationId,
+      actionLabel,
+      customerLabel: visit.quotation?.customer
+        ? `${visit.quotation.customer.firstName || ""} ${visit.quotation.customer.lastName || ""}`.trim()
+        : undefined,
+    })
 
   const loadAssignedVisits = async () => {
     if (!visitor) return
@@ -774,6 +794,7 @@ export default function VisitorDashboardPage() {
     setSelectedVisit(visit)
     setStatusAction(action)
     if (action === "approve") {
+      if (!(await requestOtpForVisit(visit, "Accept (approve) visit"))) return
       try {
         if (useApi) {
           await api.visits.approve(visit.id)
@@ -854,6 +875,7 @@ export default function VisitorDashboardPage() {
 
   const handleRejectVisit = async () => {
     if (!selectedVisit || !rejectionReason.trim()) return
+    if (!(await requestOtpForVisit(selectedVisit, "Cancel (reject) visit"))) return
 
     try {
       if (useApi) {
@@ -896,6 +918,8 @@ export default function VisitorDashboardPage() {
       })
       return
     }
+
+    if (!(await requestOtpForVisit(selectedVisit, "Complete visit"))) return
 
     setIsCompletingVisit(true)
     try {
@@ -1006,6 +1030,17 @@ export default function VisitorDashboardPage() {
         alert("End time must be after start time")
         return
       }
+    }
+
+    // "completed" only opens the Complete dialog (its submit asks for the OTP).
+    if (effectiveDecision !== "completed") {
+      const actionLabel =
+        effectiveDecision === "rescheduled"
+          ? "Reschedule visit"
+          : effectiveDecision === "incomplete"
+            ? "Mark visit incomplete"
+            : "Cancel (reject) visit"
+      if (!(await requestOtpForVisit(selectedVisit, actionLabel))) return
     }
 
     try {
@@ -1640,6 +1675,18 @@ export default function VisitorDashboardPage() {
                             <User className="w-4 h-4 mr-2" />
                             View Details
                           </Button>
+
+                          {visitStatus !== "rejected" && (visit.quotationId || visit.quotation?.id) ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setExpenseVisit(visit)}
+                              className="w-full border-amber-200 bg-white/90 text-amber-900 hover:bg-amber-50"
+                            >
+                              <Receipt className="w-4 h-4 mr-2" />
+                              Add expenses
+                            </Button>
+                          ) : null}
 
                           {visitStatus !== "approved" &&
                             visitStatus !== "completed" &&
@@ -2499,6 +2546,32 @@ export default function VisitorDashboardPage() {
           </div>
         </DialogContent>
       </Dialog>
+      {visitActionOtpDialog}
+      {expenseVisit ? (
+        <SiteAdditionExpenseSubmitDialog
+          open
+          onOpenChange={(next) => {
+            if (!next) setExpenseVisit(null)
+          }}
+          stage="visitor"
+          quotationId={expenseVisit.quotationId || String(expenseVisit.quotation?.id || "")}
+          customerName={
+            `${expenseVisit.quotation?.customer?.firstName || ""} ${expenseVisit.quotation?.customer?.lastName || ""}`.trim() ||
+            undefined
+          }
+          customerMobile={expenseVisit.quotation?.customer?.mobile}
+          dealerName={
+            expenseVisit.dealer
+              ? `${expenseVisit.dealer.firstName || ""} ${expenseVisit.dealer.lastName || ""}`.trim() || undefined
+              : undefined
+          }
+          submittedByLabel={
+            (visitor ? `${visitor.firstName || ""} ${visitor.lastName || ""}`.trim() : "") || "Visitor"
+          }
+          submittedByRole="visitor"
+          useApi={useApi}
+        />
+      ) : null}
     </div>
   )
 }

@@ -27,6 +27,7 @@ import {
 } from "@/lib/customer-journey"
 import { formatPersonName } from "@/lib/name-display"
 import { getQuotationApprovalDate } from "@/lib/quotation-approval-date"
+import { getStepOtpVerifications } from "@/lib/step-otp-verifications"
 import { isSocialMediaCallingLead } from "@/lib/google-sheets-social-leads"
 
 export type FullJourneyStageKey =
@@ -461,6 +462,19 @@ function buildTimeline(
         at,
         label: `Quotation status: ${String(entry.status || "").replace(/_/g, " ")}`,
         source: "quotation",
+      })
+    }
+
+    // Who verified the OTP at each step (metering steps, installation submit, visit actions).
+    for (const v of getStepOtpVerifications(quotation)) {
+      const at = safeIso(v.at)
+      if (!at) continue
+      events.push({
+        id: `q-otp-${quotation.id}-${v.id}`,
+        at,
+        label: `${v.stepLabel} — OTP verified`,
+        detail: `Verified by ${v.byLabel}${v.byMobile ? ` · ${v.byMobile}` : ""}`,
+        source: "ops",
       })
     }
 

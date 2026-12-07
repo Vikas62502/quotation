@@ -26,11 +26,28 @@ export function pickMediaUrlFromValue(raw: unknown): string | undefined {
     o.href,
     o.src,
   ]
+  // `location` / `path` / `key` are ambiguous: a quotation row has `location` = customer address
+  // ("hatoj, jaipur, Rajasthan, 302012"). Only accept them when they look like a media reference.
+  const ambiguous = new Set<unknown>([o.location, o.path, o.key])
   for (const c of candidates) {
+    if (ambiguous.has(c) && !looksLikeMediaReference(c)) continue
     const normalized = normalizeMediaUrl(c)
     if (normalized) return normalized
   }
   return undefined
+}
+
+/** True for URLs, absolute/relative file paths, s3:// refs, and object keys — false for plain text like addresses. */
+export function looksLikeMediaReference(raw: unknown): boolean {
+  if (typeof raw !== "string") return false
+  const v = raw.trim()
+  if (!v) return false
+  if (/^(https?:|data:|blob:|s3:)/i.test(v) || v.startsWith("//")) return true
+  // Addresses / sentences: spaces or commas with no file extension.
+  if (/[\s,]/.test(v) && !/\.[a-z0-9]{2,5}(\?.*)?$/i.test(v)) return false
+  if (looksLikeS3ObjectKey(v)) return true
+  if (v.startsWith("/")) return true
+  return /\.[a-z0-9]{2,5}(\?.*)?$/i.test(v) || v.includes("/")
 }
 
 /** Turn API-stored paths (relative, s3://, protocol-relative) into a browser-openable URL. */

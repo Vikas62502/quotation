@@ -1072,6 +1072,9 @@ export default function CallingDataPage() {
   /** Locks Current Lead until Submit — prevents Start from skipping through the queue. */
   const [pinnedCurrentLead, setPinnedCurrentLead] = useState<CallingLead | null>(null)
   const pinnedCurrentLeadRef = useRef<CallingLead | null>(null)
+  /** After Submit, block the same lead from reappearing as Current Lead until queue settles. */
+  const justSubmittedLeadIdsRef = useRef<Set<string>>(new Set())
+  const justSubmittedClearTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
   const useApi = process.env.NEXT_PUBLIC_USE_API !== "false"
   const previousCurrentLeadIdRef = useRef<string | null>(null)
   const shownScheduledReminderRef = useRef<Record<string, true>>({})
@@ -1115,6 +1118,31 @@ export default function CallingDataPage() {
   const clearPinnedCurrentLead = () => {
     pinnedCurrentLeadRef.current = null
     setPinnedCurrentLead(null)
+  }
+
+  const markLeadJustSubmitted = (leadId: string) => {
+    const id = String(leadId || "").trim()
+    if (!id) return
+    justSubmittedLeadIdsRef.current.add(id)
+    const prevTimer = justSubmittedClearTimersRef.current.get(id)
+    if (prevTimer) clearTimeout(prevTimer)
+    const timer = setTimeout(() => {
+      justSubmittedLeadIdsRef.current.delete(id)
+      justSubmittedClearTimersRef.current.delete(id)
+    }, 12000)
+    justSubmittedClearTimersRef.current.set(id, timer)
+  }
+
+  const isJustSubmittedLeadId = (leadId: string | null | undefined) => {
+    const id = String(leadId || "").trim()
+    return Boolean(id && justSubmittedLeadIdsRef.current.has(id))
+  }
+
+  const pickLeadIdFromRow = (row: unknown) => {
+    if (!row || typeof row !== "object") return ""
+    const r = row as Record<string, unknown>
+    const nested = (r.lead || r.customerLead || r) as Record<string, unknown>
+    return String(nested?.id || nested?._id || nested?.leadId || nested?.lead_id || "").trim()
   }
 
   const resetCustomLeadForm = () => {
@@ -2007,7 +2035,14 @@ export default function CallingDataPage() {
     router.push(`/dashboard/new-quotation?${params.toString()}`)
   }
 
-  const applyQueueResponse = (response: any, options?: { preservePinnedLead?: boolean }) => {
+  const applyQueueResponse = (
+    response: any,
+    options?: {
+      preservePinnedLead?: boolean
+      excludeLeadIds?: string[]
+      preferNextLead?: boolean
+    },
+  ) => {
     const readArray = (value: any): any[] => {
       if (Array.isArray(value)) return value
       if (Array.isArray(value?.items)) return value.items
@@ -2017,6 +2052,10 @@ export default function CallingDataPage() {
     }
 
     const pinned = options?.preservePinnedLead ? pinnedCurrentLeadRef.current : null
+    const excludeLeadIds = new Set<string>([
+      ...(options?.excludeLeadIds || []).map((id) => String(id || "").trim()).filter(Boolean),
+      ...justSubmittedLeadIdsRef.current,
+    ])
 
     const queueCandidates = [
       ...readArray(response?.leads),
@@ -2025,13 +2064,32 @@ export default function CallingDataPage() {
       ...readArray(response?.assignedLeads),
       ...readArray(response?.currentQueue),
     ]
-    let rawLead =
-      response?.lead ||
-      response?.currentLead ||
-      response?.activeLead ||
-      response?.nextLead ||
-      queueCandidates[0] ||
-      null
+    const firstNonExcluded = (...candidates: unknown[]) => {
+      for (const row of candidates) {
+        if (!row) continue
+        const id = pickLeadIdFromRow(row)
+        if (id && excludeLeadIds.has(id)) continue
+        return row
+      }
+      return null
+    }
+
+    // After Submit, prefer nextLead — response.lead is often the just-completed row.
+    let rawLead = options?.preferNextLead
+      ? firstNonExcluded(
+          response?.nextLead,
+          response?.currentLead,
+          response?.activeLead,
+          response?.lead,
+          ...queueCandidates,
+        )
+      : firstNonExcluded(
+          response?.lead,
+          response?.currentLead,
+          response?.activeLead,
+          response?.nextLead,
+          ...queueCandidates,
+        )
 
     // Before Start Call: if API head is raw CSV but queue lists include Google Sheet / Social, prefer social.
     if (!pinned) {
@@ -2047,7 +2105,7 @@ export default function CallingDataPage() {
               return null
             }
           })
-          .find((lead) => lead && isSocialMediaCallingLead(lead))
+          .find((lead) => lead && isSocialMediaCallingLead(lead) && !excludeLeadIds.has(lead.id))
         if (socialFromLists && (!normalizedHead || !isSocialMediaCallingLead(normalizedHead))) {
           rawLead = socialFromLists
         }
@@ -2096,10 +2154,20 @@ export default function CallingDataPage() {
       .map(enrichLeadFromHistory)
       .forEach((lead) => {
         if (!lead?.id) return
+        if (excludeLeadIds.has(lead.id)) {
+          mergedLeadMap.set(lead.id, {
+            ...lead,
+            status:
+              String(lead.status || "").trim().toLowerCase() === "rescheduled"
+                ? "rescheduled"
+                : "completed",
+          })
+          return
+        }
         mergedLeadMap.set(lead.id, lead)
       })
 
-    if (pinned?.id) {
+    if (pinned?.id && !excludeLeadIds.has(pinned.id)) {
       const fromApi = mergedLeadMap.get(pinned.id)
       const mergedPin: CallingLead = {
         ...(fromApi || pinned),
@@ -2114,7 +2182,22 @@ export default function CallingDataPage() {
 
     setLeads((prev) => {
       const fromResponse = Array.from(mergedLeadMap.values())
-      if (!pinned?.id) return fromResponse
+      if (!pinned?.id || excludeLeadIds.has(pinned.id)) {
+        if (fromResponse.length > 0) return fromResponse
+        // Keep local queue but force just-submitted rows out of callable statuses.
+        if (excludeLeadIds.size === 0) return fromResponse
+        return prev.map((lead) =>
+          excludeLeadIds.has(lead.id)
+            ? {
+                ...lead,
+                status:
+                  String(lead.status || "").trim().toLowerCase() === "rescheduled"
+                    ? "rescheduled"
+                    : "completed",
+              }
+            : lead,
+        )
+      }
 
       const pinLead = mergedLeadMap.get(pinned.id)!
       const merged = new Map<string, CallingLead>()
@@ -2252,7 +2335,7 @@ export default function CallingDataPage() {
     void loadDealerAnalyticsActions()
   }
 
-  const loadLeads = async (options?: { preservePinnedLead?: boolean }) => {
+  const loadLeads = async (options?: { preservePinnedLead?: boolean; excludeLeadIds?: string[] }) => {
     if (!authReady || !isAuthenticated) return
     if (!useApi) {
       setLeads([])
@@ -2265,6 +2348,10 @@ export default function CallingDataPage() {
     }
 
     const preservePinnedLead = options?.preservePinnedLead ?? !!pinnedCurrentLeadRef.current
+    const excludeLeadIds = new Set<string>([
+      ...(options?.excludeLeadIds || []).map((id) => String(id || "").trim()).filter(Boolean),
+      ...justSubmittedLeadIdsRef.current,
+    ])
 
     try {
       // Prefer /next (allocator). Treat /current as optional — it often 500s (SYS_001)
@@ -2371,36 +2458,50 @@ export default function CallingDataPage() {
         })
         .filter((lead): lead is CallingLead => Boolean(lead?.id))
 
-      const inProgressLead = normalizedCandidates.find(
+      const eligibleCandidates = normalizedCandidates.filter((lead) => !excludeLeadIds.has(lead.id))
+      const inProgressLead = eligibleCandidates.find(
         (lead) => String(lead.status || "").trim().toLowerCase() === "in_progress",
       )
-      const socialLead = normalizedCandidates.find((lead) => isSocialMediaCallingLead(lead))
+      const socialLead = eligibleCandidates.find((lead) => isSocialMediaCallingLead(lead))
 
       const preferredHead =
-        preservePinnedLead && pinnedCurrentLeadRef.current
+        preservePinnedLead &&
+        pinnedCurrentLeadRef.current &&
+        !excludeLeadIds.has(pinnedCurrentLeadRef.current.id)
           ? pinnedCurrentLeadRef.current
-          : inProgressLead || socialLead || normalizedCandidates[0] || null
+          : inProgressLead || socialLead || eligibleCandidates[0] || null
 
       mergedResponse.lead = preferredHead
         ? preferredHead
-        : (nextResponse as any)?.lead ||
-          (nextResponse as any)?.nextLead ||
+        : (nextResponse as any)?.nextLead ||
           (nextResponse as any)?.currentLead ||
-          (currentResponse as any)?.lead ||
           (currentResponse as any)?.nextLead ||
           (currentResponse as any)?.currentLead ||
+          (nextResponse as any)?.lead ||
+          (currentResponse as any)?.lead ||
           mergedResponse.lead
       if (preferredHead) {
         mergedResponse.currentLead = preferredHead
         mergedResponse.nextLead = preferredHead
       }
 
-      if (preservePinnedLead && pinnedCurrentLeadRef.current) {
+      const excludeIds = Array.from(excludeLeadIds)
+      if (
+        preservePinnedLead &&
+        pinnedCurrentLeadRef.current &&
+        !excludeLeadIds.has(pinnedCurrentLeadRef.current.id)
+      ) {
         applyQueueMetadataFromResponse(mergedResponse)
-        applyQueueResponse(mergedResponse, { preservePinnedLead: true })
+        applyQueueResponse(mergedResponse, {
+          preservePinnedLead: true,
+          excludeLeadIds: excludeIds,
+        })
         restorePinnedLeadInQueue()
       } else {
-        applyQueueResponse(mergedResponse)
+        applyQueueResponse(mergedResponse, {
+          preferNextLead: excludeIds.length > 0,
+          excludeLeadIds: excludeIds,
+        })
       }
     } catch (error) {
       const message =
@@ -2686,6 +2787,7 @@ export default function CallingDataPage() {
     return leads
       // FCFS work queue: assignee match, or pool/unassigned rows returned by /next|/current.
       .filter((lead) => {
+        if (isJustSubmittedLeadId(lead.id)) return false
         if (callingLeadAssignedToOtherDealer(lead, currentDealerIdentity)) return false
         if (!callingLeadVisibleToDealer(lead, callingVisibilityCtx)) return false
         if (!isLeadCallableNow(lead)) return false
@@ -2849,17 +2951,25 @@ export default function CallingDataPage() {
 
   const currentLead = useMemo(() => {
     // Start Call done → keep pinned / in_progress lead until Submit.
-    if (pinnedCurrentLead && getNormalizedStatus(pinnedCurrentLead) === "in_progress") {
+    if (
+      pinnedCurrentLead &&
+      getNormalizedStatus(pinnedCurrentLead) === "in_progress" &&
+      !isJustSubmittedLeadId(pinnedCurrentLead.id)
+    ) {
       return pinnedCurrentLead
     }
-    const inProgress = dealerAssignedQueue.find((lead) => getNormalizedStatus(lead) === "in_progress")
+    const inProgress = dealerAssignedQueue.find(
+      (lead) => getNormalizedStatus(lead) === "in_progress" && !isJustSubmittedLeadId(lead.id),
+    )
     if (inProgress) return inProgress
 
     // Start Call not done → Google Sheet / Social Media before raw CSV.
-    const socialHead = dealerAssignedQueue.find((lead) => isSocialMediaCallingLead(lead))
+    const socialHead = dealerAssignedQueue.find(
+      (lead) => isSocialMediaCallingLead(lead) && !isJustSubmittedLeadId(lead.id),
+    )
     if (socialHead) return socialHead
 
-    return dealerAssignedQueue[0] || null
+    return dealerAssignedQueue.find((lead) => !isJustSubmittedLeadId(lead.id)) || null
   }, [pinnedCurrentLead, dealerAssignedQueue])
 
   const isSocialMediaCurrentLead = useMemo(
@@ -2885,8 +2995,9 @@ export default function CallingDataPage() {
 
   useEffect(() => {
     if (pinnedCurrentLeadRef.current) return
-    const head = dealerAssignedQueue[0]
+    const head = dealerAssignedQueue.find((lead) => !isJustSubmittedLeadId(lead.id))
     if (!head || getNormalizedStatus(head) !== "in_progress") return
+    if (isJustSubmittedLeadId(head.id)) return
     pinCurrentLeadForActiveCall(head)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dealerAssignedQueue])
@@ -3308,13 +3419,20 @@ export default function CallingDataPage() {
     setIsRescheduleChecked(false)
     setSelectedStatusGroup(STATUS_GROUPS[0].key)
     setSelectedStatus(STATUS_GROUPS[0].options[0])
+    setCallConnection("")
     const wasCurrentQueueHead =
       pinnedCurrentLeadRef.current?.id === leadId || dealerAssignedQueue[0]?.id === leadId
+    // Mark completed locally first so the same lead cannot stay Current Lead.
+    applyOptimisticAssigneeAndStatus(leadId, apiPayload.action)
+    markLeadJustSubmitted(leadId)
     clearPinnedCurrentLead()
     if (response?.nextLead || response?.lead || response?.currentLead || response?.counts) {
-      applyQueueResponse(response)
+      applyQueueResponse(response, {
+        preferNextLead: true,
+        excludeLeadIds: [leadId],
+      })
     }
-    void loadLeads()
+    void loadLeads({ excludeLeadIds: [leadId] })
     // Keep Call Analytics cards in sync with the action just submitted (no manual reload).
     void loadDealerAnalyticsActions()
     if (wasCurrentQueueHead) {

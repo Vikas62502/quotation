@@ -16,7 +16,13 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { Download, IndianRupee, Loader2, Search, Wallet } from "lucide-react"
+import { Download, IndianRupee, Loader2, Receipt, Search, Wallet } from "lucide-react"
+import { SiteAdditionExpenseSubmitDialog } from "@/components/site-addition-expense-submit-dialog"
+import {
+  bundleVerification,
+  getSiteAdditionRecord,
+  SITE_ADDITION_VERIFICATION_LABELS,
+} from "@/lib/site-addition-expenses"
 import type { Quotation } from "@/lib/quotation-context"
 import { api, apiErrorToUserMessage } from "@/lib/api"
 import { useToast } from "@/hooks/use-toast"
@@ -73,6 +79,13 @@ export default function DealerPaymentsPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState("")
   const [statusFilter, setStatusFilter] = useState<"all" | DealerPaymentStatus>("all")
+  const [expenseTarget, setExpenseTarget] = useState<{
+    quotationId: string
+    customerName: string
+    customerMobile: string
+  } | null>(null)
+  /** Bumped after an expense submit so the per-row status label re-reads local storage. */
+  const [, setExpenseVersion] = useState(0)
   const useApi = process.env.NEXT_PUBLIC_USE_API !== "false"
 
   useEffect(() => {
@@ -492,6 +505,35 @@ export default function DealerPaymentsPage() {
                       >
                         {statusLabel(row.paymentStatus)}
                       </p>
+                      {(() => {
+                        const bundle = getSiteAdditionRecord(row.quotationId)?.stages?.dealer
+                        const v = bundle ? bundleVerification(bundle) : null
+                        return (
+                          <>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="mt-1.5 h-7 px-2 text-[11px] border-amber-200 text-amber-900 hover:bg-amber-50"
+                              onClick={() =>
+                                setExpenseTarget({
+                                  quotationId: row.quotationId,
+                                  customerName: row.customerName,
+                                  customerMobile: row.customerMobile,
+                                })
+                              }
+                            >
+                              <Receipt className="w-3 h-3 mr-1" />
+                              Add expenses
+                            </Button>
+                            {bundle && v ? (
+                              <p className="mt-0.5 text-[10px] text-muted-foreground">
+                                ₹{bundle.total.toLocaleString("en-IN")} · {SITE_ADDITION_VERIFICATION_LABELS[v]}
+                              </p>
+                            ) : null}
+                          </>
+                        )
+                      })()}
                     </div>
                   </div>
                 ))}
@@ -500,6 +542,30 @@ export default function DealerPaymentsPage() {
           </CardContent>
         </Card>
       </main>
+      {expenseTarget ? (
+        <SiteAdditionExpenseSubmitDialog
+          open
+          onOpenChange={(next) => {
+            if (!next) {
+              setExpenseTarget(null)
+              setExpenseVersion((v) => v + 1)
+            }
+          }}
+          stage="dealer"
+          quotationId={expenseTarget.quotationId}
+          customerName={expenseTarget.customerName}
+          customerMobile={expenseTarget.customerMobile}
+          dealerName={[dealer?.firstName, dealer?.lastName].filter(Boolean).join(" ").trim() || dealer?.username}
+          submittedByLabel={
+            [dealer?.firstName, dealer?.lastName].filter(Boolean).join(" ").trim() ||
+            dealer?.username ||
+            "Dealer"
+          }
+          submittedByRole="dealer"
+          useApi={useApi}
+          onSubmitted={() => setExpenseVersion((v) => v + 1)}
+        />
+      ) : null}
     </div>
   )
 }

@@ -191,6 +191,15 @@ const OfficeOutsideAdminPanel = dynamic(
 import { fetchOfficeOutsideRecordsFromApi } from "@/lib/office-outside-accounts"
 import { ledgerPatchToApiBody, upsertLedgerAmounts } from "@/lib/admin-subvendor-ledger"
 import {
+  getSiteAdditionRecord,
+  upsertApprovedSiteAdditionExpenses,
+} from "@/lib/site-addition-expenses"
+import {
+  SiteAdditionExpenseLinesEditor,
+  newSiteAdditionDraftLine,
+  type SiteAdditionDraftLine,
+} from "@/components/site-addition-expense-lines"
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -301,6 +310,15 @@ import { matchesCityFilter } from "@/lib/service-cities"
 import { cn } from "@/lib/utils"
 import { confirmSave } from "@/lib/confirm-save"
 import { MeteringPaymentCollectionBlock } from "@/components/metering/metering-payment-collection-block"
+import { formatInrCompact, getMeteringPendingPaymentLines } from "@/lib/dealer-payment-summary"
+import { useInstallationSubmitOtp, useMeteringStepOtp } from "@/components/metering/metering-step-otp"
+import { getStepOtpVerifications, STEP_OTP_PURPOSE_LABELS } from "@/lib/step-otp-verifications"
+import {
+  buildAssignees,
+  buildMeteringAssignees,
+  saveAssigneesToDirectory,
+  saveMeteringAssigneesToDirectory,
+} from "@/lib/metering-assignable-directory"
 import {
   annotateQuotationsWithCurrent,
   getCustomerMobileFromQuotation,
@@ -1884,6 +1902,10 @@ export default function AdminPanelPage() {
     Record<string, { assignedPersonName: string; remarks: string; loanStatus: string; cashStatus: string }>
   >({})
   const [adminMeteringDocByQuotation, setAdminMeteringDocByQuotation] = useState<Record<string, File | null>>({})
+  const [adminMeteringExtraExpenses, setAdminMeteringExtraExpenses] = useState<SiteAdditionDraftLine[]>([])
+  const [adminFinalExtraExpensesByQuotation, setAdminFinalExtraExpensesByQuotation] = useState<
+    Record<string, SiteAdditionDraftLine[]>
+  >({})
   const [adminMeteringSaving, setAdminMeteringSaving] = useState(false)
   const [adminMcoDocsModalOpen, setAdminMcoDocsModalOpen] = useState(false)
   const [adminMcoDocsQuotationId, setAdminMcoDocsQuotationId] = useState<string | null>(null)
@@ -2167,7 +2189,6 @@ export default function AdminPanelPage() {
   })
 
   const useApi = process.env.NEXT_PUBLIC_USE_API !== "false"
-
   const getDocumentsForm = (quotationId: string) => documentsFormById[quotationId] || createEmptyDocumentsForm()
 
   const updateDocumentsForm = useCallback((quotationId: string, updates: Record<string, any>) => {
@@ -4661,6 +4682,70 @@ export default function AdminPanelPage() {
     syncAssignableQuotationFromUsers(profiles)
   }, [managedUsers])
 
+  /** Active users with Metering access + mobile — the assigned person who receives each metering-step OTP. */
+  const meteringOtpAssignees = useMemo(
+    () =>
+      buildMeteringAssignees(
+        managedUsers.map((u) => ({
+          id: u.dealer?.id || u.operations?.id || u.visitor?.id || u.id,
+          username: u.username,
+          firstName: u.firstName,
+          lastName: u.lastName,
+          mobile: u.mobile,
+          isActive: u.isActive,
+          role: u.kind === "dealer" ? "dealer" : u.kind === "visitor" ? "visitor" : u.roleLabel,
+          access: u.access,
+        })),
+      ),
+    [managedUsers],
+  )
+  useEffect(() => {
+    if (meteringOtpAssignees.length > 0) saveMeteringAssigneesToDirectory(meteringOtpAssignees)
+  }, [meteringOtpAssignees])
+
+  /** Active users with Installation access + mobile — receive the Installation submit OTP. */
+  const installationOtpAssignees = useMemo(
+    () =>
+      buildAssignees(
+        managedUsers.map((u) => ({
+          id: u.dealer?.id || u.operations?.id || u.visitor?.id || u.id,
+          username: u.username,
+          firstName: u.firstName,
+          lastName: u.lastName,
+          mobile: u.mobile,
+          isActive: u.isActive,
+          role: u.kind === "dealer" ? "dealer" : u.kind === "visitor" ? "visitor" : u.roleLabel,
+          access: u.access,
+        })),
+        "installation",
+      ),
+    [managedUsers],
+  )
+  useEffect(() => {
+    if (installationOtpAssignees.length > 0) saveAssigneesToDirectory("installation", installationOtpAssignees)
+  }, [installationOtpAssignees])
+  const { requestOtp: requestInstallationSubmitOtp, otpDialog: installationSubmitOtpDialog } =
+    useInstallationSubmitOtp({ useApi, assignees: installationOtpAssignees })
+
+  /** Every forward Metering step needs a verified 4-digit OTP sent to the assigned person. */
+  const { requestOtp: requestMeteringStepOtp, otpDialog: meteringStepOtpDialog } = useMeteringStepOtp({
+    useApi,
+    assignees: meteringOtpAssignees,
+  })
+  const requestAdminMeteringStepOtp = (quotation: Pick<Quotation, "id"> & Partial<Quotation>, stepLabel: string) => {
+    const q = quotation as Partial<Quotation> & Record<string, unknown>
+    return requestMeteringStepOtp({
+      quotationId: quotation.id,
+      stepLabel,
+      customerLabel: quotation.customer
+        ? formatPersonName(quotation.customer.firstName, quotation.customer.lastName, "")
+        : undefined,
+      assignedPersonName: String(
+        q.assignedPersonName || q.assigned_person_name || q.authorizedRepresentative || q.authorized_representative || "",
+      ).trim(),
+    })
+  }
+
   const openManagedUserEdit = (row: ManagedUserRow) => {
     const base = emptyUnifiedUserForm()
     const access = row.access.length ? row.access : (["quotation"] as UserAccessKey[])
@@ -7123,6 +7208,16 @@ export default function AdminPanelPage() {
     const mipDraft = getAdminMeterInstallDraft(quotation)
     setAdminMeteringAdvanceToDiscomAfterSave(Boolean(options?.advanceToDiscomAfterSave))
     setAdminMeteringQuotationId(quotation.id)
+    const existingMetering = getSiteAdditionRecord(quotation.id)?.stages?.metering?.lines || []
+    setAdminMeteringExtraExpenses(
+      existingMetering.length
+        ? existingMetering.map((line) => ({
+            ...newSiteAdditionDraftLine(),
+            description: line.description,
+            amount: String(line.amount),
+          }))
+        : [],
+    )
     setAdminMeteringDraft({
       discomName: q.discomName || q.discom_name || "",
       meterType: (q.meterType || q.meter_type || "") as AdminMeteringModalDraft["meterType"],
@@ -7145,6 +7240,13 @@ export default function AdminPanelPage() {
     const quotationBeforeSave = quotations.find((q) => q.id === adminMeteringQuotationId) || null
     const shouldMoveToDiscom =
       Boolean(options?.moveToDiscom) || adminMeteringAdvanceToDiscomAfterSave
+    if (shouldMoveToDiscom) {
+      const otpOk = await requestAdminMeteringStepOtp(
+        quotationBeforeSave || ({ id: adminMeteringQuotationId } as Quotation),
+        "Move to Meter in Discom",
+      )
+      if (!otpOk) return
+    }
     try {
       setAdminMeteringSaving(true)
       const discomName = adminMeteringDraft.discomName.trim()
@@ -7271,6 +7373,20 @@ export default function AdminPanelPage() {
           ...meterDocPatch,
         } as unknown as Quotation
         await setAdminMeteringStage(patched, "approved", { skipConfirm: true })
+        upsertApprovedSiteAdditionExpenses({
+          quotationId: id,
+          stage: "metering",
+          lines: adminMeteringExtraExpenses,
+          customerName: formatPersonName(
+            patched.customer?.firstName,
+            patched.customer?.lastName,
+            "Unknown",
+          ),
+          customerMobile: patched.customer?.mobile || "",
+          dealerName: getDealerName(patched.dealerId),
+          sourceStatus: "metering_approved",
+          clearIfEmpty: true,
+        })
       } else {
         void loadData(++adminLoadRequestRef.current)
       }
@@ -7333,6 +7449,7 @@ export default function AdminPanelPage() {
       })
       return
     }
+    if (!(await requestAdminMeteringStepOtp(quotation, "Move to Confirmation"))) return
     try {
       await api.metering.updateStatus(quotation.id, "mark_completed")
       await loadData()
@@ -7350,6 +7467,20 @@ export default function AdminPanelPage() {
     try {
       setAdminBaldevSavingId(quotation.id)
       await updateOperationalStage(quotation.id, "baldev_approved")
+      upsertApprovedSiteAdditionExpenses({
+        quotationId: quotation.id,
+        stage: "final_confirmation",
+        lines: adminFinalExtraExpensesByQuotation[quotation.id] || [],
+        customerName: formatPersonName(
+          quotation.customer?.firstName,
+          quotation.customer?.lastName,
+          "Unknown",
+        ),
+        customerMobile: quotation.customer?.mobile || "",
+        dealerName: getDealerName(quotation.dealerId),
+        sourceStatus: "baldev_approved",
+        clearIfEmpty: true,
+      })
     } finally {
       setAdminBaldevSavingId(null)
     }
@@ -7696,6 +7827,7 @@ export default function AdminPanelPage() {
       })
       return
     }
+    if (!(await requestAdminMeteringStepOtp(quotation, "Move to Meter Installation Pending"))) return
     try {
       setAdminWccSavingId(quotation.id)
       if (useApi) {
@@ -7787,11 +7919,7 @@ export default function AdminPanelPage() {
       })
       return
     }
-    if (
-      !confirmSave(
-        `Move ${quotation.id} to WCC Pending? It will leave Meter in Discom until Retrieve.`,
-      )
-    ) {
+    if (!(await requestAdminMeteringStepOtp(quotation, "Move to WCC Pending"))) {
       return
     }
     try {
@@ -7827,7 +7955,7 @@ export default function AdminPanelPage() {
   const setAdminMeteringStage = async (
     quotation: Quotation,
     target: "approved" | "meter_install" | "mco" | "processing",
-    options?: { skipConfirm?: boolean },
+    options?: { skipConfirm?: boolean; backward?: boolean },
   ) => {
     try {
       if (target === "approved") {
@@ -7839,11 +7967,12 @@ export default function AdminPanelPage() {
           })
           return
         }
-        if (
-          !options?.skipConfirm &&
-          !confirmSave(`Move ${quotation.id} to Meter in Discom? It will leave Meter Pending until Retrieve.`)
-        ) {
-          return
+        if (!options?.skipConfirm) {
+          if (options?.backward) {
+            if (!confirmSave(`Move ${quotation.id} back to Meter in Discom?`)) return
+          } else if (!(await requestAdminMeteringStepOtp(quotation, "Move to Meter in Discom"))) {
+            return
+          }
         }
         await ensureAdminMeteringApproved(quotation)
         applyMeteringWccAfterDiscomLocal(quotation.id, false)
@@ -7864,11 +7993,7 @@ export default function AdminPanelPage() {
         })
         return
       } else if (target === "meter_install") {
-        if (
-          !confirmSave(
-            `Move ${quotation.id} to Meter Installation Pending? It will leave WCC Pending until Retrieve.`,
-          )
-        ) {
+        if (!(await requestAdminMeteringStepOtp(quotation, "Move to Meter Installation Pending"))) {
           return
         }
         applyMeteringWccAfterDiscomLocal(quotation.id, false)
@@ -7897,7 +8022,7 @@ export default function AdminPanelPage() {
         })
         return
       } else if (target === "mco") {
-        if (!confirmSave(`Move ${quotation.id} to Final Step? It will leave Meter Installation Pending until Retrieve.`)) {
+        if (!(await requestAdminMeteringStepOtp(quotation, "Move to Final Step"))) {
           return
         }
         applyMeteringWccAfterDiscomLocal(quotation.id, false)
@@ -8563,6 +8688,22 @@ export default function AdminPanelPage() {
       ? "installer_partial_approved"
       : "installer_approved"
 
+    // Submitting installation needs an OTP sent to the assigned person (Installation access).
+    const installOtpOk = await requestInstallationSubmitOtp({
+      quotationId: adminInstallQuotation.id,
+      stepLabel: isPartial ? "Submit installation (Partial Approved)" : "Submit installation (Approved)",
+      customerLabel: adminInstallQuotation.customer
+        ? formatPersonName(adminInstallQuotation.customer.firstName, adminInstallQuotation.customer.lastName, "")
+        : undefined,
+      assignedPersonName: String(
+        (adminInstallQuotation as any).installationTeamName ||
+          (adminInstallQuotation as any).installation_team_name ||
+          (adminInstallQuotation as any).installerName ||
+          "",
+      ).trim(),
+    })
+    if (!installOtpOk) return
+
     const isInstallUploadStateBlocked = (error: unknown) => {
       const message =
         error instanceof ApiError
@@ -8775,6 +8916,20 @@ export default function AdminPanelPage() {
       }
 
       if (stageOk) {
+        upsertApprovedSiteAdditionExpenses({
+          quotationId: uploadedId,
+          stage: "installation",
+          lines: expenseLines,
+          customerName: formatPersonName(
+            adminInstallQuotation.customer?.firstName,
+            adminInstallQuotation.customer?.lastName,
+            "Unknown",
+          ),
+          customerMobile: adminInstallQuotation.customer?.mobile || "",
+          dealerName: getDealerName(adminInstallQuotation.dealerId),
+          sourceStatus: targetStatus,
+          clearIfEmpty: true,
+        })
         setOperationalTab("installation")
         if (isPartial) setOperationalProgressTab("partial")
         setAdminInstallExpandedId(null)
@@ -8785,7 +8940,7 @@ export default function AdminPanelPage() {
           title: "Saved",
           description: isPartial
             ? "Partial upload saved. Showing Partial Approved — this quotation is not in Approved Installation."
-            : "Installation approved. You can keep working in Pending Installation.",
+            : "Installation approved. Expenses (if any) were sent to Accounts → Expenses for verification.",
         })
       } else {
         toast({
@@ -11538,11 +11693,12 @@ export default function AdminPanelPage() {
                       ) : (
                         <div ref={quotationListScrollRef} className="native-scroll-list max-h-[min(70vh,820px)] overflow-y-auto overscroll-y-contain">
                           <div className="overflow-x-auto rounded-xl border border-border/70 bg-card shadow-sm">
-                            <table className="w-full min-w-[56rem] border-collapse text-left">
+                            <table className="w-full min-w-[64rem] border-collapse text-left">
                               <thead className="sticky top-0 z-10 bg-muted/80 backdrop-blur supports-[backdrop-filter]:bg-muted/70">
                                 <tr className="border-b border-border/70 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                                   <th className="px-3 py-2.5 whitespace-nowrap">Customer</th>
                                   <th className="px-3 py-2.5 whitespace-nowrap">Location</th>
+                                  <th className="px-3 py-2.5 whitespace-nowrap">Pending payment</th>
                                   <th className="px-3 py-2.5 whitespace-nowrap">Assigned person</th>
                                   <th className="px-3 py-2.5 whitespace-nowrap">Remarks</th>
                                   <th className="px-3 py-2.5 whitespace-nowrap text-right md:sticky md:right-0 md:bg-muted/90 md:z-10 md:shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]">
@@ -11554,6 +11710,7 @@ export default function AdminPanelPage() {
                                 {visibleQuotationList.map((quotation) => {
                                   const draft = getAdminMeterInstallDraft(quotation)
                                   const location = formatQuotationCustomerLocation(quotation) || "—"
+                                  const pendingPay = getMeteringPendingPaymentLines(quotation)
                                   return (
                                     <tr
                                       key={quotation.id}
@@ -11580,6 +11737,33 @@ export default function AdminPanelPage() {
                                         <p className="text-xs max-w-[12rem] truncate" title={location}>
                                           {location}
                                         </p>
+                                      </td>
+                                      <td className="px-3 py-2.5 align-middle">
+                                        <div className="space-y-0.5 min-w-[9rem]">
+                                          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                            Mode: {pendingPay.paymentTypeLabel}
+                                          </p>
+                                          {pendingPay.lines.map((line) => {
+                                            const kind = line.tone === "cash" ? "Cash" : "Loan"
+                                            return (
+                                              <p
+                                                key={line.label}
+                                                className={cn(
+                                                  "text-xs tabular-nums",
+                                                  line.amount > 0
+                                                    ? line.tone === "cash"
+                                                      ? "font-semibold text-orange-700"
+                                                      : "font-medium text-amber-800"
+                                                    : "text-emerald-700",
+                                                )}
+                                              >
+                                                {line.amount > 0
+                                                  ? `${kind} pending ${formatInrCompact(line.amount)}`
+                                                  : `${kind} collected`}
+                                              </p>
+                                            )
+                                          })}
+                                        </div>
                                       </td>
                                       <td className="px-3 py-2.5 align-middle">
                                         <p className="text-xs font-medium max-w-[10rem] truncate">
@@ -12331,7 +12515,9 @@ export default function AdminPanelPage() {
                                               variant="outline"
                                               size="sm"
                                               className="h-8 shrink-0"
-                                              onClick={() => void setAdminMeteringStage(quotation, "approved")}
+                                              onClick={() =>
+                                                void setAdminMeteringStage(quotation, "approved", { backward: true })
+                                              }
                                             >
                                               To Discom
                                         </Button>
@@ -12666,6 +12852,28 @@ export default function AdminPanelPage() {
                                           </div>
                                         )
                                       })}
+                                    </div>
+                                    <div className="mt-3">
+                                      <SiteAdditionExpenseLinesEditor
+                                        stage="final_confirmation"
+                                        lines={
+                                          adminFinalExtraExpensesByQuotation[quotation.id] ||
+                                          (getSiteAdditionRecord(quotation.id)?.stages?.final_confirmation
+                                            ?.lines || []
+                                          ).map((line) => ({
+                                            ...newSiteAdditionDraftLine(),
+                                            description: line.description,
+                                            amount: String(line.amount),
+                                          }))
+                                        }
+                                        onChange={(next) =>
+                                          setAdminFinalExtraExpensesByQuotation((prev) => ({
+                                            ...prev,
+                                            [quotation.id]: next,
+                                          }))
+                                        }
+                                        disabled={adminFinalSavingId === quotation.id}
+                                      />
                                     </div>
                                     <div className="mt-3 flex justify-end gap-2">
                                       <Button variant="outline" size="sm" onClick={() => setAdminFinalExpandedId(null)}>
@@ -18797,20 +19005,18 @@ export default function AdminPanelPage() {
                           WCC Pending
                         </Badge>
                       </div>
-                      <DialogDescription className="text-xs space-y-1.5">
-                        <span className="block">
-                          {quotation.customer.mobile || "No mobile"} • {quotation.id} • {dealerName}
-                          <span className="mx-1.5 text-border">|</span>
-                          Amount {getMeteringAmountDisplay(quotation).primaryLabel}
-                          <span className="mx-1.5 text-border">|</span>
-                          <span className="inline-flex items-center gap-1">
-                            <Calendar className="w-3 h-3" />
-                            Approved{" "}
-                            {approvedAt ? new Date(String(approvedAt)).toLocaleDateString("en-IN") : "N/A"}
-                          </span>
+                      <DialogDescription className="text-xs">
+                        {quotation.customer.mobile || "No mobile"} • {quotation.id} • {dealerName}
+                        <span className="mx-1.5 text-border">|</span>
+                        Amount {getMeteringAmountDisplay(quotation).primaryLabel}
+                        <span className="mx-1.5 text-border">|</span>
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar className="w-3 h-3" />
+                          Approved{" "}
+                          {approvedAt ? new Date(String(approvedAt)).toLocaleDateString("en-IN") : "N/A"}
                         </span>
-                        <MeteringPaymentCollectionBlock quotation={quotation} compact />
                       </DialogDescription>
+                      <MeteringPaymentCollectionBlock quotation={quotation} compact />
                     </DialogHeader>
                   </div>
 
@@ -18971,14 +19177,12 @@ export default function AdminPanelPage() {
                           Meter Installation Pending
                         </Badge>
                       </div>
-                      <DialogDescription className="text-xs space-y-1.5">
-                        <span className="block">
-                          {quotation.customer.mobile || "No mobile"} • {quotation.id}
-                          <span className="mx-1.5 text-border">|</span>
-                          Amount {getMeteringAmountDisplay(quotation).primaryLabel}
-                        </span>
-                        <MeteringPaymentCollectionBlock quotation={quotation} compact />
+                      <DialogDescription className="text-xs">
+                        {quotation.customer.mobile || "No mobile"} • {quotation.id}
+                        <span className="mx-1.5 text-border">|</span>
+                        Amount {getMeteringAmountDisplay(quotation).primaryLabel}
                       </DialogDescription>
+                      <MeteringPaymentCollectionBlock quotation={quotation} compact />
                     </DialogHeader>
                   </div>
 
@@ -19547,6 +19751,12 @@ export default function AdminPanelPage() {
                     />
                   </div>
                 </div>
+                <SiteAdditionExpenseLinesEditor
+                  stage="metering"
+                  lines={adminMeteringExtraExpenses}
+                  onChange={setAdminMeteringExtraExpenses}
+                  disabled={adminMeteringSaving}
+                />
                 <div className="space-y-2">
                   <Label>Meter Document (image/pdf)</Label>
                   <Input
@@ -19701,7 +19911,7 @@ export default function AdminPanelPage() {
                 {statusHistoryQuotation ? (
                   <>
                     Quotation <span className="font-mono">{statusHistoryQuotation.id}</span> — each status change with
-                    date, time, and who verified OTP (Kamlesh Sir / Sunil Sir / HR) when available.
+                    date, time, and who verified OTP (approval, metering steps, installation submit, visit actions) when available.
                   </>
                 ) : null}
               </DialogDescription>
@@ -19787,6 +19997,41 @@ export default function AdminPanelPage() {
                     <span className="font-medium capitalize">{statusHistoryQuotation.status || "pending"}</span>.
                   </p>
                 )}
+                {(() => {
+                  const stepVerifications = getStepOtpVerifications(statusHistoryQuotation)
+                  if (stepVerifications.length === 0) return null
+                  return (
+                    <div className="space-y-2">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        Step OTP verifications
+                      </p>
+                      <ul className="space-y-2">
+                        {stepVerifications.map((v) => (
+                          <li
+                            key={v.id}
+                            className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 rounded-md border border-border/60 px-3 py-2"
+                          >
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Badge variant="secondary" className="w-fit">
+                                  {STEP_OTP_PURPOSE_LABELS[v.purpose] || "Step"}
+                                </Badge>
+                                <span className="text-xs font-medium text-foreground">{v.stepLabel}</span>
+                              </div>
+                              <p className="text-xs text-foreground">
+                                Verified by <span className="font-medium">{v.byLabel}</span>
+                                {v.byMobile ? <span className="text-muted-foreground"> · {v.byMobile}</span> : null}
+                              </p>
+                            </div>
+                            <span className="text-xs text-muted-foreground whitespace-nowrap">
+                              {v.at ? new Date(v.at).toLocaleString() : "—"}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )
+                })()}
               </div>
             ) : null}
             <div className="flex justify-end pt-2">
@@ -20004,6 +20249,8 @@ export default function AdminPanelPage() {
           confirmLabel="Download Excel"
           onConfirm={downloadFilteredVisitorReportsCsv}
         />
+        {meteringStepOtpDialog}
+        {installationSubmitOtpDialog}
       </main>
     </div>
   )

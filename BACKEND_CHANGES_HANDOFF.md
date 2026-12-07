@@ -1,6 +1,6 @@
 # Backend changes handoff (May 2026)
 
-Action items for the backend team from recent frontend work. Full detail lives in `BACKEND_CHANGES_REQUIRED.md` (**§7.8**, **§7.9**, dealer calling queue **§E / §E.1 / §E.2 / §H / §J**, **§J.1**, **§X**, **§Z**). **Calling queue:** current lead until Submit — **§4.5.1** / **§E.1**; **reschedule 500** — **§4.5.2** / **§E.2**. **Calling Reports:** echo Social vs Calling data source — **§64** / **§BR**; Filter `source` / `connection` / `search` — **§65** / **§BS**. **Vendor Outside bill ₹0 → GST / profit / remaining ₹0** — **§66** / **§BT**. **Jaipur/Ajmer sheet + 10-min pull + 2-hour write-back** — **§67** / **§BU**. **Approve proposal amount (loan / cash+loan; cash = subtotal)** — **§68** / **§BV**. **Fast list GETs (`includeMedia=false`)** — **§69** / **§BW**. **Bank fees (loan / cash+loan; DB not localStorage)** — **§70** / **§BX**. **Approve proposal 400 even when filled** — **§71** / **§BY**. **SMS + approval email (proposal PDF)** — **§72** / **§BZ**. **Approval OTP + consent on file login** — **§73** / **§CA**. **Dealer Payments — all agent approved files** — **§74** / **§CB**. **Status timeline OTP approver name** — **§75** / **§CC**. **Dealer Payments remaining = Accounts** — **§76** / **§CD**. **Proposal PDF system Chrome (consent email)** — **§77** / **§CE**. **Dealer current quotation → Admin** — **§78** / **§CF**. **Consent email from Actions (Done / resend)** — **§79** / **§CG**. **HDGI structure** — **§80** / **§CH**. **File login unlock OTP** — **§81** / **§CI**. **Dealer custom calling lead** — **§82** / **§CJ**. **Calling Reports approved quotations** — **§83** / **§CK**. **Quotation Ad Source** — **§84** / **§CL**. **ACDB/DCDB catalog** — **§85** / **§CN**. **Admin load performance** — **§86** / **§CQ**. **Subvendor fileCostPerKw allow 0** — **§87** / **§CR**. Reference implementations: `BACKEND_ADMIN_QUOTATION_STATUS.ts` (HR uploads, `patchDealerCallingQueueAction`), `lib/quotation-pdf-display.ts` (PDF wording), `lib/calling-remark-payload.ts` (remark PATCH body), `lib/api.ts` (HR/admin calling-actions query params), `BACKEND_CALLING_SOCIAL_SOURCE.ts`, `lib/visit-report.ts` (admin visit list mapping).
+Action items for the backend team from recent frontend work. Full detail lives in `BACKEND_CHANGES_REQUIRED.md` (**§7.8**, **§7.9**, dealer calling queue **§E / §E.1 / §E.2 / §H / §J**, **§J.1**, **§X**, **§Z**). **Calling queue:** current lead until Submit — **§4.5.1** / **§E.1**; **reschedule 500** — **§4.5.2** / **§E.2**. **Calling Reports:** echo Social vs Calling data source — **§64** / **§BR**; Filter `source` / `connection` / `search` — **§65** / **§BS**. **Vendor Outside bill ₹0 → GST / profit / remaining ₹0** — **§66** / **§BT**. **Jaipur/Ajmer sheet + 10-min pull + 2-hour write-back** — **§67** / **§BU**. **Approve proposal amount (loan / cash+loan; cash = subtotal)** — **§68** / **§BV**. **Fast list GETs (`includeMedia=false`)** — **§69** / **§BW**. **Bank fees (loan / cash+loan; DB not localStorage)** — **§70** / **§BX**. **Approve proposal 400 even when filled** — **§71** / **§BY**. **SMS + approval email (proposal PDF)** — **§72** / **§BZ**. **Approval OTP + consent on file login** — **§73** / **§CA**. **Dealer Payments — all agent approved files** — **§74** / **§CB**. **Status timeline OTP approver name** — **§75** / **§CC**. **Dealer Payments remaining = Accounts** — **§76** / **§CD**. **Proposal PDF system Chrome (consent email)** — **§77** / **§CE**. **Dealer current quotation → Admin** — **§78** / **§CF**. **Consent email from Actions (Done / resend)** — **§79** / **§CG**. **HDGI structure** — **§80** / **§CH**. **File login unlock OTP** — **§81** / **§CI**. **Dealer custom calling lead** — **§82** / **§CJ**. **Calling Reports approved quotations** — **§83** / **§CK**. **Quotation Ad Source** — **§84** / **§CL**. **ACDB/DCDB catalog** — **§85** / **§CN**. **Admin load performance** — **§86** / **§CQ**. **Subvendor fileCostPerKw allow 0** — **§87** / **§CR**. **Accounts Expenses / cost of site addition** — **§88** / **§CS**. **Calling Submit → different next lead** — **§89** / **§CT**. Reference implementations: `BACKEND_ADMIN_QUOTATION_STATUS.ts` (HR uploads, `patchDealerCallingQueueAction`), `lib/quotation-pdf-display.ts` (PDF wording), `lib/calling-remark-payload.ts` (remark PATCH body), `lib/api.ts` (HR/admin calling-actions query params), `BACKEND_CALLING_SOCIAL_SOURCE.ts`, `lib/visit-report.ts` (admin visit list mapping).
 
 ---
 
@@ -5066,4 +5066,51 @@ inventorybackend is already patched — **redeploy** if live still rejects HDGI 
 
 ---
 
+## 88. Accounts Expenses — cost of site addition (**§CS**) — Dec 5 2026
 
+**Frontend (shipped):**
+
+1. Installation / Metering / Final confirmation can enter **Extra expenses**.
+2. After that stage is **approved**, lines land in Accounts → **Expenses** and Manage → **Cost of site addition**.
+3. Accounts **cost of site** = **PI + others + site addition** (site addition does not overwrite PI/others).
+4. Durable browser map: `quotationSiteAdditionExpenses` until API echoes expenses on GET.
+
+**Backend:**
+
+1. Persist installer `extraExpensesJson` / `extraExpensesTotal` (already in REQUIRED §6.4.C.3) and echo on quotation GET:
+   - `extraExpenses` / `extra_expenses` array `{ description, amount }`
+   - `extraExpensesTotal` / `extra_expenses_total`
+2. Optionally accept stage-scoped expenses for metering / final confirmation:
+   - `meteringExtraExpensesJson`, `finalConfirmationExtraExpensesJson`
+   - or a child table keyed by `quotationId` + `stage`
+3. Do **not** auto-overwrite ledger `others` / `siteCost`; Accounts adds site addition on top of PI + others.
+
+**Copy-paste:** `BACKEND_SITE_ADDITION_EXPENSES.ts` · REQUIRED **§CS** · installer **§6.4.C.3** · related **§30** siteCost · FE `lib/site-addition-expenses.ts`
+
+---
+
+## 89. Calling Data — Submit must not return the same lead (**§CT**) — Dec 7 2026
+
+**Frontend (shipped):** After Submit (Not Connected / Connected / any status) the same lead was reappearing as Current Lead. FE now marks it completed locally, prefers `nextLead` over `lead`, and ignores the submitted id briefly. Backend must fix the source.
+
+**Backend:**
+
+1. `PATCH /dealers/me/calling-queue/:leadId/action` (non-`start`): close the lead **before** picking next — `completed` for `called` / `not_interested`; `rescheduled` + `next_follow_up_at` for `rescheduled` / `follow_up`. Never leave it `in_progress`.
+2. Response `{ success, lead: submittedLead, nextLead: otherLeadOrNull, currentLead?, counts }` — **`nextLead.id !== leadId`**; if no other open lead, `nextLead: null`.
+3. Do not list the submitted lead as open in `queue` / `leads` / `pendingLeads`.
+4. `GET /calling-queue/next` and `/current` must exclude completed / closed / done / future-rescheduled leads (immediately after PATCH too). Optional: honor `?excludeLeadId=`.
+5. `start` unchanged (sets `in_progress`, returns that lead).
+
+**Backend status: implemented** (inventorybackend HANDOFF §100 / REQUIRED §CS). Also honors `?excludeLeadId=` (alias `exclude_lead_id`) on `next`/`current`, and PATCH alias `/me/lead-queue/:leadId/action`. Restart API after deploy.
+
+**Copy-paste:** `BACKEND_CALLING_SUBMIT_NEXT_LEAD.ts` · REQUIRED **§CT** · related `BACKEND_CALLING_QUEUE_CURRENT.ts` · **§4.5.1** / **§E.1**
+
+---
+
+
+
+## 94. Expenses from Dealer / Visitor / Final confirmation + Accounts verification (**§CY**) — Dec 7 2026
+
+**Frontend (shipped):** Dealer (Quotations → Add expenses), Visitor (visit card → Add expenses), Final confirmation (row → Add expenses) can submit extra expenses; Installation / Metering / Final stage expenses also arrive the same way. All go to **Accounts → Expenses → "Waiting for your verification"** where Accounts **Approves / Rejects**. Only approved amounts add to **Cost of site** and **Cost of site vendor** (Manage shows pending amounts separately). Browser-local until the backend echoes.
+
+**Backend:** `POST /quotations/:id/site-addition-expenses` (submit, pending), `POST /quotations/:id/site-addition-expenses/verify` (Accounts), echo `siteAdditionExpenses{stage → lines,total,verification,…}` + `siteAdditionTotal` (approved only) + `siteAdditionPendingTotal`; new stages `dealer`, `visitor`; verification columns. Copy-paste: **`BACKEND_SITE_ADDITION_EXPENSES.ts`** (UPDATE Dec 7 2026 (2)).

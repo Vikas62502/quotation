@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
-import { Search, Eye, FileText, Calendar, Download, FilePlus2, RotateCcw, History, LogIn } from "lucide-react"
+import { Search, Eye, FileText, Calendar, Download, FilePlus2, RotateCcw, History, LogIn, Receipt } from "lucide-react"
+import { SiteAdditionExpenseSubmitDialog } from "@/components/site-addition-expense-submit-dialog"
 import type { Quotation } from "@/lib/quotation-context"
 import { QuotationDetailsDialog } from "@/components/quotation-details-dialog"
 import { VisitManagementDialog } from "@/components/visit-management-dialog"
@@ -64,6 +65,7 @@ export default function QuotationsPage() {
     all: Quotation[]
   } | null>(null)
   const [openingReviseId, setOpeningReviseId] = useState<string | null>(null)
+  const [expenseQuotation, setExpenseQuotation] = useState<Quotation | null>(null)
   const [filterFileLogin, setFilterFileLogin] = useState("all")
   const [fileLoginDialogOpen, setFileLoginDialogOpen] = useState(false)
   const [fileLoginQuotation, setFileLoginQuotation] = useState<Quotation | null>(null)
@@ -720,6 +722,17 @@ export default function QuotationsPage() {
       >
         <FileText className="w-4 h-4" />
       </Button>
+      {String(quotation.status || "").toLowerCase() === "approved" ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-amber-700 hover:text-amber-800"
+          onClick={() => setExpenseQuotation(quotation)}
+          title="Add expenses (sent to Accounts for verification)"
+        >
+          <Receipt className="w-4 h-4" />
+        </Button>
+      ) : null}
       <Button
         variant="ghost"
         size="icon"
@@ -2211,6 +2224,32 @@ export default function QuotationsPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      {expenseQuotation ? (
+        <SiteAdditionExpenseSubmitDialog
+          open
+          onOpenChange={(next) => {
+            if (!next) setExpenseQuotation(null)
+          }}
+          stage="dealer"
+          quotationId={expenseQuotation.id}
+          customerName={formatPersonName(
+            expenseQuotation.customer?.firstName,
+            expenseQuotation.customer?.lastName,
+            "Unknown",
+          )}
+          customerMobile={expenseQuotation.customer?.mobile}
+          dealerName={
+            [dealer?.firstName, dealer?.lastName].filter(Boolean).join(" ").trim() || dealer?.username
+          }
+          submittedByLabel={
+            [dealer?.firstName, dealer?.lastName].filter(Boolean).join(" ").trim() ||
+            dealer?.username ||
+            "Dealer"
+          }
+          submittedByRole="dealer"
+        />
+      ) : null}
     </div>
   )
 }
