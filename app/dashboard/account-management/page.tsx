@@ -8199,7 +8199,7 @@ export default function AccountManagementPage() {
                     if (piUrls.length === 0) {
                       return (
                         <p className="text-xs text-muted-foreground">
-                          No PI documents uploaded yet — after upload the public link appears here.
+                          No PI documents uploaded yet.
                         </p>
                       )
                     }
@@ -8211,6 +8211,7 @@ export default function AccountManagementPage() {
                             piLocalNamesRef.current[url] ||
                             url.split("/").pop()?.split("?")[0] ||
                             `PI document ${index + 1}`
+                          const isPreviewOnly = !/^https?:\/\//i.test(href)
                           return (
                             <li
                               key={`${activePayment.quotationId}-pi-${index}-${url}`}
@@ -8227,33 +8228,10 @@ export default function AccountManagementPage() {
                                 >
                                   {safeDecodeLabel(label)}
                                 </a>
-                                {/^https?:\/\//i.test(href) ? (
-                                  <p
-                                    className="truncate text-[10px] text-muted-foreground select-all"
-                                    title={href}
-                                  >
-                                    {href}
-                                  </p>
-                                ) : (
+                                {isPreviewOnly ? (
                                   <p className="text-[10px] text-amber-700">Preview only — not saved on server yet</p>
-                                )}
+                                ) : null}
                               </div>
-                              {/^https?:\/\//i.test(href) ? (
-                                <button
-                                  type="button"
-                                  className="inline-flex h-6 shrink-0 items-center rounded px-1.5 text-[10px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-                                  onClick={() => {
-                                    void navigator.clipboard
-                                      ?.writeText(href)
-                                      .then(() => toast({ title: "Link copied", description: href }))
-                                      .catch(() =>
-                                        toast({ title: "Could not copy link", variant: "destructive" }),
-                                      )
-                                  }}
-                                >
-                                  Copy link
-                                </button>
-                              ) : null}
                               <button
                                 type="button"
                                 className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -8585,7 +8563,7 @@ export default function AccountManagementPage() {
                     if (piUrls.length === 0) {
                       return (
                         <p className="text-xs text-muted-foreground">
-                          No PI documents uploaded yet — after upload the public link appears here.
+                          No PI documents uploaded yet.
                         </p>
                       )
                     }
@@ -8597,6 +8575,7 @@ export default function AccountManagementPage() {
                             piLocalNamesRef.current[url] ||
                             url.split("/").pop()?.split("?")[0] ||
                             `PI document ${index + 1}`
+                          const isPreviewOnly = !/^https?:\/\//i.test(href)
                           return (
                             <li
                               key={`${activePayment.quotationId}-pi-${index}-${url}`}
@@ -8613,33 +8592,10 @@ export default function AccountManagementPage() {
                                 >
                                   {safeDecodeLabel(label)}
                                 </a>
-                                {/^https?:\/\//i.test(href) ? (
-                                  <p
-                                    className="truncate text-[10px] text-muted-foreground select-all"
-                                    title={href}
-                                  >
-                                    {href}
-                                  </p>
-                                ) : (
+                                {isPreviewOnly ? (
                                   <p className="text-[10px] text-amber-700">Preview only — not saved on server yet</p>
-                                )}
+                                ) : null}
                               </div>
-                              {/^https?:\/\//i.test(href) ? (
-                                <button
-                                  type="button"
-                                  className="inline-flex h-6 shrink-0 items-center rounded px-1.5 text-[10px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-                                  onClick={() => {
-                                    void navigator.clipboard
-                                      ?.writeText(href)
-                                      .then(() => toast({ title: "Link copied", description: href }))
-                                      .catch(() =>
-                                        toast({ title: "Could not copy link", variant: "destructive" }),
-                                      )
-                                  }}
-                                >
-                                  Copy link
-                                </button>
-                              ) : null}
                               <button
                                 type="button"
                                 className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
