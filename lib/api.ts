@@ -5314,6 +5314,80 @@ export const api = {
         })
       },
 
+      /**
+       * Accounts Manage → Office Outside PI upload.
+       * Keyed by Office Outside quotation id (OO-XXXXXXXX or legacy UUID).
+       * Same multipart contract as quotations PI upload.
+       */
+      uploadPiDocuments: async (
+        recordId: string,
+        files: File[],
+        existingUrls: string[] = [],
+        options?: { replace?: boolean },
+      ) => {
+        const formData = new FormData()
+        for (const file of files) {
+          formData.append("piUpload", file)
+        }
+        const retained = existingUrls.map(String).map((s) => s.trim()).filter(Boolean)
+        if (retained.length === 1) {
+          formData.append("existingPiUploadUrl", retained[0])
+        }
+        if (retained.length > 0) {
+          formData.append("existingPiUploadUrlsJson", JSON.stringify(retained))
+        }
+        const replace = options?.replace === true || (files.length === 0 && options?.replace !== false)
+        formData.append("replacePiUploads", replace ? "true" : "false")
+        formData.append("replace_pi_uploads", replace ? "true" : "false")
+
+        const endpoints = [
+          `/admin/office-outside/${recordId}/pi-upload`,
+          `/admin/office-outside/${recordId}/pi-documents`,
+          `/office-outside/${recordId}/pi-upload`,
+        ]
+
+        let lastError: unknown = null
+        for (const endpoint of endpoints) {
+          try {
+            return await multipartRequest(endpoint, "POST", cloneFormData(formData))
+          } catch (error) {
+            lastError = error
+            const retryable =
+              error instanceof ApiError &&
+              (error.code === "HTTP_404" ||
+                error.code === "HTTP_405" ||
+                error.code === "HTTP_501" ||
+                error.code === "HTTP_403" ||
+                error.code === "AUTH_004" ||
+                isMulterUnexpectedFileError(error))
+            if (!retryable) throw error
+          }
+        }
+
+        if (files.length === 0 && replace) {
+          try {
+            return await apiRequest(`/admin/office-outside/${recordId}/pi-upload`, {
+              method: "PATCH",
+              body: {
+                piUploadUrls: retained,
+                pi_upload_urls: retained,
+                piUploadUrl: retained[0] || null,
+                replacePiUploads: true,
+              },
+            })
+          } catch (error) {
+            lastError = error
+          }
+        }
+
+        throw lastError instanceof ApiError
+          ? lastError
+          : new ApiError(
+              "Office Outside PI upload is not available. Backend needs POST /admin/office-outside/:id/pi-upload.",
+              "HTTP_404",
+            )
+      },
+
       ledger: {
         getAll: async (params?: { vendorId?: string; search?: string }) => {
           const queryParams = new URLSearchParams()

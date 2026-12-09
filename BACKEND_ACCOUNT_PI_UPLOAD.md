@@ -270,3 +270,22 @@ Checklist
 
 **Backend fix (Dec 7 2026, 3):** `GET /quotations/:id` (and installer rows built by `mapInstallationDocumentsForApi`) returned `piUploadUrls: []` even when PI files existed — `piUpload` is also an installation image slot and the slot loop overwrote the PI fields with an empty list. Fixed in `utils/installationDocumentsApi.ts`; verified against real data: detail, `GET /quotations?status=approved` and `/account-management/quotations` now all return the presigned https links. This was the cause of "Preview only".
 
+---
+
+## Update — Dec 9 2026: Office Outside (Vendor Outside) PI upload by OO quotation id
+
+**Frontend (shipped):** Accounts Manage on an **Office Outside** file uploads PI via  
+`POST /admin/office-outside/:id/pi-upload` where `:id` is the Office Outside quotation id (`OO-XXXXXXXX` or legacy UUID) — **not** a dealer `QT-…` quotations row.
+
+**Must ship**
+
+| # | Deliverable |
+|---|-------------|
+| **OO-A** | `POST /admin/office-outside/:id/pi-upload` (same multipart as quotations PI) |
+| **OO-B** | Persist `piUploadUrls[]` + `piUploadUrl` on the Office Outside record |
+| **OO-C** | Echo on `GET /admin/office-outside` (list, by id, `?status=sent`) |
+| **OO-D** | S3 prefix `office-outside-pi/{recordId}/…` |
+| **OO-E** | `replacePiUploads` remove/sync + optional PATCH |
+
+**Copy-paste:** `BACKEND_OFFICE_OUTSIDE.ts` · REQUIRED **§DB** · HANDOFF **§97**
+

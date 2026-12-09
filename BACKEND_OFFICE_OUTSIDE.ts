@@ -4,6 +4,62 @@
  * BACKEND REFERENCE — Office Outside records (not All quotations)
  * =============================================================================
  *
+ * CHANGELOG Dec 9 2026 — Accounts PI upload keyed by OO quotation id  ← APPLY THIS
+ * §DB — implemented (Dec 9 2026): POST/PATCH /admin/office-outside/:id/pi-upload,
+ * columns pi_upload_urls/url, S3 office-outside-pi/{id}/…, GET echoes piUploadUrls (HANDOFF §109).
+ *   Accounts Manage → Office Outside → Upload PI must persist under the Office
+ *   Outside record id (OO-XXXXXXXX / legacy UUID), NOT /quotations/:dealerQtId.
+ *
+ *   APPLY:
+ *     1. POST /admin/office-outside/:id/pi-upload  (multipart, same as quotations PI)
+ *        Aliases OK: …/pi-documents
+ *        Auth: account-management | admin | superadmin
+ *     2. Fields: repeatable piUpload; existingPiUploadUrlsJson; existingPiUploadUrl;
+ *        replacePiUploads / replace_pi_uploads ("true"|"false")
+ *     3. Store on office_outside_records (JSONB array) OR side table keyed by record_id:
+ *          pi_upload_urls TEXT[] / JSONB
+ *        Also keep singular pi_upload_url = first URL.
+ *     4. S3 key prefix: office-outside-pi/{recordId}/…  (use OO id when present)
+ *     5. GET /admin/office-outside (list + by id + ?status=sent) MUST echo:
+ *          piUploadUrls / pi_upload_urls (array)
+ *          piUploadUrl / pi_upload_url (first)
+ *     6. PATCH same path with { piUploadUrls, replacePiUploads: true } for remove sync.
+ *     7. :id accepts OO-* and UUID (same as other OO routes).
+ *
+ *   FE: api.admin.officeOutside.uploadPiDocuments(recordId, …)
+ *   REQUIRED §DB · HANDOFF §97 · see also BACKEND_ACCOUNT_PI_UPLOAD.md (Office Outside section)
+ *
+ * CHANGELOG Dec 9 2026 — Unique Quotation ID (OO-XXXXXXXX)  ← APPLY THIS
+ * §DA — implemented (Dec 9 2026): id STRING(64), create OO-/QT- or mint OO-+8 hex,
+ * backfill legacy UUID → OO-{8 hex}, GET echoes OO- id (HANDOFF §108).
+ *   SPA All Outside must show a short unique Quotation ID, not a bare UUID.
+ *   Existing rows like `2e5620c8-55f9-…` were UUID PKs from older schema.
+ *
+ *   APPLY:
+ *     1. PK column `office_outside_records.id` MUST be STRING(64), not UUID type
+ *        with defaultValue UUIDV4. Sequelize: DataTypes.STRING(64), primaryKey: true.
+ *        Do NOT set defaultValue: DataTypes.UUIDV4 on this table.
+ *     2. POST /admin/office-outside create:
+ *          id = String(body.id || "").trim() || newOfficeOutsideId()
+ *        Accept FE-sent `OO-XXXXXXXX` (and legacy `QT-…`). Never invent a UUID.
+ *        newOfficeOutsideId() → `OO-` + 8 uppercase hex (from randomUUID, no dashes).
+ *     3. Uniqueness: if body.id already exists → 409 (or generate a new OO- id once).
+ *        Keep mobile unique as today (OO_DUPLICATE_CUSTOMER).
+ *     4. GET list / by id / ?status=… / ?mobile=… / ?search=… MUST echo `id` as stored
+ *        (OO-… preferred). Search should ILIKE both raw id and mobile/name.
+ *     5. Optional one-time backfill for legacy UUID rows (keeps FK/ledger links):
+ *          UPDATE office_outside_records
+ *          SET id = 'OO-' || UPPER(REPLACE(id::text, '-', ''))
+ *          WHERE id::text ~* '^[0-9a-f]{8}-[0-9a-f]{4}-';
+ *        Also rewrite office_outside_ledger.record_id and any customerIds arrays
+ *        that still hold the old UUID. If you skip backfill, SPA still displays
+ *        OO-{first8 hex} from the UUID, but API keys remain UUID.
+ *     6. Routes that take :id MUST accept both OO-* and UUID until backfill is done
+ *        (already true for send-to-accounts / retrieve / PATCH).
+ *
+ *   No new HTTP route. FE: formatOfficeOutsideQuotationId + create sends OO- id.
+ *   REQUIRED §DA · HANDOFF §96
+ *
  * CHANGELOG Oct 24 2026 — Bill ₹0 zeros GST / profit / remaining  ← APPLY THIS
  *   Vendor Outside leaser: if bill is 0, GST = 0, Profit vendor = 0, remaining = 0.
  *   Persist PUT /admin/subvendors/:id/leaser body.leaserRemaining as sent (SPA sends 0).
@@ -338,6 +394,11 @@
  *   ADD COLUMN IF NOT EXISTS loan_amount INTEGER NOT NULL DEFAULT 0,
  *   ADD COLUMN IF NOT EXISTS cash_amount INTEGER NOT NULL DEFAULT 0;
  *
+ * -- Dec 9 2026 §DB — Accounts PI uploads on OO quotation id
+ * ALTER TABLE office_outside_records
+ *   ADD COLUMN IF NOT EXISTS pi_upload_urls JSONB NOT NULL DEFAULT '[]'::jsonb,
+ *   ADD COLUMN IF NOT EXISTS pi_upload_url TEXT;
+ *
  * Do not reuse subvendor_ledger.quotation_id for these rows.
  *
  * -----------------------------------------------------------------------------
@@ -368,6 +429,8 @@
  *   paymentMode: { type: DataTypes.STRING(16), allowNull: true, field: 'payment_mode' },
  *   loanAmount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0, field: 'loan_amount' },
  *   cashAmount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0, field: 'cash_amount' },
+ *   piUploadUrls: { type: DataTypes.JSONB, allowNull: false, defaultValue: [], field: 'pi_upload_urls' },
+ *   piUploadUrl: { type: DataTypes.TEXT, allowNull: true, field: 'pi_upload_url' },
  *   createdBy: { type: DataTypes.STRING(64), allowNull: true, field: 'created_by' },
  *   updatedBy: { type: DataTypes.STRING(64), allowNull: true, field: 'updated_by' },
  * }, {
@@ -704,11 +767,19 @@ function duplicateCustomerError(existingId) {
   return err
 }
 
+/** Unique Quotation ID — always OO- + 8 hex. Never return a bare UUID. */
 function newOfficeOutsideId() {
-  const hex = (typeof crypto !== "undefined" && crypto.randomUUID)
-    ? crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()
-    : Date.now().toString(36).toUpperCase()
+  const hex =
+    typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()
+      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase()
   return `OO-${hex}`
+}
+
+function normalizeOfficeOutsideCreateId(raw) {
+  const id = String(raw || "").trim()
+  if (/^(OO|QT)-[A-Z0-9]+$/i.test(id)) return id.toUpperCase()
+  return newOfficeOutsideId()
 }
 
 function normalizeFileType(raw) {
@@ -785,6 +856,28 @@ function publicOfficeOutside(row, vendor) {
     loan_amount: loanCash.loanAmount,
     cashAmount: loanCash.cashAmount,
     cash_amount: loanCash.cashAmount,
+    piUploadUrls: (() => {
+      const multi = row.piUploadUrls || row.pi_upload_urls
+      if (Array.isArray(multi)) return multi.map((u) => String(u || "").trim()).filter(Boolean)
+      const one = String(row.piUploadUrl || row.pi_upload_url || "").trim()
+      return one ? [one] : []
+    })(),
+    pi_upload_urls: (() => {
+      const multi = row.piUploadUrls || row.pi_upload_urls
+      if (Array.isArray(multi)) return multi.map((u) => String(u || "").trim()).filter(Boolean)
+      const one = String(row.piUploadUrl || row.pi_upload_url || "").trim()
+      return one ? [one] : []
+    })(),
+    piUploadUrl: (() => {
+      const multi = row.piUploadUrls || row.pi_upload_urls
+      if (Array.isArray(multi) && multi[0]) return String(multi[0]).trim() || null
+      return String(row.piUploadUrl || row.pi_upload_url || "").trim() || null
+    })(),
+    pi_upload_url: (() => {
+      const multi = row.piUploadUrls || row.pi_upload_urls
+      if (Array.isArray(multi) && multi[0]) return String(multi[0]).trim() || null
+      return String(row.piUploadUrl || row.pi_upload_url || "").trim() || null
+    })(),
   }
 }
 
@@ -1222,7 +1315,7 @@ async function createOfficeOutside(req, res, { OfficeOutsideRecord, Subvendor })
     productsJson,
   })
   const row = await OfficeOutsideRecord.create({
-    id: String(body.id || "").trim() || newOfficeOutsideId(),
+    id: normalizeOfficeOutsideCreateId(body.id),
     customerName,
     mobile,
     email: String(body.email || customer.email || "").trim(),
@@ -1478,6 +1571,117 @@ async function patchOfficeOutsideLedger(req, res, { OfficeOutsideLedger, OfficeO
  *      AND COALESCE(r.loan_amount, 0) > 0;
  */
 
+/**
+ * -----------------------------------------------------------------------------
+ * §DB — Accounts PI upload on Office Outside quotation id (copy-paste)
+ * Route: POST|PATCH /admin/office-outside/:id/pi-upload
+ * Wire: multer.array("piUpload", 20) then this handler.
+ * Reuse your existing S3 upload helper from quotations PI (BACKEND_ACCOUNT_PI_UPLOAD.md).
+ * -----------------------------------------------------------------------------
+ */
+function parseExistingPiUrls(body = {}) {
+  const fromJson = body.existingPiUploadUrlsJson || body.existing_pi_upload_urls_json
+  if (typeof fromJson === "string" && fromJson.trim()) {
+    try {
+      const parsed = JSON.parse(fromJson)
+      if (Array.isArray(parsed)) {
+        return parsed.map((u) => String(u || "").trim()).filter(Boolean)
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  const one = String(body.existingPiUploadUrl || body.existing_pi_upload_url || "").trim()
+  return one ? [one] : []
+}
+
+function isReplacePiUploads(body = {}) {
+  const raw = body.replacePiUploads ?? body.replace_pi_uploads
+  return String(raw || "").trim().toLowerCase() === "true"
+}
+
+/**
+ * uploadOfficeOutsidePi(req, res, { OfficeOutsideRecord, uploadBufferToS3, presignOrPublicUrl })
+ * req.files = multer piUpload parts; req.params.id = OO-* or UUID.
+ * uploadBufferToS3(key, buffer, contentType) → void
+ * presignOrPublicUrl(key) → openable https URL
+ */
+async function uploadOfficeOutsidePi(req, res, deps) {
+  const { OfficeOutsideRecord, uploadBufferToS3, presignOrPublicUrl } = deps
+  const id = String(req.params.id || "").trim()
+  const row = await OfficeOutsideRecord.findByPk(id)
+  if (!row) {
+    return res.status(404).json({
+      success: false,
+      error: { code: "OO_404", message: "Office Outside record not found" },
+    })
+  }
+
+  const body = req.body || {}
+  const replace = isReplacePiUploads(body)
+  const retained = parseExistingPiUrls(body)
+  const files = Array.isArray(req.files) ? req.files : []
+
+  if (!replace && files.length === 0 && retained.length === 0) {
+    return res.status(400).json({
+      success: false,
+      error: { code: "VAL_002", message: "Upload at least one PI file or send replacePiUploads with retained URLs" },
+    })
+  }
+
+  const newUrls = []
+  for (const file of files) {
+    const mime = String(file.mimetype || "")
+    const name = String(file.originalname || "pi")
+    const ok =
+      mime === "application/pdf" ||
+      mime.startsWith("image/") ||
+      /\.(pdf|jpe?g|png|webp|gif|heic|heif)$/i.test(name)
+    if (!ok) {
+      return res.status(400).json({
+        success: false,
+        error: { code: "VAL_002", message: "Only PDF or images allowed for PI upload" },
+      })
+    }
+    const safe = name.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "pi"
+    const ext = (safe.match(/\.([a-z0-9]+)$/i) || [, "bin"])[1].toLowerCase()
+    const stem = safe.replace(/\.[a-z0-9]+$/i, "").slice(0, 80)
+    const key = `office-outside-pi/${row.id}/${Date.now()}-${Math.random().toString(16).slice(2, 10)}-${stem}.${ext}`
+    await uploadBufferToS3(key, file.buffer, mime || "application/octet-stream")
+    const url = await presignOrPublicUrl(key)
+    if (url) newUrls.push(String(url))
+  }
+
+  const prev = Array.isArray(row.piUploadUrls || row.pi_upload_urls)
+    ? (row.piUploadUrls || row.pi_upload_urls).map((u) => String(u || "").trim()).filter(Boolean)
+    : []
+  const next = replace
+    ? Array.from(new Set([...retained, ...newUrls]))
+    : Array.from(new Set([...(retained.length > 0 ? retained : prev), ...newUrls]))
+
+  row.piUploadUrls = next
+  row.pi_upload_urls = next
+  row.piUploadUrl = next[0] || null
+  row.pi_upload_url = next[0] || null
+  row.updatedBy = req.user?.id || row.updatedBy || null
+  await row.save()
+
+  return res.status(200).json({
+    success: true,
+    data: {
+      record: publicOfficeOutside(row, null),
+      piUploadUrls: next,
+      pi_upload_urls: next,
+      piUploadUrl: next[0] || null,
+      pi_upload_url: next[0] || null,
+    },
+    piUploadUrls: next,
+    pi_upload_urls: next,
+    piUploadUrl: next[0] || null,
+    pi_upload_url: next[0] || null,
+  })
+}
+
 export const OFFICE_OUTSIDE_ERROR_CODES = {
   AUTH_004: "AUTH_004",
   OO_VAL_CUSTOMER: "OO_VAL_CUSTOMER",
@@ -1497,6 +1701,7 @@ export {
   normalizeFileType,
   normalizeMobile,
   newOfficeOutsideId,
+  normalizeOfficeOutsideCreateId,
   roundInr,
   officeOutsideGstCharges,
   officeOutsideVendorCost,
@@ -1513,5 +1718,8 @@ export {
   patchOfficeOutsideLedger,
   findByMobile,
   duplicateCustomerError,
+  uploadOfficeOutsidePi,
+  parseExistingPiUrls,
+  isReplacePiUploads,
   OFFICE_INSIDE_GST_RATE,
 }

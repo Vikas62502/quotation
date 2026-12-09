@@ -43,6 +43,7 @@ import {
 } from "@/lib/admin-subvendors"
 import {
   fetchOfficeOutsideRecordsFromApi,
+  formatOfficeOutsideQuotationId,
   isOfficeOutsideOnAccounts,
   isOfficeOutsideOnVendorOutside,
   listOfficeOutsidePending,
@@ -172,6 +173,7 @@ export function OfficeOutsideAdminPanel({
     return visibleRecords.filter((row) =>
       [
         row.id,
+        formatOfficeOutsideQuotationId(row.id),
         row.customerName,
         row.mobile,
         row.email,
@@ -694,7 +696,9 @@ export function OfficeOutsideAdminPanel({
                   <div className="min-w-0">
                     <p className="text-sm font-semibold truncate">{row.customerName || "—"}</p>
                     <p className="text-xs text-muted-foreground tabular-nums">
-                      {row.id}
+                      <span className="font-medium text-violet-900">
+                        {formatOfficeOutsideQuotationId(row.id)}
+                      </span>
                       {row.mobile ? ` · ${row.mobile}` : ""}
                     </p>
                     <p className="text-xs text-violet-900 mt-0.5">

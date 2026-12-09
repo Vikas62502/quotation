@@ -18,6 +18,8 @@ import { QuotationConfirmation } from "@/components/quotation-confirmation"
 import type { Customer, ProductSelection } from "@/lib/quotation-context"
 import {
   customerFromOfficeOutsideRecord,
+  formatOfficeOutsideQuotationId,
+  newOfficeOutsideQuotationId,
   snapshotFromOfficeOutsideForm,
   officeOutsideRecordToApiBody,
   persistOfficeOutsideRecordToApi,
@@ -77,11 +79,12 @@ export function OfficeOutsideQuotationForm({ record, onCancel, onSaved }: Props)
       fileType: fileType || undefined,
     })
     try {
+      const quotationId = record?.id || newOfficeOutsideQuotationId()
       const remote = await persistOfficeOutsideRecordToApi({
         recordId: record?.id,
         body: officeOutsideRecordToApiBody({
           ...snapshot,
-          id: record?.id,
+          id: quotationId,
           loanAmount: record?.loanAmount,
           cashAmount: record?.cashAmount,
           outsideVendorId: record?.outsideVendorId || "",
@@ -104,6 +107,17 @@ export function OfficeOutsideQuotationForm({ record, onCancel, onSaved }: Props)
           </h3>
           <p className="text-xs text-muted-foreground">
             Saved to the database only — one quotation per customer. This stays in All Outside.
+            {record?.id ? (
+              <>
+                {" "}
+                Quotation ID:{" "}
+                <span className="font-medium text-violet-900 tabular-nums">
+                  {formatOfficeOutsideQuotationId(record.id)}
+                </span>
+              </>
+            ) : (
+              <> A unique Quotation ID is generated on save.</>
+            )}
           </p>
         </div>
         <Button type="button" variant="outline" size="sm" className="h-8" onClick={onCancel}>

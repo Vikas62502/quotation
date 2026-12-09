@@ -3877,6 +3877,7 @@ export default function AccountManagementPage() {
   const uploadPaymentPiFiles = async (quotationId: string, files: File[]) => {
     if (files.length === 0) return
     const payment = customerPayments.find((p) => p.quotationId === quotationId)
+    const isOutside = payment ? isOfficeOutsidePayment(payment) : isOfficeOutsideRecordId(quotationId)
     // Browser-only previews (blob:) are never sent to the server as "retained" URLs.
     const existing = (payment ? getActivePaymentPiUrls(payment) : piUrlsByQuotation[quotationId] || []).filter(
       (u) => !u.startsWith("blob:"),
@@ -3893,18 +3894,22 @@ export default function AccountManagementPage() {
 
     setUploadingPiId(quotationId)
     try {
-      const response = (await api.quotations.uploadPiDocuments(quotationId, files, existing)) as Record<
-        string,
-        unknown
-      >
+      const response = (isOutside
+        ? await api.admin.officeOutside.uploadPiDocuments(quotationId, files, existing)
+        : await api.quotations.uploadPiDocuments(quotationId, files, existing)) as Record<string, unknown>
       let fromResponse = collectPiUrlsFromUploadResponse(response)
-      // Backend saved the file but did not echo the URL → re-read the quotation.
+      // Backend saved the file but did not echo the URL → re-read the record.
       if (fromResponse.length === 0) {
         try {
-          const fresh = (await api.quotations.getById(quotationId, {
-            suppressErrorLog: true,
-          })) as Record<string, unknown>
-          fromResponse = collectPiUrlsFromUploadResponse(fresh)
+          if (isOutside) {
+            const fresh = (await api.admin.officeOutside.get(quotationId)) as Record<string, unknown>
+            fromResponse = collectPiUrlsFromUploadResponse(fresh)
+          } else {
+            const fresh = (await api.quotations.getById(quotationId, {
+              suppressErrorLog: true,
+            })) as Record<string, unknown>
+            fromResponse = collectPiUrlsFromUploadResponse(fresh)
+          }
         } catch {
           /* ignore — fall back to local preview below */
         }
@@ -3940,12 +3945,30 @@ export default function AccountManagementPage() {
               : q,
           ),
         )
+        setCustomerPayments((prev) =>
+          prev.map((p) =>
+            p.quotationId === quotationId
+              ? {
+                  ...p,
+                  quotation: {
+                    ...p.quotation,
+                    piUploadUrls: nextUrls,
+                    pi_upload_urls: nextUrls,
+                    piUploadUrl: nextUrls[0],
+                    pi_upload_url: nextUrls[0],
+                  } as Quotation,
+                }
+              : p,
+          ),
+        )
       }
       toast({
         title: "PI uploaded",
         description: usedLocalPreview
-          ? `${files.length} file(s) uploaded, but the server did not return a file link yet — shown here from this browser only. Backend must echo piUploadUrls.`
-          : `${files.length} file(s) saved for this quotation.`,
+          ? `${files.length} file(s) uploaded, but the server did not return a file link yet — shown here from this browser only. Backend must echo piUploadUrls on the Office Outside / quotation id.`
+          : isOutside
+            ? `${files.length} file(s) saved for Office Outside ${quotationId}.`
+            : `${files.length} file(s) saved for this quotation.`,
       })
     } catch (error) {
       toast({
@@ -3953,7 +3976,9 @@ export default function AccountManagementPage() {
         description:
           error instanceof ApiError
             ? error.message
-            : "Could not upload PI. Backend needs POST /quotations/:id/pi-upload.",
+            : isOutside
+              ? "Could not upload PI. Backend needs POST /admin/office-outside/:id/pi-upload."
+              : "Could not upload PI. Backend needs POST /quotations/:id/pi-upload.",
         variant: "destructive",
       })
     } finally {
@@ -3963,6 +3988,7 @@ export default function AccountManagementPage() {
 
   const removePaymentPiUrl = async (quotationId: string, urlToRemove: string) => {
     const payment = customerPayments.find((p) => p.quotationId === quotationId)
+    const isOutside = payment ? isOfficeOutsidePayment(payment) : isOfficeOutsideRecordId(quotationId)
     const existing = payment ? getActivePaymentPiUrls(payment) : piUrlsByQuotation[quotationId] || []
     const nextUrls = existing.filter((u) => u !== urlToRemove)
 
@@ -3980,17 +4006,42 @@ export default function AccountManagementPage() {
           : q,
       ),
     )
+    setCustomerPayments((prev) =>
+      prev.map((p) =>
+        p.quotationId === quotationId
+          ? {
+              ...p,
+              quotation: {
+                ...p.quotation,
+                piUploadUrls: nextUrls,
+                pi_upload_urls: nextUrls,
+                piUploadUrl: nextUrls[0],
+                pi_upload_url: nextUrls[0],
+              } as Quotation,
+            }
+          : p,
+      ),
+    )
 
     if (!useApi) return
 
     setUploadingPiId(quotationId)
     try {
-      await api.quotations.uploadPiDocuments(
-        quotationId,
-        [],
-        nextUrls.filter((u) => !u.startsWith("blob:")),
-        { replace: true },
-      )
+      if (isOutside) {
+        await api.admin.officeOutside.uploadPiDocuments(
+          quotationId,
+          [],
+          nextUrls.filter((u) => !u.startsWith("blob:")),
+          { replace: true },
+        )
+      } else {
+        await api.quotations.uploadPiDocuments(
+          quotationId,
+          [],
+          nextUrls.filter((u) => !u.startsWith("blob:")),
+          { replace: true },
+        )
+      }
       toast({
         title: "PI removed",
         description: "Document list updated.",

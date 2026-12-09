@@ -5130,3 +5130,35 @@ inventorybackend is already patched — **redeploy** if live still rejects HDGI 
 5. `paymentType` remains Payment mode (Cash|Bank|UPI|Cheque|Other) — label change only on FE.
 
 **Copy-paste:** `BACKEND_SUBVENDOR_LEASER.ts` · REQUIRED **§CZ** · related **§BG** / **§BL**
+
+---
+
+## 96. Office Outside unique Quotation ID (**§DA**) — Dec 9 2026
+
+**Frontend (shipped):** All Outside / Vendor Outside cards show a short unique Quotation ID (`OO-XXXXXXXX`) instead of a full UUID. New creates send `OO-…` on `POST /admin/office-outside`. Legacy UUID rows still display as `OO-{first8 hex}` even before DB backfill.
+
+**Backend:**
+
+1. Ensure `office_outside_records.id` is `VARCHAR(64)` / `STRING(64)` PK with **no** `UUIDV4` default.
+2. Create: `id = normalizeOfficeOutsideCreateId(body.id)` → keep valid `OO-*`/`QT-*`, else `newOfficeOutsideId()`.
+3. Do not fall back to Sequelize UUID defaults on insert.
+4. Optional SQL backfill for existing UUID PKs + update `office_outside_ledger.record_id` and any bill `customerIds` that reference old UUIDs.
+5. Keep accepting both `OO-*` and UUID on `:id` routes until backfill is complete.
+
+**Copy-paste:** `BACKEND_OFFICE_OUTSIDE.ts` (CHANGELOG Dec 9 2026) · REQUIRED **§DA**
+
+---
+
+## 97. Office Outside Accounts PI upload (**§DB**) — Dec 9 2026
+
+**Frontend (shipped):** Accounts Manage on an **Office Outside** file uses **Upload PI** against the Office Outside quotation id (`OO-…` or legacy UUID), via `api.admin.officeOutside.uploadPiDocuments` → `POST /admin/office-outside/:id/pi-upload`. Dealer quotations keep using `/quotations/:id/pi-upload`.
+
+**Backend:**
+
+1. Add `POST /admin/office-outside/:id/pi-upload` (multipart contract identical to quotations PI upload).
+2. Persist `pi_upload_urls` (array) + `pi_upload_url` (first) on `office_outside_records` (or linked table by `record_id`).
+3. Echo both keys on every GET that Accounts uses (`?status=sent`, by id).
+4. Support replace/remove via `replacePiUploads=true` + retained URL list (and optional PATCH).
+5. `:id` accepts `OO-*` and UUID.
+
+**Copy-paste:** `BACKEND_OFFICE_OUTSIDE.ts` (CHANGELOG Dec 9 2026 PI) · `BACKEND_ACCOUNT_PI_UPLOAD.md` · REQUIRED **§DB**

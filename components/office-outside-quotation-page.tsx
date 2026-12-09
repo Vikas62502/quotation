@@ -12,6 +12,7 @@ import { formatPersonName } from "@/lib/name-display"
 import { PROPOSAL_PDF_STYLES } from "@/lib/quotation-proposal-pdf-styles"
 import {
   formatOfficeOutsideAddress,
+  formatOfficeOutsideQuotationId,
   officeOutsideFileTypeLabel,
   officeOutsideSubtotalAmount,
   type OfficeOutsideRecord,
@@ -105,7 +106,8 @@ export function OfficeOutsideQuotationPage({
           <div className="oo-plain-header">
             <h1>Quotation</h1>
             <p>
-              #{record.id} · {formatProposalDate(quotationDate)} · File type: {fileType}
+              #{formatOfficeOutsideQuotationId(record.id)} · {formatProposalDate(quotationDate)} ·
+              File type: {fileType}
             </p>
           </div>
           <hr className="prop-header-rule" />

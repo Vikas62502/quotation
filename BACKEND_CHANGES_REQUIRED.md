@@ -7836,3 +7836,32 @@ Honor `includeMedia=false` / `includeVisits=false`, lean list projection, always
 4. `paymentType` unchanged (Cash|Bank|…); FE label is **Payment mode**.
 
 ---
+
+## §DA — Office Outside unique Quotation ID (`OO-XXXXXXXX`) — Dec 9 2026
+
+**Status: frontend shipped** — HANDOFF **§96** · `BACKEND_OFFICE_OUTSIDE.ts`
+
+1. `office_outside_records.id` = `STRING(64)` PK — **not** UUIDV4 default.
+2. `POST /admin/office-outside` — accept FE `body.id` when `OO-*` / `QT-*`; else `newOfficeOutsideId()` (`OO-` + 8 hex). Never persist a bare UUID on create.
+3. GET list/detail/`?search=` echo `id`; search matches id + name + mobile.
+4. Optional backfill: rewrite legacy UUID rows → `OO-` + first 8 hex (and ledger `record_id` / bill `customerIds`). Until then `:id` routes keep accepting UUID **and** `OO-*`.
+
+---
+
+## §DB — Office Outside Accounts PI upload (`/admin/office-outside/:id/pi-upload`) — Dec 9 2026
+
+**Status: frontend shipped** — HANDOFF **§97** · `BACKEND_OFFICE_OUTSIDE.ts` · `BACKEND_ACCOUNT_PI_UPLOAD.md`
+
+1. Migration:
+   ```sql
+   ALTER TABLE office_outside_records
+     ADD COLUMN IF NOT EXISTS pi_upload_urls JSONB NOT NULL DEFAULT '[]'::jsonb,
+     ADD COLUMN IF NOT EXISTS pi_upload_url TEXT;
+   ```
+2. Route: `POST /admin/office-outside/:id/pi-upload` (+ optional `PATCH`) — multer `array("piUpload", 20)`.
+3. Persist on **Office Outside** `:id` (`OO-…` / UUID) — not dealer `quotations`.
+4. S3: `office-outside-pi/{recordId}/…`. Echo `piUploadUrls` / `piUploadUrl` on GET list + by id (`?status=sent`).
+5. Auth: `account-management` | `admin` | `superadmin`.
+6. Copy-paste handler: `uploadOfficeOutsidePi` in `BACKEND_OFFICE_OUTSIDE.ts`.
+
+---

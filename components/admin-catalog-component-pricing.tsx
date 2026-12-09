@@ -331,195 +331,9 @@ export function AdminCatalogComponentPricing() {
     })
   }
 
-  const ensureStructureBrandBucket = (name: string): number => {
-    if (!draft) return -1
-    const trimmed = name.trim()
-    if (!trimmed) return -1
-    const idx = draft.categories.structure.brands.findIndex(
-      (b) => b.name.toLowerCase() === trimmed.toLowerCase(),
-    )
-    if (idx >= 0) return idx
-    setDraft((prev) => {
-      if (!prev) return prev
-      const next = cloneData(prev)
-      next.categories.structure.brands.push({ name: trimmed, rows: [] })
-      return next
-    })
-    return draft.categories.structure.brands.length
-  }
-
-  const moveStructureRowToBrand = (
-    fromBrandIndex: number,
-    fromRowIndex: number,
-    toBrandName: string,
-  ) => {
-    setDraft((prev) => {
-      if (!prev) return prev
-      const next = cloneData(prev)
-      const from = next.categories.structure.brands[fromBrandIndex]
-      if (!from) return prev
-      const [row] = from.rows.splice(fromRowIndex, 1)
-      if (!row) return prev
-      const brand = toBrandName.trim()
-      const bucketName = brand || "Unbranded"
-      let toIdx = next.categories.structure.brands.findIndex(
-        (b) => b.name.toLowerCase() === bucketName.toLowerCase(),
-      )
-      if (toIdx < 0) {
-        next.categories.structure.brands.push({ name: bucketName, rows: [] })
-        toIdx = next.categories.structure.brands.length - 1
-      }
-      next.categories.structure.brands[toIdx]!.rows.push({
-        ...row,
-        brand: brand || undefined,
-      })
-      return next
-    })
-  }
-
-  const ensureCableBrandBucket = (name: string): number => {
-    if (!draft) return -1
-    const trimmed = name.trim()
-    if (!trimmed) return -1
-    const idx = draft.categories.cable.brands.findIndex(
-      (b) => b.name.toLowerCase() === trimmed.toLowerCase(),
-    )
-    if (idx >= 0) return idx
-    setDraft((prev) => {
-      if (!prev) return prev
-      const next = cloneData(prev)
-      next.categories.cable.brands.push({ name: trimmed, rows: [] })
-      return next
-    })
-    return draft.categories.cable.brands.length
-  }
-
-  const moveCableRowToBrand = (
-    fromBrandIndex: number,
-    fromRowIndex: number,
-    toBrandName: string,
-  ) => {
-    setDraft((prev) => {
-      if (!prev) return prev
-      const next = cloneData(prev)
-      const from = next.categories.cable.brands[fromBrandIndex]
-      if (!from) return prev
-      const [row] = from.rows.splice(fromRowIndex, 1)
-      if (!row) return prev
-      const brand = toBrandName.trim()
-      const bucketName = brand || "Unbranded"
-      let toIdx = next.categories.cable.brands.findIndex(
-        (b) => b.name.toLowerCase() === bucketName.toLowerCase(),
-      )
-      if (toIdx < 0) {
-        next.categories.cable.brands.push({ name: bucketName, rows: [] })
-        toIdx = next.categories.cable.brands.length - 1
-      }
-      next.categories.cable.brands[toIdx]!.rows.push({
-        ...row,
-        brand: brand || undefined,
-      })
-      return next
-    })
-  }
-
-  const ensureMeterBrandBucket = (name: string): number => {
-    if (!draft) return -1
-    const trimmed = name.trim()
-    if (!trimmed) return -1
-    const idx = draft.categories.meter.brands.findIndex(
-      (b) => b.name.toLowerCase() === trimmed.toLowerCase(),
-    )
-    if (idx >= 0) return idx
-    setDraft((prev) => {
-      if (!prev) return prev
-      const next = cloneData(prev)
-      next.categories.meter.brands.push({ name: trimmed, rows: [] })
-      return next
-    })
-    return draft.categories.meter.brands.length
-  }
-
-  const moveMeterRowToBrand = (
-    fromBrandIndex: number,
-    fromRowIndex: number,
-    toBrandName: string,
-  ) => {
-    setDraft((prev) => {
-      if (!prev) return prev
-      const next = cloneData(prev)
-      const from = next.categories.meter.brands[fromBrandIndex]
-      if (!from) return prev
-      const [row] = from.rows.splice(fromRowIndex, 1)
-      if (!row) return prev
-      const brand = toBrandName.trim()
-      const bucketName = brand || "Unbranded"
-      let toIdx = next.categories.meter.brands.findIndex(
-        (b) => b.name.toLowerCase() === bucketName.toLowerCase(),
-      )
-      if (toIdx < 0) {
-        next.categories.meter.brands.push({ name: bucketName, rows: [] })
-        toIdx = next.categories.meter.brands.length - 1
-      }
-      next.categories.meter.brands[toIdx]!.rows.push({
-        ...row,
-        brand: brand || undefined,
-      })
-      return next
-    })
-  }
-
-  const ensureAccessoriesBrandBucket = (name: string): number => {
-    if (!draft) return -1
-    const trimmed = name.trim()
-    if (!trimmed) return -1
-    const idx = draft.categories.accessories.brands.findIndex(
-      (b) => b.name.toLowerCase() === trimmed.toLowerCase(),
-    )
-    if (idx >= 0) return idx
-    setDraft((prev) => {
-      if (!prev) return prev
-      const next = cloneData(prev)
-      next.categories.accessories.brands.push({ name: trimmed, rows: [] })
-      return next
-    })
-    return draft.categories.accessories.brands.length
-  }
-
-  const moveAccessoriesRowToBrand = (
-    fromBrandIndex: number,
-    fromRowIndex: number,
-    toBrandName: string,
-  ) => {
-    setDraft((prev) => {
-      if (!prev) return prev
-      const next = cloneData(prev)
-      const from = next.categories.accessories.brands[fromBrandIndex]
-      if (!from) return prev
-      const [row] = from.rows.splice(fromRowIndex, 1)
-      if (!row) return prev
-      const brand = toBrandName.trim()
-      const bucketName = brand || "Unbranded"
-      let toIdx = next.categories.accessories.brands.findIndex(
-        (b) => b.name.toLowerCase() === bucketName.toLowerCase(),
-      )
-      if (toIdx < 0) {
-        next.categories.accessories.brands.push({ name: bucketName, rows: [] })
-        toIdx = next.categories.accessories.brands.length - 1
-      }
-      next.categories.accessories.brands[toIdx]!.rows.push({
-        ...row,
-        brand: brand || undefined,
-      })
-      return next
-    })
-  }
-
   const requestAddBrand = () => {
-    if (activeCategory === "panel" || activeCategory === "inverter") return
-    setBrandNameInput("")
-    setShowNewBrandField(false)
-    setPending({ kind: "add-brand", category: activeCategory })
+    // Price set no longer uses Brand for any category.
+    return
   }
 
   const confirmPending = () => {
@@ -644,14 +458,10 @@ export function AdminCatalogComponentPricing() {
   }
 
   const addStructureRow = () => {
-    const defaultBrand =
-      activeBrandByCategory.structure ||
-      structureBrandOptions[0] ||
-      ""
     setDraft((prev) => {
       if (!prev) return prev
       const next = cloneData(prev)
-      const bucketName = defaultBrand || "Unbranded"
+      const bucketName = "Unbranded"
       let idx = next.categories.structure.brands.findIndex(
         (b) => b.name.toLowerCase() === bucketName.toLowerCase(),
       )
@@ -661,7 +471,6 @@ export function AdminCatalogComponentPricing() {
       }
       next.categories.structure.brands[idx]!.rows.push({
         id: newBrandRowId(),
-        brand: defaultBrand || undefined,
         product: "",
         measurement: "kg",
         quantity: 0,
@@ -670,18 +479,13 @@ export function AdminCatalogComponentPricing() {
       })
       return next
     })
-    setActiveBrandByCategory((prev) => ({ ...prev, structure: defaultBrand }))
   }
 
   const addCableRow = () => {
-    const defaultBrand =
-      activeBrandByCategory.cable ||
-      cableBrandOptions[0] ||
-      ""
     setDraft((prev) => {
       if (!prev) return prev
       const next = cloneData(prev)
-      const bucketName = defaultBrand || "Unbranded"
+      const bucketName = "Unbranded"
       let idx = next.categories.cable.brands.findIndex(
         (b) => b.name.toLowerCase() === bucketName.toLowerCase(),
       )
@@ -691,7 +495,6 @@ export function AdminCatalogComponentPricing() {
       }
       next.categories.cable.brands[idx]!.rows.push({
         id: newBrandRowId(),
-        brand: defaultBrand || undefined,
         mmThickness: 4,
         perMeterPrice: 0,
         spec: "4 mm",
@@ -699,18 +502,13 @@ export function AdminCatalogComponentPricing() {
       })
       return next
     })
-    setActiveBrandByCategory((prev) => ({ ...prev, cable: defaultBrand }))
   }
 
   const addMeterRow = () => {
-    const defaultBrand =
-      activeBrandByCategory.meter ||
-      meterBrandOptions[0] ||
-      ""
     setDraft((prev) => {
       if (!prev) return prev
       const next = cloneData(prev)
-      const bucketName = defaultBrand || "Unbranded"
+      const bucketName = "Unbranded"
       let idx = next.categories.meter.brands.findIndex(
         (b) => b.name.toLowerCase() === bucketName.toLowerCase(),
       )
@@ -720,24 +518,18 @@ export function AdminCatalogComponentPricing() {
       }
       next.categories.meter.brands[idx]!.rows.push({
         id: newBrandRowId(),
-        brand: defaultBrand || undefined,
         phases: "1-Phase",
         perPiecePrice: 0,
       })
       return next
     })
-    setActiveBrandByCategory((prev) => ({ ...prev, meter: defaultBrand }))
   }
 
   const addAccessoriesRow = () => {
-    const defaultBrand =
-      activeBrandByCategory.accessories ||
-      accessoriesBrandOptions[0] ||
-      ""
     setDraft((prev) => {
       if (!prev) return prev
       const next = cloneData(prev)
-      const bucketName = defaultBrand || "Unbranded"
+      const bucketName = "Unbranded"
       let idx = next.categories.accessories.brands.findIndex(
         (b) => b.name.toLowerCase() === bucketName.toLowerCase(),
       )
@@ -747,13 +539,11 @@ export function AdminCatalogComponentPricing() {
       }
       next.categories.accessories.brands[idx]!.rows.push({
         id: newBrandRowId(),
-        brand: defaultBrand || undefined,
         product: "",
         perPiecePrice: 0,
       })
       return next
     })
-    setActiveBrandByCategory((prev) => ({ ...prev, accessories: defaultBrand }))
   }
 
   const addRow = () => {
@@ -798,7 +588,7 @@ export function AdminCatalogComponentPricing() {
         setDraft(fromApi)
 
         if (catalog) {
-          // Panel / Inverter price set no longer uses brand — do not overwrite catalog brands from Unbranded buckets.
+          // Panel / Inverter / Cable / Meter / Accessories price set no longer uses brand.
           const panelSizes = Array.from(
             new Set(
               fromApi.categories.panel.brands.flatMap((b) =>
@@ -811,17 +601,6 @@ export function AdminCatalogComponentPricing() {
             panels: {
               ...catalog.panels,
               sizes: panelSizes.length ? panelSizes : catalog.panels.sizes,
-            },
-            meters: {
-              ...catalog.meters,
-              brands:
-                fromApi.categories.meter.brands
-                  .map((b) => b.name)
-                  .filter((n) => n && n !== "Unbranded").length > 0
-                  ? fromApi.categories.meter.brands
-                      .map((b) => b.name)
-                      .filter((n) => n && n !== "Unbranded")
-                  : catalog.meters.brands,
             },
           }
           try {
@@ -886,8 +665,7 @@ export function AdminCatalogComponentPricing() {
           <p className="mt-1 text-sm text-muted-foreground">
             Panel: Type, Spec, per-watt. Inverter: kW, Phases, string, Price.
             Structure: Kg → Weight × Per kg = Piece price; Piece → Amount only.
-            Cable: Brand, mm, per meter. Meter: Brand, Phase, Price per piece. Accessories:
-            Brand, Product, Price.
+            Cable: mm, per meter. Meter: Phase, Price per piece. Accessories: Product, Price.
           </p>
         </div>
         <Button onClick={() => void handleSave()} disabled={isSaving} className="shrink-0">
@@ -1209,10 +987,6 @@ export function AdminCatalogComponentPricing() {
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={requestAddBrand}>
-                      <FolderPlus className="mr-1.5 h-3.5 w-3.5" />
-                      Add brand
-                    </Button>
                     <Button type="button" size="sm" variant="secondary" onClick={addRow}>
                       <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
                       Add row
@@ -1224,20 +998,19 @@ export function AdminCatalogComponentPricing() {
                   <Table>
                     <TableHeader>
                       <TableRow className="bg-muted/40">
-                        <TableHead className="w-[14%]">Brand</TableHead>
-                        <TableHead className="w-[16%]">Product</TableHead>
-                        <TableHead className="w-[12%]">Measurement</TableHead>
-                        <TableHead className="w-[14%]">Weight (kg)</TableHead>
-                        <TableHead className="w-[14%]">Per kg (₹)</TableHead>
-                        <TableHead className="w-[16%]">Piece price (₹)</TableHead>
-                        <TableHead className="w-[14%] text-right">Action</TableHead>
+                        <TableHead className="w-[18%]">Product</TableHead>
+                        <TableHead className="w-[14%]">Measurement</TableHead>
+                        <TableHead className="w-[16%]">Weight (kg)</TableHead>
+                        <TableHead className="w-[16%]">Per kg (₹)</TableHead>
+                        <TableHead className="w-[18%]">Piece price (₹)</TableHead>
+                        <TableHead className="w-[18%] text-right">Action</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {flatStructureRows.length === 0 ? (
                         <TableRow>
                           <TableCell
-                            colSpan={7}
+                            colSpan={6}
                             className="py-8 text-center text-sm text-muted-foreground"
                           >
                             No rows. Kg: weight × per kg → piece price. Piece: amount only.
@@ -1254,26 +1027,6 @@ export function AdminCatalogComponentPricing() {
                             Math.round(weight * perKg * 100) / 100
                           return (
                             <TableRow key={row.id}>
-                              <TableCell>
-                                <Select
-                                  value={row.brand || ""}
-                                  onValueChange={(value) => {
-                                    ensureStructureBrandBucket(value)
-                                    moveStructureRowToBrand(row.brandIndex, row.rowIndex, value)
-                                  }}
-                                >
-                                  <SelectTrigger className="h-9">
-                                    <SelectValue placeholder="Select brand" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    {structureBrandOptions.map((name) => (
-                                      <SelectItem key={name} value={name}>
-                                        {name}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-                              </TableCell>
                               <TableCell>
                                 <Input
                                   value={row.product ?? ""}
@@ -1458,14 +1211,10 @@ export function AdminCatalogComponentPricing() {
                   <div>
                     <p className="text-sm font-semibold text-emerald-950">Cable pricing</p>
                     <p className="text-[11px] text-muted-foreground">
-                      Brand, mm thickness, and price per meter.
+                      mm thickness and price per meter.
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={requestAddBrand}>
-                      <FolderPlus className="mr-1.5 h-3.5 w-3.5" />
-                      Add brand
-                    </Button>
                     <Button type="button" size="sm" variant="secondary" onClick={addRow}>
                       <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
                       Add row
@@ -1477,45 +1226,24 @@ export function AdminCatalogComponentPricing() {
                   <Table>
                     <TableHeader>
                       <TableRow className="bg-muted/40">
-                        <TableHead className="w-[28%]">Brand</TableHead>
-                        <TableHead className="w-[28%]">mm thickness</TableHead>
-                        <TableHead className="w-[28%]">Per meter (₹)</TableHead>
-                        <TableHead className="w-[16%] text-right">Action</TableHead>
+                        <TableHead className="w-[40%]">mm thickness</TableHead>
+                        <TableHead className="w-[40%]">Per meter (₹)</TableHead>
+                        <TableHead className="w-[20%] text-right">Action</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {flatCableRows.length === 0 ? (
                         <TableRow>
                           <TableCell
-                            colSpan={4}
+                            colSpan={3}
                             className="py-8 text-center text-sm text-muted-foreground"
                           >
-                            No rows. Click Add row — Brand, mm thickness, per meter price.
+                            No rows. Click Add row — mm thickness, per meter price.
                           </TableCell>
                         </TableRow>
                       ) : (
                         flatCableRows.map((row) => (
                           <TableRow key={row.id}>
-                            <TableCell>
-                              <Select
-                                value={row.brand || ""}
-                                onValueChange={(value) => {
-                                  ensureCableBrandBucket(value)
-                                  moveCableRowToBrand(row.brandIndex, row.rowIndex, value)
-                                }}
-                              >
-                                <SelectTrigger className="h-9">
-                                  <SelectValue placeholder="Select brand" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {cableBrandOptions.map((name) => (
-                                    <SelectItem key={name} value={name}>
-                                      {name}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            </TableCell>
                             <TableCell>
                               <Input
                                 type="number"
@@ -1595,14 +1323,10 @@ export function AdminCatalogComponentPricing() {
                   <div>
                     <p className="text-sm font-semibold text-emerald-950">Meter pricing</p>
                     <p className="text-[11px] text-muted-foreground">
-                      Brand, Phase (1-Phase / 3-Phase), and Price per piece.
+                      Phase (1-Phase / 3-Phase) and Price per piece.
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={requestAddBrand}>
-                      <FolderPlus className="mr-1.5 h-3.5 w-3.5" />
-                      Add brand
-                    </Button>
                     <Button type="button" size="sm" variant="secondary" onClick={addRow}>
                       <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
                       Add row
@@ -1614,9 +1338,8 @@ export function AdminCatalogComponentPricing() {
                   <Table>
                     <TableHeader>
                       <TableRow className="bg-muted/40">
-                        <TableHead className="w-[28%]">Brand</TableHead>
-                        <TableHead className="w-[24%]">Phase</TableHead>
-                        <TableHead className="w-[28%]">Price per piece (₹)</TableHead>
+                        <TableHead className="w-[36%]">Phase</TableHead>
+                        <TableHead className="w-[44%]">Price per piece (₹)</TableHead>
                         <TableHead className="w-[20%] text-right">Action</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -1624,35 +1347,15 @@ export function AdminCatalogComponentPricing() {
                       {flatMeterRows.length === 0 ? (
                         <TableRow>
                           <TableCell
-                            colSpan={4}
+                            colSpan={3}
                             className="py-8 text-center text-sm text-muted-foreground"
                           >
-                            No rows. Click Add row — Brand, Phase, Price per piece.
+                            No rows. Click Add row — Phase, Price per piece.
                           </TableCell>
                         </TableRow>
                       ) : (
                         flatMeterRows.map((row) => (
                           <TableRow key={row.id}>
-                            <TableCell>
-                              <Select
-                                value={row.brand || ""}
-                                onValueChange={(value) => {
-                                  ensureMeterBrandBucket(value)
-                                  moveMeterRowToBrand(row.brandIndex, row.rowIndex, value)
-                                }}
-                              >
-                                <SelectTrigger className="h-9">
-                                  <SelectValue placeholder="Select brand" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {meterBrandOptions.map((name) => (
-                                    <SelectItem key={name} value={name}>
-                                      {name}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            </TableCell>
                             <TableCell>
                               <Select
                                 value={row.phases || "1-Phase"}
@@ -1731,14 +1434,10 @@ export function AdminCatalogComponentPricing() {
                   <div>
                     <p className="text-sm font-semibold text-emerald-950">Accessories pricing</p>
                     <p className="text-[11px] text-muted-foreground">
-                      Brand, Product, and Price per piece.
+                      Product and Price per piece.
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={requestAddBrand}>
-                      <FolderPlus className="mr-1.5 h-3.5 w-3.5" />
-                      Add brand
-                    </Button>
                     <Button type="button" size="sm" variant="secondary" onClick={addRow}>
                       <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
                       Add row
@@ -1750,9 +1449,8 @@ export function AdminCatalogComponentPricing() {
                   <Table>
                     <TableHeader>
                       <TableRow className="bg-muted/40">
-                        <TableHead className="w-[24%]">Brand</TableHead>
-                        <TableHead className="w-[32%]">Product</TableHead>
-                        <TableHead className="w-[28%]">Price per piece (₹)</TableHead>
+                        <TableHead className="w-[48%]">Product</TableHead>
+                        <TableHead className="w-[36%]">Price per piece (₹)</TableHead>
                         <TableHead className="w-[16%] text-right">Action</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -1760,7 +1458,7 @@ export function AdminCatalogComponentPricing() {
                       {flatAccessoriesRows.length === 0 ? (
                         <TableRow>
                           <TableCell
-                            colSpan={4}
+                            colSpan={3}
                             className="py-8 text-center text-sm text-muted-foreground"
                           >
                             No rows. Click Add row — Product and Price per piece.
@@ -1769,26 +1467,6 @@ export function AdminCatalogComponentPricing() {
                       ) : (
                         flatAccessoriesRows.map((row) => (
                           <TableRow key={row.id}>
-                            <TableCell>
-                              <Select
-                                value={row.brand || ""}
-                                onValueChange={(value) => {
-                                  ensureAccessoriesBrandBucket(value)
-                                  moveAccessoriesRowToBrand(row.brandIndex, row.rowIndex, value)
-                                }}
-                              >
-                                <SelectTrigger className="h-9">
-                                  <SelectValue placeholder="Select brand" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {accessoriesBrandOptions.map((name) => (
-                                    <SelectItem key={name} value={name}>
-                                      {name}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            </TableCell>
                             <TableCell>
                               <Input
                                 value={row.product ?? ""}

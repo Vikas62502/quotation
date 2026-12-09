@@ -77,6 +77,9 @@ export type OfficeOutsideRecord = {
   paidAmount?: number
   paymentStatus?: string
   paymentMode?: string
+  /** Accounts PI / proforma uploads keyed by this Office Outside quotation id. */
+  piUploadUrls?: string[]
+  piUploadUrl?: string
   createdAt: string
   updatedAt: string
 }
@@ -315,10 +318,35 @@ export type OfficeOutsideAccountsLink = {
   updatedAt: string
 }
 
-const newId = () =>
-  typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? `OO-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
-    : `OO-${Date.now().toString(36).toUpperCase()}`
+/** Unique Office Outside quotation id (OO-XXXXXXXX). */
+export function newOfficeOutsideQuotationId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return `OO-${crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`
+  }
+  return `OO-${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+}
+
+const newId = () => newOfficeOutsideQuotationId()
+
+/**
+ * Human quotation id for UI. Existing UUID PKs map to a stable unique OO-XXXXXXXX
+ * so older rows also show a short unique quotation id without changing the API key.
+ */
+export function formatOfficeOutsideQuotationId(id?: string | null): string {
+  const raw = String(id || "").trim()
+  if (!raw) return ""
+  if (/^(OO|QT)-/i.test(raw)) return raw.toUpperCase()
+  const hex = raw.replace(/-/g, "").replace(/[^a-fA-F0-9]/g, "")
+  if (hex.length >= 8) return `OO-${hex.slice(0, 8).toUpperCase()}`
+  const safe = raw.replace(/[^a-zA-Z0-9]/g, "").slice(0, 8).toUpperCase()
+  return safe ? `OO-${safe}` : newOfficeOutsideQuotationId()
+}
+
+export function isUuidLikeId(id?: string | null): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    String(id || "").trim(),
+  )
+}
 
 export function normalizeOfficeOutsideMobile(value?: string | null): string {
   return String(value || "").replace(/\D/g, "").slice(-10)
@@ -584,7 +612,11 @@ export function listOfficeOutsideSentToAccounts(records: OfficeOutsideRecord[] =
 }
 
 export function isOfficeOutsideRecordId(id?: string | null): boolean {
-  return /^OO-/i.test(String(id || "").trim())
+  const raw = String(id || "").trim()
+  if (!raw) return false
+  if (/^OO-/i.test(raw)) return true
+  // Legacy rows may still use UUID primary keys from older schema.
+  return isUuidLikeId(raw)
 }
 
 /** Synthetic quotation so Accounts can render Office Outside in the same table. */
@@ -644,7 +676,22 @@ export function quotationFromOfficeOutsideRecord(row: OfficeOutsideRecord): Quot
     paymentPhases: Array.isArray(row.installments)
       ? (row.installments as Quotation["paymentPhases"])
       : undefined,
-  }
+    ...(row.piUploadUrls && row.piUploadUrls.length > 0
+      ? {
+          piUploadUrls: row.piUploadUrls,
+          pi_upload_urls: row.piUploadUrls,
+          piUploadUrl: row.piUploadUrl || row.piUploadUrls[0],
+          pi_upload_url: row.piUploadUrl || row.piUploadUrls[0],
+        }
+      : row.piUploadUrl
+        ? {
+            piUploadUrls: [row.piUploadUrl],
+            pi_upload_urls: [row.piUploadUrl],
+            piUploadUrl: row.piUploadUrl,
+            pi_upload_url: row.piUploadUrl,
+          }
+        : {}),
+  } as Quotation
 }
 
 export function deleteOfficeOutsideRecord(_id: string) {
@@ -793,6 +840,19 @@ export function mapApiRowToOfficeOutsideRecord(raw: unknown): OfficeOutsideRecor
     ) || undefined,
     paymentStatus: String(row.paymentStatus || row.payment_status || "").trim() || undefined,
     paymentMode: String(row.paymentMode || row.payment_mode || "").trim() || undefined,
+    piUploadUrls: (() => {
+      const multi = row.piUploadUrls ?? row.pi_upload_urls
+      if (Array.isArray(multi)) {
+        return multi.map((u) => String(u || "").trim()).filter(Boolean)
+      }
+      const one = String(row.piUploadUrl || row.pi_upload_url || "").trim()
+      return one ? [one] : undefined
+    })(),
+    piUploadUrl: (() => {
+      const multi = row.piUploadUrls ?? row.pi_upload_urls
+      if (Array.isArray(multi) && multi[0]) return String(multi[0]).trim() || undefined
+      return String(row.piUploadUrl || row.pi_upload_url || "").trim() || undefined
+    })(),
     createdAt: String(row.createdAt || row.created_at || new Date().toISOString()),
     updatedAt: String(row.updatedAt || row.updated_at || new Date().toISOString()),
   }
@@ -1049,7 +1109,10 @@ export async function persistOfficeOutsideRecordToApi(input: {
   }
   try {
     const createBody = { ...input.body }
-    delete createBody.id
+    const clientId = String(createBody.id || "").trim()
+    // Always send a unique OO- id on create so DB/API don't fall back to a bare UUID.
+    createBody.id =
+      clientId && /^(OO|QT)-/i.test(clientId) ? clientId : newOfficeOutsideQuotationId()
     const res = await api.admin.officeOutside.create(createBody)
     const remote = pickOfficeOutsideRecordFromApi(res)
     if (!remote) throw new Error("Office Outside save did not return a record from the API")

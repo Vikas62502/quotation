@@ -38,6 +38,7 @@ import {
 } from "@/lib/admin-subvendor-ledger"
 import {
   fetchOfficeOutsideVendorOutsideRecordsFromApi,
+  formatOfficeOutsideQuotationId,
   isOfficeOutsideOnAccounts,
   OFFICE_OUTSIDE_FILE_TYPES,
   officeOutsideFileTypeLabel,
@@ -342,7 +343,7 @@ export function OfficeOutsideAccountsLedger({ className }: Props) {
                 <div className="min-w-0">
                   <p className="text-sm font-semibold truncate">{row.customerName}</p>
                   <p className="text-xs text-muted-foreground tabular-nums">
-                    {row.id}
+                    {formatOfficeOutsideQuotationId(row.id)}
                     {row.mobile ? ` · ${row.mobile}` : ""}
                   </p>
                   <p className="text-xs text-amber-900 mt-0.5">
