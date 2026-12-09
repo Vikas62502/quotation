@@ -319,18 +319,36 @@ export function pickDealerList(response: unknown): SubvendorDealerOption[] {
 
 export const ADMIN_LEASER_PAYMENTS_STORAGE_KEY = "adminSubvendorLeaserPayments"
 
+export type LeaserEntryType = "Debit" | "Credit"
+
 export type SubvendorLeaserPayment = {
   id: string
   vendorId: string
   date: string
   amount: number
+  /** Cash / Bank / UPI / Cheque / Other — shown as Payment mode. */
   paymentType: string
+  /** Debit reduces remaining (money out). Credit adds to remaining (money in / adjustment). */
+  entryType: LeaserEntryType
   remark: string
   customerIds: string[]
   sortOrder: number
 }
 
 export const LEASER_PAYMENT_TYPES = ["Cash", "Bank", "UPI", "Cheque", "Other"] as const
+export const LEASER_ENTRY_TYPES = ["Debit", "Credit"] as const
+
+export function normalizeLeaserEntryType(raw: unknown): LeaserEntryType {
+  const text = asText(raw).trim().toLowerCase()
+  if (text === "credit" || text === "cr" || text === "c") return "Credit"
+  return "Debit"
+}
+
+/** Debit = +amount (paid out). Credit = −amount (adds back to remaining). */
+export function leaserPaymentSignedAmount(row: Pick<SubvendorLeaserPayment, "amount" | "entryType">): number {
+  const amount = Math.max(0, Math.round(Number(row.amount) || 0))
+  return row.entryType === "Credit" ? -amount : amount
+}
 
 function normalizeLeaserPayment(raw: unknown): SubvendorLeaserPayment | null {
   if (!raw || typeof raw !== "object") return null
@@ -349,6 +367,9 @@ function normalizeLeaserPayment(raw: unknown): SubvendorLeaserPayment | null {
     date: asText(row.date ?? row.payment_date).trim(),
     amount: parseInrAmount(row.amount),
     paymentType: asText(row.paymentType ?? row.payment_type).trim() || "Cash",
+    entryType: normalizeLeaserEntryType(
+      row.entryType ?? row.entry_type ?? row.debitCredit ?? row.debit_credit ?? row.side,
+    ),
     remark: asText(row.remark ?? row.remarks).trim(),
     customerIds,
     sortOrder: parseInrAmount(row.sortOrder ?? row.sort_order ?? row.paymentNumber),
@@ -540,21 +561,30 @@ export function leaserPaymentsToApiBody(
 ): Record<string, unknown> {
   const payments = rows
     .filter((row) => row.vendorId === vendorId)
-    .map((row, index) => ({
-      id: row.id,
-      vendorId,
-      vendor_id: vendorId,
-      date: row.date,
-      amount: row.amount,
-      paymentType: row.paymentType || "Cash",
-      payment_type: row.paymentType || "Cash",
-      remark: row.remark,
-      customerIds: row.customerIds,
-      customer_ids: row.customerIds,
-      sortOrder: row.sortOrder > 0 ? row.sortOrder : index + 1,
-      sort_order: row.sortOrder > 0 ? row.sortOrder : index + 1,
-    }))
-  const leaserPaid = totals?.leaserPaid ?? payments.reduce((sum, row) => sum + row.amount, 0)
+    .map((row, index) => {
+      const entryType = normalizeLeaserEntryType(row.entryType)
+      return {
+        id: row.id,
+        vendorId,
+        vendor_id: vendorId,
+        date: row.date,
+        amount: row.amount,
+        paymentType: row.paymentType || "Cash",
+        payment_type: row.paymentType || "Cash",
+        entryType,
+        entry_type: entryType,
+        remark: row.remark,
+        customerIds: row.customerIds,
+        customer_ids: row.customerIds,
+        sortOrder: row.sortOrder > 0 ? row.sortOrder : index + 1,
+        sort_order: row.sortOrder > 0 ? row.sortOrder : index + 1,
+      }
+    })
+  const leaserPaid =
+    totals?.leaserPaid ??
+    rows
+      .filter((row) => row.vendorId === vendorId)
+      .reduce((sum, row) => sum + leaserPaymentSignedAmount(row), 0)
   const leaserRemaining = totals?.leaserRemaining ?? 0
   return {
     payments,

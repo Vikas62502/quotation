@@ -7825,3 +7825,14 @@ Honor `includeMedia=false` / `includeVisits=false`, lean list projection, always
 4. Installation / metering / final stage approvals create rows as **pending** (never auto-approved).
 
 ---
+
+## §CZ — Vendor leaser Debit / Credit (`entry_type`) — Dec 9 2026
+
+**Status: frontend shipped** — HANDOFF **§95** · `BACKEND_SUBVENDOR_LEASER.ts`
+
+1. Column `subvendor_leaser_payments.entry_type` `VARCHAR(16) NOT NULL DEFAULT 'Debit'`.
+2. PUT `/admin/subvendors/:id/leaser` — persist `entryType` / `entry_type` (`Debit` | `Credit`). GET echo both.
+3. `subvendors.leaser_paid` = Σ Debit − Σ Credit (legacy null/`Debit`).
+4. `paymentType` unchanged (Cash|Bank|…); FE label is **Payment mode**.
+
+---

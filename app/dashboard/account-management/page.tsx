@@ -120,6 +120,7 @@ import {
 } from "@/lib/rajesh-customer-portal-ledger"
 import {
   resolveLedgerFileCharges,
+  leaserPaymentSignedAmount,
   leaserPaymentsToApiBody,
   pickDealerList,
   pickLeaserPaymentList,
@@ -2136,6 +2137,7 @@ function upsertCollectLeaserPayments(opts: {
       date: phaseDateYmd(phase),
       amount,
       paymentType: normalizePaymentMode(phase.paymentMode) === "upi" ? "UPI" : "Cash",
+      entryType: "Debit",
       remark,
       customerIds: [opts.quotationId],
       sortOrder: nextOrder,
@@ -2144,7 +2146,9 @@ function upsertCollectLeaserPayments(opts: {
   const next = [...kept, ...created]
   writeLeaserPayments(next)
   for (const vendorId of touchedVendorIds) {
-    const paid = next.filter((row) => row.vendorId === vendorId).reduce((sum, row) => sum + row.amount, 0)
+    const paid = next
+      .filter((row) => row.vendorId === vendorId)
+      .reduce((sum, row) => sum + leaserPaymentSignedAmount(row), 0)
     updateAdminSubvendor(vendorId, { leaserPaid: paid })
   }
   return next
@@ -5323,7 +5327,7 @@ export default function AccountManagementPage() {
             if (!touchedVendorIds.has(row.id)) return row
             const paid = nextAll
               .filter((item) => item.vendorId === row.id)
-              .reduce((sum, item) => sum + item.amount, 0)
+              .reduce((sum, item) => sum + leaserPaymentSignedAmount(item), 0)
             return { ...row, leaserPaid: paid }
           })
         setOfficeInsideVendors(applyLeaserPaid)
@@ -5335,7 +5339,7 @@ export default function AccountManagementPage() {
                 officeInsideVendors.find((row) => row.id === vendorId) ||
                 officeOutsideVendors.find((row) => row.id === vendorId)
               const vendorRows = nextAll.filter((row) => row.vendorId === vendorId)
-              const paid = vendorRows.reduce((sum, row) => sum + row.amount, 0)
+              const paid = vendorRows.reduce((sum, row) => sum + leaserPaymentSignedAmount(row), 0)
               try {
                 await api.admin.subvendors.leaser.replace(
                   vendorId,

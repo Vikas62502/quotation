@@ -331,98 +331,6 @@ export function AdminCatalogComponentPricing() {
     })
   }
 
-  const ensureBrandBucket = (name: string): number => {
-    if (!draft) return -1
-    const trimmed = name.trim()
-    if (!trimmed) return -1
-    const idx = draft.categories.panel.brands.findIndex(
-      (b) => b.name.toLowerCase() === trimmed.toLowerCase(),
-    )
-    if (idx >= 0) return idx
-    setDraft((prev) => {
-      if (!prev) return prev
-      const next = cloneData(prev)
-      next.categories.panel.brands.push({ name: trimmed, rows: [] })
-      return next
-    })
-    return draft.categories.panel.brands.length
-  }
-
-  const movePanelRowToBrand = (
-    fromBrandIndex: number,
-    fromRowIndex: number,
-    toBrandName: string,
-  ) => {
-    setDraft((prev) => {
-      if (!prev) return prev
-      const next = cloneData(prev)
-      const from = next.categories.panel.brands[fromBrandIndex]
-      if (!from) return prev
-      const [row] = from.rows.splice(fromRowIndex, 1)
-      if (!row) return prev
-      const brand = toBrandName.trim()
-      const bucketName = brand || "Unbranded"
-      let toIdx = next.categories.panel.brands.findIndex(
-        (b) => b.name.toLowerCase() === bucketName.toLowerCase(),
-      )
-      if (toIdx < 0) {
-        next.categories.panel.brands.push({ name: bucketName, rows: [] })
-        toIdx = next.categories.panel.brands.length - 1
-      }
-      next.categories.panel.brands[toIdx]!.rows.push({
-        ...row,
-        brand: brand || undefined,
-      })
-      return next
-    })
-  }
-
-  const ensureInverterBrandBucket = (name: string): number => {
-    if (!draft) return -1
-    const trimmed = name.trim()
-    if (!trimmed) return -1
-    const idx = draft.categories.inverter.brands.findIndex(
-      (b) => b.name.toLowerCase() === trimmed.toLowerCase(),
-    )
-    if (idx >= 0) return idx
-    setDraft((prev) => {
-      if (!prev) return prev
-      const next = cloneData(prev)
-      next.categories.inverter.brands.push({ name: trimmed, rows: [] })
-      return next
-    })
-    return draft.categories.inverter.brands.length
-  }
-
-  const moveInverterRowToBrand = (
-    fromBrandIndex: number,
-    fromRowIndex: number,
-    toBrandName: string,
-  ) => {
-    setDraft((prev) => {
-      if (!prev) return prev
-      const next = cloneData(prev)
-      const from = next.categories.inverter.brands[fromBrandIndex]
-      if (!from) return prev
-      const [row] = from.rows.splice(fromRowIndex, 1)
-      if (!row) return prev
-      const brand = toBrandName.trim()
-      const bucketName = brand || "Unbranded"
-      let toIdx = next.categories.inverter.brands.findIndex(
-        (b) => b.name.toLowerCase() === bucketName.toLowerCase(),
-      )
-      if (toIdx < 0) {
-        next.categories.inverter.brands.push({ name: bucketName, rows: [] })
-        toIdx = next.categories.inverter.brands.length - 1
-      }
-      next.categories.inverter.brands[toIdx]!.rows.push({
-        ...row,
-        brand: brand || undefined,
-      })
-      return next
-    })
-  }
-
   const ensureStructureBrandBucket = (name: string): number => {
     if (!draft) return -1
     const trimmed = name.trim()
@@ -608,6 +516,7 @@ export function AdminCatalogComponentPricing() {
   }
 
   const requestAddBrand = () => {
+    if (activeCategory === "panel" || activeCategory === "inverter") return
     setBrandNameInput("")
     setShowNewBrandField(false)
     setPending({ kind: "add-brand", category: activeCategory })
@@ -690,14 +599,10 @@ export function AdminCatalogComponentPricing() {
   }
 
   const addPanelRow = () => {
-    const defaultBrand =
-      activeBrandByCategory.panel ||
-      panelBrandOptions[0] ||
-      ""
     setDraft((prev) => {
       if (!prev) return prev
       const next = cloneData(prev)
-      const bucketName = defaultBrand || "Unbranded"
+      const bucketName = "Unbranded"
       let idx = next.categories.panel.brands.findIndex(
         (b) => b.name.toLowerCase() === bucketName.toLowerCase(),
       )
@@ -707,25 +612,19 @@ export function AdminCatalogComponentPricing() {
       }
       next.categories.panel.brands[idx]!.rows.push({
         id: newBrandRowId(),
-        brand: defaultBrand || undefined,
         contentType: "dcr",
         spec: "Topcon",
         perWattPrice: 0,
       })
       return next
     })
-    setActiveBrandByCategory((prev) => ({ ...prev, panel: defaultBrand }))
   }
 
   const addInverterRow = () => {
-    const defaultBrand =
-      activeBrandByCategory.inverter ||
-      inverterBrandOptions[0] ||
-      ""
     setDraft((prev) => {
       if (!prev) return prev
       const next = cloneData(prev)
-      const bucketName = defaultBrand || "Unbranded"
+      const bucketName = "Unbranded"
       let idx = next.categories.inverter.brands.findIndex(
         (b) => b.name.toLowerCase() === bucketName.toLowerCase(),
       )
@@ -735,7 +634,6 @@ export function AdminCatalogComponentPricing() {
       }
       next.categories.inverter.brands[idx]!.rows.push({
         id: newBrandRowId(),
-        brand: defaultBrand || undefined,
         kw: 5,
         phases: "1-Phase",
         singleString: "Single string",
@@ -743,7 +641,6 @@ export function AdminCatalogComponentPricing() {
       })
       return next
     })
-    setActiveBrandByCategory((prev) => ({ ...prev, inverter: defaultBrand }))
   }
 
   const addStructureRow = () => {
@@ -901,9 +798,7 @@ export function AdminCatalogComponentPricing() {
         setDraft(fromApi)
 
         if (catalog) {
-          const panelBrandNames = fromApi.categories.panel.brands
-            .map((b) => b.name)
-            .filter((n) => n && n !== "Unbranded")
+          // Panel / Inverter price set no longer uses brand — do not overwrite catalog brands from Unbranded buckets.
           const panelSizes = Array.from(
             new Set(
               fromApi.categories.panel.brands.flatMap((b) =>
@@ -914,15 +809,8 @@ export function AdminCatalogComponentPricing() {
           const nextCatalog = {
             ...catalog,
             panels: {
-              brands: panelBrandNames.length ? panelBrandNames : catalog.panels.brands,
+              ...catalog.panels,
               sizes: panelSizes.length ? panelSizes : catalog.panels.sizes,
-            },
-            inverters: {
-              ...catalog.inverters,
-              brands:
-                fromApi.categories.inverter.brands.map((b) => b.name).length > 0
-                  ? fromApi.categories.inverter.brands.map((b) => b.name)
-                  : catalog.inverters.brands,
             },
             meters: {
               ...catalog.meters,
@@ -996,7 +884,7 @@ export function AdminCatalogComponentPricing() {
         <div>
           <h2 className="text-xl font-bold text-emerald-950 sm:text-2xl">Price set</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Panel: Brand, Type, Spec, per-watt. Inverter: Brand, kW, Phases, string, Price.
+            Panel: Type, Spec, per-watt. Inverter: kW, Phases, string, Price.
             Structure: Kg → Weight × Per kg = Piece price; Piece → Amount only.
             Cable: Brand, mm, per meter. Meter: Brand, Phase, Price per piece. Accessories:
             Brand, Product, Price.
@@ -1046,15 +934,10 @@ export function AdminCatalogComponentPricing() {
                   <div>
                     <p className="text-sm font-semibold text-emerald-950">Panel pricing</p>
                     <p className="text-[11px] text-muted-foreground">
-                      Brand is a manufacturer (Adani, Waaree, …). DCR / Non-DCR is type. Spec is
-                      Topcon or Bifacial — not watt.
+                      DCR / Non-DCR is type. Spec is Topcon or Bifacial — not watt.
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={requestAddBrand}>
-                      <FolderPlus className="mr-1.5 h-3.5 w-3.5" />
-                      Add brand
-                    </Button>
                     <Button type="button" size="sm" variant="secondary" onClick={addRow}>
                       <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
                       Add row
@@ -1066,43 +949,22 @@ export function AdminCatalogComponentPricing() {
                   <Table>
                     <TableHeader>
                       <TableRow className="bg-muted/40">
-                        <TableHead className="w-[22%]">Brand</TableHead>
-                        <TableHead className="w-[16%]">Type</TableHead>
-                        <TableHead className="w-[18%]">Spec</TableHead>
-                        <TableHead className="w-[26%]">Per watt pricing (₹)</TableHead>
+                        <TableHead className="w-[22%]">Type</TableHead>
+                        <TableHead className="w-[24%]">Spec</TableHead>
+                        <TableHead className="w-[36%]">Per watt pricing (₹)</TableHead>
                         <TableHead className="w-[18%] text-right">Action</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {flatPanelRows.length === 0 ? (
                         <TableRow>
-                          <TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">
-                            No rows. Click Add row — choose Brand, type, and Spec (Topcon / Bifacial).
+                          <TableCell colSpan={4} className="py-8 text-center text-sm text-muted-foreground">
+                            No rows. Click Add row — choose type and Spec (Topcon / Bifacial).
                           </TableCell>
                         </TableRow>
                       ) : (
                         flatPanelRows.map((row) => (
                           <TableRow key={row.id}>
-                            <TableCell>
-                              <Select
-                                value={row.brand || ""}
-                                onValueChange={(value) => {
-                                  ensureBrandBucket(value)
-                                  movePanelRowToBrand(row.brandIndex, row.rowIndex, value)
-                                }}
-                              >
-                                <SelectTrigger className="h-9">
-                                  <SelectValue placeholder="Select brand" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {panelBrandOptions.map((name) => (
-                                    <SelectItem key={name} value={name}>
-                                      {name}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            </TableCell>
                             <TableCell>
                               <Select
                                 value={row.contentType || "dcr"}
@@ -1201,14 +1063,10 @@ export function AdminCatalogComponentPricing() {
                   <div>
                     <p className="text-sm font-semibold text-emerald-950">Inverter pricing</p>
                     <p className="text-[11px] text-muted-foreground">
-                      Brand first, then kW, Phases, Single string, and Price — same row layout as Panel.
+                      Set kW, Phases, Single string, and Price for each row.
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={requestAddBrand}>
-                      <FolderPlus className="mr-1.5 h-3.5 w-3.5" />
-                      Add brand
-                    </Button>
                     <Button type="button" size="sm" variant="secondary" onClick={addRow}>
                       <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
                       Add row
@@ -1220,45 +1078,23 @@ export function AdminCatalogComponentPricing() {
                   <Table>
                     <TableHeader>
                       <TableRow className="bg-muted/40">
-                        <TableHead className="w-[18%]">Brand</TableHead>
-                        <TableHead className="w-[14%]">kW</TableHead>
-                        <TableHead className="w-[16%]">Phases</TableHead>
-                        <TableHead className="w-[20%]">Single string</TableHead>
-                        <TableHead className="w-[18%]">Price (₹)</TableHead>
-                        <TableHead className="w-[14%] text-right">Action</TableHead>
+                        <TableHead className="w-[16%]">kW</TableHead>
+                        <TableHead className="w-[20%]">Phases</TableHead>
+                        <TableHead className="w-[24%]">Single string</TableHead>
+                        <TableHead className="w-[24%]">Price (₹)</TableHead>
+                        <TableHead className="w-[16%] text-right">Action</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {flatInverterRows.length === 0 ? (
                         <TableRow>
-                          <TableCell colSpan={6} className="py-8 text-center text-sm text-muted-foreground">
-                            No rows. Click Add row — choose Brand, then kW, phases, single string, and
-                            price.
+                          <TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">
+                            No rows. Click Add row — set kW, phases, single string, and price.
                           </TableCell>
                         </TableRow>
                       ) : (
                         flatInverterRows.map((row) => (
                           <TableRow key={row.id}>
-                            <TableCell>
-                              <Select
-                                value={row.brand || ""}
-                                onValueChange={(value) => {
-                                  ensureInverterBrandBucket(value)
-                                  moveInverterRowToBrand(row.brandIndex, row.rowIndex, value)
-                                }}
-                              >
-                                <SelectTrigger className="h-9">
-                                  <SelectValue placeholder="Select brand" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {inverterBrandOptions.map((name) => (
-                                    <SelectItem key={name} value={name}>
-                                      {name}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            </TableCell>
                             <TableCell>
                               <Input
                                 type="number"

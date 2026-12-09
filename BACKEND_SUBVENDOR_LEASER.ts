@@ -4,6 +4,10 @@
  * BACKEND — Dealer leaser payments (Account Management → Subvendor office)
  * =============================================================================
  *
+ * §CZ — implemented (Dec 9 2026): `entry_type` Debit|Credit (default Debit);
+ * PUT stores entryType/entry_type; GET echoes both; leaser_paid = Debit − Credit.
+ * Payment mode stays Cash/Bank/UPI/Cheque/Other (`type` / paymentType). HANDOFF §107.
+ *
  * Frontend (Oct 2026):
  *   - Account Management → Vendor Office → Dealer leaser → Manage
  *   - Account Management → Vendor Outside → Vendor leaser → Manage
@@ -125,7 +129,9 @@
  *
  * Each payment row:
  *   date (YYYY-MM-DD calendar day as sent — Collect self uses Accounts Due Date, **§BP**),
- *   amount (INR int), paymentType (Cash|Bank|UPI|Cheque|Other),
+ *   amount (INR int), paymentType / payment mode (Cash|Bank|UPI|Cheque|Other),
+ *   entryType / entry_type (Debit|Credit, default Debit) — Debit adds to leaser paid;
+ *     Credit subtracts from leaser paid (adds back to remaining),
  *   remark (string), customerIds (quotation ids, multi-select), sortOrder (Payment 1, 2, …)
  *
  * Newest payment is shown on top; sortOrder 1 stays Payment 1 (older, lower in the list).
@@ -145,6 +151,7 @@
  *   payment_date   DATE NOT NULL,
  *   amount         NUMERIC(14, 2) NOT NULL DEFAULT 0,
  *   payment_type   VARCHAR(32) NOT NULL DEFAULT 'Cash',
+ *   entry_type     VARCHAR(16) NOT NULL DEFAULT 'Debit',
  *   remark         TEXT NOT NULL DEFAULT '',
  *   customer_ids   JSONB NOT NULL DEFAULT '[]'::jsonb,
  *   sort_order     INTEGER NOT NULL DEFAULT 1,
@@ -175,6 +182,7 @@
  *   date: { type: DataTypes.DATEONLY, allowNull: false, field: 'payment_date' },
  *   amount: { type: DataTypes.DECIMAL(14, 2), allowNull: false, defaultValue: 0 },
  *   paymentType: { type: DataTypes.STRING(32), allowNull: false, defaultValue: 'Cash', field: 'payment_type' },
+ *   entryType: { type: DataTypes.STRING(16), allowNull: false, defaultValue: 'Debit', field: 'entry_type' },
  *   remark: { type: DataTypes.TEXT, allowNull: false, defaultValue: '' },
  *   customerIds: { type: DataTypes.JSONB, allowNull: false, defaultValue: [], field: 'customer_ids' },
  *   sortOrder: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1, field: 'sort_order' },
@@ -199,7 +207,8 @@
  *   - Insert the sent payments. Persist client `id` as-is when non-empty
  *     (UUID **or** `lp-self-{quotationId}-{phaseNumber}` from Collect self).
  *     Only generate a UUID when id is missing/blank.
- *   - Set subvendors.leaser_paid = SUM(amount)
+ *   - Set subvendors.leaser_paid = SUM(signed amount): Debit +amount, Credit −amount
+ *     (legacy rows without entry_type count as Debit)
  *   - Set subvendors.leaser_remaining from body.leaserRemaining if sent
  *     (SPA sends 0 for office_outside when bill is 0). Else if office_outside
  *     and billSum <= 0, set leaser_remaining = 0. Else leave the column.
@@ -225,6 +234,7 @@
  *       "date": "2026-10-07",
  *       "amount": 20000,
  *       "paymentType": "Cash",
+ *       "entryType": "Debit",
  *       "remark": "casg",
  *       "customerIds": ["quotation-id-1", "OO-A1B2C3D4"],
  *       "sortOrder": 1
@@ -234,10 +244,11 @@
  *   "leaserRemaining": 0
  * }
  *
- * Accept snake_case: payment_type, customer_ids, sort_order, leaser_paid, leaser_remaining,
+ * Accept snake_case: payment_type, entry_type, customer_ids, sort_order, leaser_paid, leaser_remaining,
  * payment_date as alias of date.
  *
- * paymentType allowed: Cash, Bank, UPI, Cheque, Other. Unknown → "Cash".
+ * paymentType (Payment mode) allowed: Cash, Bank, UPI, Cheque, Other. Unknown → "Cash".
+ * entryType allowed: Debit, Credit. Missing / unknown → "Debit".
  * amount: INR integer ≥ 0.
  * date: YYYY-MM-DD DATEONLY as sent (`date` or `payment_date`). Empty → today.
  *   Do **not** rewrite a sent date to NOW() / created_at / paymentDate.
@@ -394,6 +405,8 @@ function publicLeaserPayment(row) {
   const paymentType = LEASER_TYPES.includes(row.paymentType || row.payment_type)
     ? row.paymentType || row.payment_type
     : "Cash"
+  const entryRaw = String(row.entryType || row.entry_type || "Debit").trim().toLowerCase()
+  const entryType = entryRaw === "credit" || entryRaw === "cr" || entryRaw === "c" ? "Credit" : "Debit"
   const date = leaserDateYmd(row.date || row.payment_date)
   return {
     id: row.id,
@@ -404,6 +417,8 @@ function publicLeaserPayment(row) {
     amount: roundInr(row.amount),
     paymentType,
     payment_type: paymentType,
+    entryType,
+    entry_type: entryType,
     remark: asText(row.remark ?? row.remarks),
     customerIds,
     customer_ids: customerIds,

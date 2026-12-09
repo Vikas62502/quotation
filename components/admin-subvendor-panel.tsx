@@ -55,6 +55,9 @@ import {
   leaserPaymentsToApiBody,
   newLeaserPaymentId,
   LEASER_PAYMENT_TYPES,
+  LEASER_ENTRY_TYPES,
+  leaserPaymentSignedAmount,
+  normalizeLeaserEntryType,
   readVendorBills,
   writeVendorBills,
   pickVendorBillList,
@@ -591,7 +594,8 @@ export function AdminSubvendorPanel({
   const vendorLeaserStats = useMemo(() => {
     const paidByVendor: Record<string, number> = {}
     for (const payment of leaserPayments) {
-      paidByVendor[payment.vendorId] = (paidByVendor[payment.vendorId] || 0) + payment.amount
+      paidByVendor[payment.vendorId] =
+        (paidByVendor[payment.vendorId] || 0) + leaserPaymentSignedAmount(payment)
     }
     const stats: Record<string, VendorLeaserStats> = {}
     for (const vendor of insideRows) {
@@ -1058,7 +1062,7 @@ export function AdminSubvendorPanel({
     ]
     writeLeaserPayments(all)
     setLeaserPayments(all)
-    const paid = nextPayments.reduce((sum, row) => sum + row.amount, 0)
+    const paid = nextPayments.reduce((sum, row) => sum + leaserPaymentSignedAmount(row), 0)
     const stats = vendorLeaserStats[vendorId]
     const vendor = rows.find((row) => row.id === vendorId)
     const billAmount = vendor?.kind === "office_outside" ? vendorBillSum(readVendorBills(), vendorId) : 0
@@ -1617,6 +1621,7 @@ type LeaserPaymentDraft = {
   date: string
   amount: string
   paymentType: string
+  entryType: "Debit" | "Credit"
   remark: string
   customerIds: string[]
 }
@@ -1736,6 +1741,7 @@ function emptyLeaserDraft(paymentNumber = 1, customerId?: string): LeaserPayment
     date: todayInputDate(),
     amount: "",
     paymentType: "Cash",
+    entryType: "Debit",
     remark: "",
     customerIds: customerId ? [customerId] : [],
   }
@@ -2064,12 +2070,13 @@ function DealerLeaserManager({
     }
     const stamp = new Date().toISOString().slice(0, 10)
     downloadCsvTable(`leaser-mini-${slugForFilename(manageVendor.name)}-${stamp}.csv`, [
-      ["Payment", "Date", "Amount", "Payment type", "Remark", "Customers"],
+      ["Payment", "Date", "Amount", "Payment mode", "Debit/Credit", "Remark", "Customers"],
       ...rows.map((row) => [
         `Payment ${row.paymentNumber}`,
         row.date,
         parseInrAmount(row.amount),
         row.paymentType,
+        row.entryType,
         row.remark,
         customerLabel(row.customerIds),
       ]),
@@ -2143,13 +2150,14 @@ function DealerLeaserManager({
       ]),
       [],
       ["Transactions"],
-      ["Payment", "Date", "Amount", "Payment type", "Remark", "Customers"],
+      ["Payment", "Date", "Amount", "Payment mode", "Debit/Credit", "Remark", "Customers"],
       ...(txns.length
         ? txns.map((row) => [
             `Payment ${row.paymentNumber}`,
             row.date,
             parseInrAmount(row.amount),
             row.paymentType,
+            row.entryType,
             row.remark,
             customerLabel(row.customerIds),
           ])
@@ -2172,6 +2180,7 @@ function DealerLeaserManager({
         date: leaserDraftDateFromAccounts(row.id, row.date, quotations),
         amount: row.amount ? formatInrAmountInput(row.amount) : "",
         paymentType: row.paymentType || "Cash",
+        entryType: normalizeLeaserEntryType(row.entryType),
         remark: leaserRemarkFromAccounts(row.id, row.remark, quotations),
         customerIds: remapLeaserCustomerIds(row.customerIds.slice(), vendorFiles, fallbackCustomerId),
       }))
@@ -2261,6 +2270,7 @@ function DealerLeaserManager({
         date: draft.date.trim(),
         amount: parseInrAmount(draft.amount),
         paymentType: draft.paymentType || "Cash",
+        entryType: normalizeLeaserEntryType(draft.entryType),
         remark: draft.remark.trim(),
         customerIds: draft.customerIds,
         sortOrder: draft.paymentNumber,
@@ -2301,7 +2311,7 @@ function DealerLeaserManager({
       {drafts.map((draft) => (
         <div
           key={draft.key}
-          className="rounded-lg border border-border/60 px-3 py-2.5 grid grid-cols-1 md:grid-cols-[auto_8.5rem_7.5rem_8.5rem_minmax(8rem,1fr)_minmax(14rem,1.5fr)_auto] gap-2 items-end"
+          className="rounded-lg border border-border/60 px-3 py-2.5 grid grid-cols-1 md:grid-cols-[auto_8.5rem_7.5rem_8.5rem_7.5rem_minmax(8rem,1fr)_minmax(12rem,1.4fr)_auto] gap-2 items-end"
         >
           <div>
             <Label className="opacity-0 select-none">Payment</Label>
@@ -2329,7 +2339,7 @@ function DealerLeaserManager({
             />
           </div>
           <div>
-            <Label>Payment type</Label>
+            <Label>Payment mode</Label>
             <Select
               value={draft.paymentType}
               onValueChange={(value) => patchDraft(draft.key, { paymentType: value })}
@@ -2339,6 +2349,26 @@ function DealerLeaserManager({
               </SelectTrigger>
               <SelectContent>
                 {LEASER_PAYMENT_TYPES.map((type) => (
+                  <SelectItem key={type} value={type}>
+                    {type}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label>Debit / Credit</Label>
+            <Select
+              value={draft.entryType}
+              onValueChange={(value) =>
+                patchDraft(draft.key, { entryType: normalizeLeaserEntryType(value) })
+              }
+            >
+              <SelectTrigger className="h-9">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {LEASER_ENTRY_TYPES.map((type) => (
                   <SelectItem key={type} value={type}>
                     {type}
                   </SelectItem>
@@ -2696,7 +2726,7 @@ function DealerLeaserManager({
                 <DialogDescription>
                   {isOutside
                     ? "Payments first, then bills. Save keeps both."
-                    : "Add date, amount, payment type, remark, and customers. Each payment stays in one row."}
+                    : "Add date, amount, payment mode, Debit/Credit, remark, and customers. Debit reduces remaining; Credit adds."}
                 </DialogDescription>
               </div>
               <div className="flex shrink-0 items-center gap-2">

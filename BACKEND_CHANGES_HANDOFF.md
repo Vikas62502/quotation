@@ -5114,3 +5114,19 @@ inventorybackend is already patched — **redeploy** if live still rejects HDGI 
 **Frontend (shipped):** Dealer (Quotations → Add expenses), Visitor (visit card → Add expenses), Final confirmation (row → Add expenses) can submit extra expenses; Installation / Metering / Final stage expenses also arrive the same way. All go to **Accounts → Expenses → "Waiting for your verification"** where Accounts **Approves / Rejects**. Only approved amounts add to **Cost of site** and **Cost of site vendor** (Manage shows pending amounts separately). Browser-local until the backend echoes.
 
 **Backend:** `POST /quotations/:id/site-addition-expenses` (submit, pending), `POST /quotations/:id/site-addition-expenses/verify` (Accounts), echo `siteAdditionExpenses{stage → lines,total,verification,…}` + `siteAdditionTotal` (approved only) + `siteAdditionPendingTotal`; new stages `dealer`, `visitor`; verification columns. Copy-paste: **`BACKEND_SITE_ADDITION_EXPENSES.ts`** (UPDATE Dec 7 2026 (2)).
+
+---
+
+## 95. Vendor leaser payments — Payment mode + Debit/Credit (**§CZ**) — Dec 9 2026
+
+**Frontend (shipped):** Vendor Outside / Dealer leaser → Manage → Payments. Label **Payment type** renamed to **Payment mode** (Cash / Bank / UPI / Cheque / Other). New **Debit / Credit** field per row (default Debit). Debit adds to Total payment; Credit subtracts (adds back to remaining). SPA sends `entryType` / `entry_type` on `PUT /admin/subvendors/:id/leaser` and uses signed sum for `leaserPaid`.
+
+**Backend:**
+
+1. `ALTER TABLE subvendor_leaser_payments ADD COLUMN IF NOT EXISTS entry_type VARCHAR(16) NOT NULL DEFAULT 'Debit';`
+2. Sequelize: `entryType` field `entry_type`, default `'Debit'`.
+3. PUT accept `entryType` / `entry_type` (`Debit` | `Credit`; missing → Debit). Echo both keys on GET.
+4. `leaser_paid` = SUM(Debit amounts) − SUM(Credit amounts). Do **not** use plain SUM(amount) once Credit exists.
+5. `paymentType` remains Payment mode (Cash|Bank|UPI|Cheque|Other) — label change only on FE.
+
+**Copy-paste:** `BACKEND_SUBVENDOR_LEASER.ts` · REQUIRED **§CZ** · related **§BG** / **§BL**
