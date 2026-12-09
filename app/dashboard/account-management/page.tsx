@@ -105,7 +105,6 @@ import {
   hydrateSiteAdditionFromQuotation,
   listSiteAdditionBundles,
   listSiteAdditionExpenseRecords,
-  siteAdditionLinesFlat,
   siteAdditionPendingLinesFlat,
   siteAdditionPendingTotal,
   siteAdditionTotal,
@@ -2401,7 +2400,6 @@ export default function AccountManagementPage() {
     ? getSiteAdditionRecord(activePayment.quotationId)
     : null
   const activeSiteAdditionTotal = siteAdditionTotal(activeSiteAdditionRecord)
-  const activeSiteAdditionLines = siteAdditionLinesFlat(activeSiteAdditionRecord)
   const activeSiteAdditionPendingTotal = siteAdditionPendingTotal(activeSiteAdditionRecord)
   const activeSiteAdditionPendingLines = siteAdditionPendingLinesFlat(activeSiteAdditionRecord)
   const pendingSiteAdditionNote =
@@ -7419,7 +7417,7 @@ export default function AccountManagementPage() {
                   })()}
                 </div>
               )}
-              {paymentAllowsBankFees(activePayment) ? (
+              {paymentAllowsBankFees(activePayment) && !subvendorLedgerDrafts ? (
                 <div className="rounded-lg border border-sky-200/80 bg-sky-50/50 dark:border-sky-900/40 dark:bg-sky-950/20 px-4 py-3 space-y-1.5">
                   <div className="flex flex-col sm:flex-row sm:items-end gap-3">
                     <div className="space-y-1 min-w-0 flex-1">
@@ -8124,7 +8122,7 @@ export default function AccountManagementPage() {
               {!usesOfficeInsideStyleLedger(activePayment) && subvendorLedgerDrafts ? (
               <div className="rounded-lg border border-border/60 bg-muted/20 px-4 py-3 space-y-3">
                 <div className="space-y-2">
-                  <div className="grid grid-cols-1 sm:grid-cols-[1.2fr_1fr_1fr] gap-3 items-end">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-start">
                     <div className="space-y-1.5 min-w-0">
                       <p className="text-xs font-medium text-muted-foreground">PI upload</p>
                       <div className="flex items-center gap-2">
@@ -8158,6 +8156,46 @@ export default function AccountManagementPage() {
                           {uploadingPiId === activePayment.quotationId ? "Uploading…" : "Upload PI"}
                         </Label>
                       </div>
+                      {(() => {
+                        const piUrls = getActivePaymentPiUrls(activePayment)
+                        if (piUrls.length === 0) return null
+                        return (
+                          <div className="mt-1.5 flex flex-col gap-1">
+                            {piUrls.map((url, index) => {
+                              const href = toPublicOpenHref(url) || url
+                              const label =
+                                piLocalNamesRef.current[url] ||
+                                url.split("/").pop()?.split("?")[0] ||
+                                `PI document ${index + 1}`
+                              return (
+                                <div
+                                  key={`${activePayment.quotationId}-pi-n-${index}-${url}`}
+                                  className="flex items-center gap-2"
+                                >
+                                  <a
+                                    href={href}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-xs font-medium text-primary underline underline-offset-2"
+                                    title={safeDecodeLabel(label)}
+                                  >
+                                    {piUrls.length > 1 ? `View ${index + 1}` : "View"}
+                                  </a>
+                                  <button
+                                    type="button"
+                                    className="text-[10px] text-muted-foreground hover:text-foreground"
+                                    aria-label={`Remove ${label}`}
+                                    disabled={uploadingPiId === activePayment.quotationId}
+                                    onClick={() => void removePaymentPiUrl(activePayment.quotationId, url)}
+                                  >
+                                    Remove
+                                  </button>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        )
+                      })()}
                     </div>
                     <div className="space-y-1.5 min-w-0">
                       <Label htmlFor="accounts-normal-pi">{LEDGER_FIELD_LABELS.pi}</Label>
@@ -8193,96 +8231,68 @@ export default function AccountManagementPage() {
                         }}
                       />
                     </div>
-                  </div>
-                  {(() => {
-                    const piUrls = getActivePaymentPiUrls(activePayment)
-                    if (piUrls.length === 0) {
-                      return (
-                        <p className="text-xs text-muted-foreground">
-                          No PI documents uploaded yet.
-                        </p>
-                      )
-                    }
-                    return (
-                      <ul className="space-y-1.5">
-                        {piUrls.map((url, index) => {
-                          const href = toPublicOpenHref(url) || url
-                          const label =
-                            piLocalNamesRef.current[url] ||
-                            url.split("/").pop()?.split("?")[0] ||
-                            `PI document ${index + 1}`
-                          const isPreviewOnly = !/^https?:\/\//i.test(href)
-                          return (
-                            <li
-                              key={`${activePayment.quotationId}-pi-${index}-${url}`}
-                              className="flex items-center gap-2 rounded-md border border-border/60 bg-background px-2.5 py-1.5"
-                            >
-                              <FileText className="w-3.5 h-3.5 shrink-0 text-muted-foreground" />
-                              <div className="min-w-0 flex-1">
-                                <a
-                                  href={href}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="block truncate text-xs text-primary underline-offset-2 hover:underline"
-                                  title={label}
-                                >
-                                  {safeDecodeLabel(label)}
-                                </a>
-                                {isPreviewOnly ? (
-                                  <p className="text-[10px] text-amber-700">Preview only — not saved on server yet</p>
-                                ) : null}
-                              </div>
-                              <button
-                                type="button"
-                                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-                                aria-label={`Remove ${label}`}
-                                disabled={uploadingPiId === activePayment.quotationId}
-                                onClick={() => void removePaymentPiUrl(activePayment.quotationId, url)}
-                              >
-                                <X className="h-3.5 w-3.5" />
-                              </button>
-                            </li>
-                          )
-                        })}
-                      </ul>
-                    )
-                  })()}
-                  <div className="space-y-1.5 min-w-0">
-                    <Label>Cost of site addition</Label>
-                    <div className="rounded-md border border-border/60 bg-background px-3 py-2 space-y-1.5">
-                      <p className="text-sm font-semibold tabular-nums">
-                        ₹{activeSiteAdditionTotal.toLocaleString("en-IN")}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground">
-                        Accounts-verified expenses (Dealer / Visitor / Installation / Metering / Final
-                        confirmation). Adds to cost of site (with PI + others).
-                      </p>
-                      {pendingSiteAdditionNote}
-                      {activeSiteAdditionLines.length > 0 ? (
-                        <ul className="space-y-1 border-t border-border/50 pt-1.5">
-                          {activeSiteAdditionLines.map((line, idx) => (
-                            <li
-                              key={`${line.stage}-${line.description}-${idx}`}
-                              className="flex items-start justify-between gap-2 text-[11px]"
-                            >
-                              <span className="min-w-0 text-muted-foreground">
-                                <span className="font-medium text-foreground">
-                                  {SITE_ADDITION_STAGE_LABELS[line.stage]}
-                                </span>
-                                {" · "}
-                                {line.description}
-                              </span>
-                              <span className="shrink-0 tabular-nums font-medium">
-                                ₹{line.amount.toLocaleString("en-IN")}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p className="text-[11px] text-muted-foreground">No approved site-addition expenses yet.</p>
-                      )}
+                    <div className="space-y-1.5 min-w-0">
+                      <Label htmlFor="accounts-normal-expenses">Expenses</Label>
+                      <Input
+                        id="accounts-normal-expenses"
+                        inputMode="numeric"
+                        className="tabular-nums h-9"
+                        placeholder="0"
+                        readOnly
+                        disabled
+                        value={String(activeSiteAdditionTotal || 0)}
+                        title="Approved expenses from Dealer / Visitor / Installation / Metering / Final confirmation. Verify in Expenses tab."
+                      />
                     </div>
+                    {paymentAllowsBankFees(activePayment) ? (
+                      <div className="space-y-1.5 min-w-0">
+                        <Label htmlFor="accounts-normal-bank-fees">Bank fees</Label>
+                        <Input
+                          id="accounts-normal-bank-fees"
+                          inputMode="numeric"
+                          className="tabular-nums h-9"
+                          placeholder="0"
+                          disabled={
+                            accountsReadOnly ||
+                            !canWriteAccounts ||
+                            savingBankFeesId === activePayment.quotationId ||
+                            isSavingInstallments ||
+                            isSavingFinalSettlement
+                          }
+                          value={
+                            bankFeesDrafts[activePayment.quotationId] !== undefined
+                              ? bankFeesDrafts[activePayment.quotationId]
+                              : getPaymentBankFees(activePayment) > 0
+                                ? String(getPaymentBankFees(activePayment))
+                                : ""
+                          }
+                          onChange={(e) => {
+                            const raw = e.target.value
+                            setBankFeesDrafts((prev) => ({
+                              ...prev,
+                              [activePayment.quotationId]: raw,
+                            }))
+                            const n = parseSiteCostInput(raw)
+                            setCustomerPayments((prev) =>
+                              prev.map((p) =>
+                                p.quotationId === activePayment.quotationId
+                                  ? { ...p, bankFees: n }
+                                  : p,
+                              ),
+                            )
+                          }}
+                          onBlur={() => {
+                            const draft = bankFeesDrafts[activePayment.quotationId]
+                            if (draft !== undefined) {
+                              void updatePaymentBankFees(activePayment.quotationId, draft)
+                            }
+                          }}
+                          title="Subtracts from subtotal. Not counted as paid."
+                        />
+                      </div>
+                    ) : null}
                   </div>
+                  {pendingSiteAdditionNote}
                 </div>
                 {showAccountsSiteProfit ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -8298,7 +8308,7 @@ export default function AccountManagementPage() {
                             ₹{liveSiteCost.toLocaleString("en-IN")}
                           </p>
                           <p className="text-[11px] text-muted-foreground mt-0.5">
-                            PI + others + site addition
+                            PI + others + expenses
                           </p>
                         </>
                       )
@@ -8342,8 +8352,8 @@ export default function AccountManagementPage() {
                       </span>
                     ) : null}
                   </p>
-                  <div className="flex items-end gap-2 min-w-0">
-                    <div className="space-y-0.5 min-w-0 flex-1">
+                  <div className="flex flex-wrap items-start gap-2 min-w-0">
+                    <div className="space-y-0.5 min-w-0 flex-1 basis-[5.5rem]">
                       <Label htmlFor="accounts-ledger-pi" className="text-[11px] text-muted-foreground">
                         {LEDGER_FIELD_LABELS.pi}
                       </Label>
@@ -8393,6 +8403,46 @@ export default function AccountManagementPage() {
                         )}
                         {uploadingPiId === activePayment.quotationId ? "Uploading…" : "Upload PI"}
                       </Label>
+                      {(() => {
+                        const piUrls = getActivePaymentPiUrls(activePayment)
+                        if (piUrls.length === 0) return null
+                        return (
+                          <div className="mt-1.5 flex flex-col gap-1">
+                            {piUrls.map((url, index) => {
+                              const href = toPublicOpenHref(url) || url
+                              const label =
+                                piLocalNamesRef.current[url] ||
+                                url.split("/").pop()?.split("?")[0] ||
+                                `PI document ${index + 1}`
+                              return (
+                                <div
+                                  key={`${activePayment.quotationId}-pi-${index}-${url}`}
+                                  className="flex items-center gap-2"
+                                >
+                                  <a
+                                    href={href}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-xs font-medium text-primary underline underline-offset-2"
+                                    title={safeDecodeLabel(label)}
+                                  >
+                                    {piUrls.length > 1 ? `View ${index + 1}` : "View"}
+                                  </a>
+                                  <button
+                                    type="button"
+                                    className="text-[10px] text-muted-foreground hover:text-foreground"
+                                    aria-label={`Remove ${label}`}
+                                    disabled={uploadingPiId === activePayment.quotationId}
+                                    onClick={() => void removePaymentPiUrl(activePayment.quotationId, url)}
+                                  >
+                                    Remove
+                                  </button>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        )
+                      })()}
                     </div>
                     {OFFICE_INSIDE_AMOUNT_FIELDS.filter((field) => {
                       if (field === "pi") return false
@@ -8403,7 +8453,7 @@ export default function AccountManagementPage() {
                     }).map((field) => {
                       const isGst = field === "gstCharges"
                       return (
-                      <div key={field} className="space-y-0.5 min-w-0 flex-1">
+                      <div key={field} className="space-y-0.5 min-w-0 flex-1 basis-[5.5rem]">
                         <Label htmlFor={`accounts-ledger-${field}`} className="text-[11px] text-muted-foreground">
                           {LEDGER_FIELD_LABELS[field]}
                         </Label>
@@ -8430,41 +8480,75 @@ export default function AccountManagementPage() {
                   </div>
                       )
                     })}
-                  </div>
-                  <div className="rounded-md border border-border/60 bg-background px-3 py-2 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-medium">Cost of site addition</p>
-                      <p className="text-sm font-semibold tabular-nums">
-                        ₹{activeSiteAdditionTotal.toLocaleString("en-IN")}
-                      </p>
+                    <div className="space-y-0.5 min-w-0 flex-1 basis-[5.5rem]">
+                      <Label htmlFor="accounts-ledger-expenses" className="text-[11px] text-muted-foreground">
+                        Expenses
+                      </Label>
+                      <Input
+                        id="accounts-ledger-expenses"
+                        inputMode="numeric"
+                        className="tabular-nums h-8"
+                        placeholder="0"
+                        readOnly
+                        disabled
+                        value={String(activeSiteAdditionTotal || 0)}
+                        title="Approved expenses from Dealer / Visitor / Installation / Metering / Final confirmation. Verify in Expenses tab."
+                      />
                     </div>
-                    <p className="text-[11px] text-muted-foreground">
-                      Accounts-verified expenses (Dealer / Visitor / Installation / Metering / Final confirmation).
-                      Adds to table cost of site and cost of site vendor.
-                    </p>
-                    {pendingSiteAdditionNote}
-                    {activeSiteAdditionLines.length > 0 ? (
-                      <ul className="space-y-1 border-t border-border/50 pt-1.5">
-                        {activeSiteAdditionLines.map((line, idx) => (
-                          <li
-                            key={`oi-${line.stage}-${line.description}-${idx}`}
-                            className="flex items-start justify-between gap-2 text-[11px]"
-                          >
-                            <span className="min-w-0 text-muted-foreground">
-                              <span className="font-medium text-foreground">
-                                {SITE_ADDITION_STAGE_LABELS[line.stage]}
-                              </span>
-                              {" · "}
-                              {line.description}
-                            </span>
-                            <span className="shrink-0 tabular-nums font-medium">
-                              ₹{line.amount.toLocaleString("en-IN")}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                    {paymentAllowsBankFees(activePayment) ? (
+                      <div className="space-y-0.5 min-w-0 flex-1 basis-[5.5rem]">
+                        <Label
+                          htmlFor="accounts-ledger-bank-fees"
+                          className="text-[11px] text-muted-foreground"
+                        >
+                          Bank fees
+                        </Label>
+                        <Input
+                          id="accounts-ledger-bank-fees"
+                          inputMode="numeric"
+                          className="tabular-nums h-8"
+                          placeholder="0"
+                          disabled={
+                            accountsReadOnly ||
+                            !canWriteAccounts ||
+                            savingBankFeesId === activePayment.quotationId ||
+                            isSavingInstallments ||
+                            isSavingFinalSettlement
+                          }
+                          value={
+                            bankFeesDrafts[activePayment.quotationId] !== undefined
+                              ? bankFeesDrafts[activePayment.quotationId]
+                              : getPaymentBankFees(activePayment) > 0
+                                ? String(getPaymentBankFees(activePayment))
+                                : ""
+                          }
+                          onChange={(e) => {
+                            const raw = e.target.value
+                            setBankFeesDrafts((prev) => ({
+                              ...prev,
+                              [activePayment.quotationId]: raw,
+                            }))
+                            const n = parseSiteCostInput(raw)
+                            setCustomerPayments((prev) =>
+                              prev.map((p) =>
+                                p.quotationId === activePayment.quotationId
+                                  ? { ...p, bankFees: n }
+                                  : p,
+                              ),
+                            )
+                          }}
+                          onBlur={() => {
+                            const draft = bankFeesDrafts[activePayment.quotationId]
+                            if (draft !== undefined) {
+                              void updatePaymentBankFees(activePayment.quotationId, draft)
+                            }
+                          }}
+                          title="Subtracts from subtotal. Not counted as paid."
+                        />
+                      </div>
                     ) : null}
                   </div>
+                  {pendingSiteAdditionNote}
                   {showAccountsSiteProfit ? (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {(() => {
@@ -8486,7 +8570,7 @@ export default function AccountManagementPage() {
                                 ₹{vendorCost.toLocaleString("en-IN")}
                               </p>
                               <p className="text-[10px] text-muted-foreground">
-                                PI + file + GST + others + site addition
+                                PI + file + GST + others + expenses
                               </p>
                             </div>
                             <div className="min-w-0">
@@ -8506,7 +8590,7 @@ export default function AccountManagementPage() {
                               <p className="text-sm font-semibold tabular-nums">
                                 ₹{tableCost.toLocaleString("en-IN")}
                               </p>
-                              <p className="text-[10px] text-muted-foreground">PI + others + site addition</p>
+                              <p className="text-[10px] text-muted-foreground">PI + others + expenses</p>
                             </div>
                             <div className="min-w-0">
                               <p className="text-[11px] font-medium text-muted-foreground">Profit</p>
@@ -8525,92 +8609,6 @@ export default function AccountManagementPage() {
                       })()}
                     </div>
                   ) : null}
-                  {(() => {
-                    const split = getPaymentLoanCashSplit(activePayment)
-                    return (
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-md border border-sky-100 bg-sky-50/50 px-2.5 py-2">
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-medium text-muted-foreground">Amount</p>
-                          <p className="text-sm font-semibold tabular-nums">
-                            ₹{split.amount.toLocaleString("en-IN")}
-                          </p>
-                          <p className="text-[10px] text-muted-foreground">Subtotal</p>
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-medium text-muted-foreground">Total amount</p>
-                          <p className="text-sm font-semibold tabular-nums">
-                            ₹{split.totalAmount.toLocaleString("en-IN")}
-                          </p>
-                          <p className="text-[10px] text-muted-foreground">Loan + cash</p>
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-medium text-muted-foreground">Loan amount</p>
-                          <p className="text-sm font-semibold tabular-nums">
-                            ₹{split.loanAmount.toLocaleString("en-IN")}
-                          </p>
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-medium text-muted-foreground">Cash amount</p>
-                          <p className="text-sm font-semibold tabular-nums">
-                            ₹{split.cashAmount.toLocaleString("en-IN")}
-                          </p>
-                        </div>
-                      </div>
-                    )
-                  })()}
-                  {(() => {
-                    const piUrls = getActivePaymentPiUrls(activePayment)
-                    if (piUrls.length === 0) {
-                      return (
-                        <p className="text-xs text-muted-foreground">
-                          No PI documents uploaded yet.
-                        </p>
-                      )
-                    }
-                    return (
-                      <ul className="space-y-1.5">
-                        {piUrls.map((url, index) => {
-                          const href = toPublicOpenHref(url) || url
-                          const label =
-                            piLocalNamesRef.current[url] ||
-                            url.split("/").pop()?.split("?")[0] ||
-                            `PI document ${index + 1}`
-                          const isPreviewOnly = !/^https?:\/\//i.test(href)
-                          return (
-                            <li
-                              key={`${activePayment.quotationId}-pi-${index}-${url}`}
-                              className="flex items-center gap-2 rounded-md border border-border/60 bg-background px-2.5 py-1.5"
-                            >
-                              <FileText className="w-3.5 h-3.5 shrink-0 text-muted-foreground" />
-                              <div className="min-w-0 flex-1">
-                                <a
-                                  href={href}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="block truncate text-xs text-primary underline-offset-2 hover:underline"
-                                  title={label}
-                                >
-                                  {safeDecodeLabel(label)}
-                                </a>
-                                {isPreviewOnly ? (
-                                  <p className="text-[10px] text-amber-700">Preview only — not saved on server yet</p>
-                                ) : null}
-                              </div>
-                              <button
-                                type="button"
-                                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-                                aria-label={`Remove ${label}`}
-                                disabled={uploadingPiId === activePayment.quotationId}
-                                onClick={() => void removePaymentPiUrl(activePayment.quotationId, url)}
-                              >
-                                <X className="h-3.5 w-3.5" />
-                              </button>
-                            </li>
-                          )
-                        })}
-                      </ul>
-                    )
-                  })()}
                 </div>
               ) : null}
 
