@@ -45,6 +45,8 @@ import {
 import { filterActiveDealers } from "@/lib/active-dealers"
 import { listAssignableQuotationFromDirectory } from "@/lib/quotation-assignable-directory"
 import { HrSocialMediaSheetsPanel } from "@/components/hr-social-media-sheets-panel"
+import { MetaLeadAdsPanel } from "@/components/meta-lead-ads/meta-lead-ads-panel"
+import { canViewMetaLeadAds } from "@/lib/meta-lead-ads"
 
 type DealerOption = {
   id: string
@@ -285,9 +287,15 @@ const normalizeName = (value?: string) =>
     .toLowerCase()
     .replace(/\s+/g, " ")
 
-export function HrWorkspace({ embedded = false }: { embedded?: boolean }) {
+export function HrWorkspace({
+  embedded = false,
+  requestedTab,
+}: {
+  embedded?: boolean
+  requestedTab?: string
+}) {
   const router = useRouter()
-  const { isAuthenticated, role, logout, access } = useAuth()
+  const { isAuthenticated, role, logout, access, authReady, dealer, hrUser, accountManager, visitor } = useAuth()
   const { toast } = useToast()
   const [dealers, setDealers] = useState<DealerOption[]>([])
   const [selectedDealerIds, setSelectedDealerIds] = useState<string[]>([])
@@ -296,7 +304,7 @@ export function HrWorkspace({ embedded = false }: { embedded?: boolean }) {
   const [csvFileName, setCsvFileName] = useState("")
   const [isLoadingDealers, setIsLoadingDealers] = useState(false)
   const [isAssigning, setIsAssigning] = useState(false)
-  const [activeTab, setActiveTab] = useState("assignment")
+  const [activeTab, setActiveTab] = useState(requestedTab || "assignment")
   const [realtimeTick, setRealtimeTick] = useState(0)
   const [uploadedLeadBatches, setUploadedLeadBatches] = useState<UploadedLeadBatch[]>([])
   const [isLoadingUploadedBatches, setIsLoadingUploadedBatches] = useState(false)
@@ -686,7 +694,12 @@ export function HrWorkspace({ embedded = false }: { embedded?: boolean }) {
   }
 
   useEffect(() => {
+    if (requestedTab) setActiveTab(requestedTab)
+  }, [requestedTab])
+
+  useEffect(() => {
     if (embedded) return
+    if (!authReady) return
     if (!isAuthenticated) {
       router.push("/login")
       return
@@ -694,7 +707,7 @@ export function HrWorkspace({ embedded = false }: { embedded?: boolean }) {
     if (role !== "hr" && !canOpenSection(access, role, "hr")) {
       router.push(getPostLoginPath(access.length ? access : []))
     }
-  }, [embedded, isAuthenticated, role, access, router])
+  }, [embedded, authReady, isAuthenticated, role, access, router])
 
   useEffect(() => {
     const loadDealers = async () => {
@@ -1590,7 +1603,7 @@ export function HrWorkspace({ embedded = false }: { embedded?: boolean }) {
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-          <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 h-auto gap-1 rounded-xl border border-violet-100 bg-gradient-to-r from-orange-50/70 via-white to-sky-50/70 p-1 shadow-sm [&_[data-slot=tabs-trigger]]:font-semibold [&_[data-slot=tabs-trigger]]:border [&_[data-slot=tabs-trigger]]:border-transparent">
+          <TabsList className="grid w-full grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 h-auto gap-1 rounded-xl border border-violet-100 bg-gradient-to-r from-orange-50/70 via-white to-sky-50/70 p-1 shadow-sm [&_[data-slot=tabs-trigger]]:font-semibold [&_[data-slot=tabs-trigger]]:border [&_[data-slot=tabs-trigger]]:border-transparent">
             <TabsTrigger
               value="assignment"
               className="text-xs sm:text-sm text-orange-800/80 data-[state=active]:!bg-orange-100 data-[state=active]:!text-orange-800 data-[state=active]:!border-orange-200"
@@ -1615,6 +1628,18 @@ export function HrWorkspace({ embedded = false }: { embedded?: boolean }) {
             >
               Dealer Actions
             </TabsTrigger>
+            {canViewMetaLeadAds({
+              role,
+              username: dealer?.username || hrUser?.username || accountManager?.username || visitor?.username,
+              access,
+            }) ? (
+              <TabsTrigger
+                value="meta-lead-ads"
+                className="text-xs sm:text-sm text-sky-800/80 data-[state=active]:!bg-sky-100 data-[state=active]:!text-sky-800 data-[state=active]:!border-sky-200"
+              >
+                Meta Lead Ads
+              </TabsTrigger>
+            ) : null}
           </TabsList>
 
           <TabsContent value="assignment" className="space-y-4">
@@ -1724,6 +1749,10 @@ export function HrWorkspace({ embedded = false }: { embedded?: boolean }) {
               realtimeTick={realtimeTick}
               onSyncComplete={() => setRealtimeTick((t) => t + 1)}
             />
+          </TabsContent>
+
+          <TabsContent value="meta-lead-ads" className="space-y-4">
+            <MetaLeadAdsPanel />
           </TabsContent>
 
           <TabsContent value="uploaded-data">

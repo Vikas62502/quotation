@@ -4420,6 +4420,26 @@ export const api = {
   },
   },
 
+  // Meta Lead Ads — stored forms/leads for HR and Admin. Uses the shared authenticated client.
+  metaLeadAds: {
+    getPageAuth: async () => {
+      return apiRequest("/meta/page-auth")
+    },
+    getLeadForms: async () => {
+      return apiRequest("/meta/lead-forms")
+    },
+    getFormLeads: async (formId: string, params?: { page?: number; limit?: number }) => {
+      const safeFormId = encodeURIComponent(String(formId || "").trim())
+      const queryParams = new URLSearchParams()
+      queryParams.set("page", String(params?.page ?? 1))
+      queryParams.set("limit", String(params?.limit ?? 20))
+      return apiRequest(`/meta/lead-forms/${safeFormId}/leads?${queryParams.toString()}`)
+    },
+    syncLeads: async () => {
+      return apiRequest("/meta/sync-leads", { method: "POST" })
+    },
+  },
+
   // Admin APIs
   admin: {
     callingActions: {
