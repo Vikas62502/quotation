@@ -289,3 +289,18 @@ Checklist
 
 **Copy-paste:** `BACKEND_OFFICE_OUTSIDE.ts` · REQUIRED **§DB** · HANDOFF **§97**
 
+---
+
+## Update — Dec 10 2026: Admin **PI Upload** (under Project Estimated Cost)
+
+**Frontend (shipped):** Admin → More → **PI Upload** (below Project Estimated Cost) — customer + dealer/vendor + PI only for:
+- dealer quotations **Sent to installer**, and
+- Office Outside **Sent to Outside**.
+
+Upload still hits the same QT / OO PI routes (`POST /quotations/:id/pi-upload`, `POST /admin/office-outside/:id/pi-upload`). Backend must echo:
+- QT lists: `installationReadyForInstaller` + `piUploadUrls` + customer/dealer
+- OO lists: `sentToOutsideAt` + `piUploadUrls` + customer/vendor
+- Optional lean queue: `GET /admin/pi-upload-queue`
+
+**Copy-paste:** `BACKEND_ACCOUNTS_PI_UPLOAD_TAB.ts` · REQUIRED **§DD** · HANDOFF **§99**
+

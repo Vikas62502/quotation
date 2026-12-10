@@ -142,6 +142,11 @@ function looksLikeS3ObjectKey(value: string): boolean {
   return (
     value.startsWith("quotation-documents/") ||
     value.startsWith("visits/") ||
+    value.startsWith("visit-documents/") ||
+    value.startsWith("visit-media/") ||
+    value.startsWith("row-diagram/") ||
+    value.startsWith("rowDiagram/") ||
+    value.startsWith("geotag/") ||
     value.startsWith("photos/") ||
     value.startsWith("uploads/")
   )

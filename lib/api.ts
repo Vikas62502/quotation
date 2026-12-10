@@ -5448,13 +5448,19 @@ export const api = {
 
   /**
    * 4-digit admin OTP (Kamlesh / Sunil / HR). Stored 30 min on server.
-   * `purpose`: "approve" (default) | "file_login_unlock" — same format, different value/scope.
+   * `purpose`: "approve" (default) | "file_login_unlock" | "accounts_profit_unlock" | …
    */
   approvalOtp: {
     send: async (payload: {
       quotationId: string
       recipient?: "kamlesh" | "sunil" | "hr" | "assignee" | "visitor"
-      purpose?: "approve" | "file_login_unlock" | "metering_step" | "visit_action" | "installation_submit"
+      purpose?:
+        | "approve"
+        | "file_login_unlock"
+        | "accounts_profit_unlock"
+        | "metering_step"
+        | "visit_action"
+        | "installation_submit"
       /** `metering_step` / `installation_submit`: user (with Metering / Installation access) who receives the SMS. Server resolves the mobile from the user record. */
       recipientUserId?: string
       recipientUsername?: string
@@ -5494,7 +5500,13 @@ export const api = {
     verify: async (payload: {
       quotationId: string
       otp: string
-      purpose?: "approve" | "file_login_unlock" | "metering_step" | "visit_action" | "installation_submit"
+      purpose?:
+        | "approve"
+        | "file_login_unlock"
+        | "accounts_profit_unlock"
+        | "metering_step"
+        | "visit_action"
+        | "installation_submit"
       visitId?: string
     }) => {
       return apiRequest("/approval-otp/verify", {
@@ -5566,9 +5578,14 @@ export const api = {
           `/quotations/${quotationId}/documents/view-url?url=${encoded}`,
           `/quotations/${quotationId}/documents/presign-url?url=${encoded}`,
           `/admin/quotations/${quotationId}/documents/view-url?url=${encoded}`,
+          `/quotations/${quotationId}/visits/media/view-url?url=${encoded}`,
         )
       }
-      endpoints.push(`/media/presign-url?url=${encoded}`, `/files/presigned-url?url=${encoded}`)
+      endpoints.push(
+        `/media/presign-url?url=${encoded}`,
+        `/files/presigned-url?url=${encoded}`,
+        `/media/public-url?url=${encoded}`,
+      )
 
       for (const endpoint of endpoints) {
         try {

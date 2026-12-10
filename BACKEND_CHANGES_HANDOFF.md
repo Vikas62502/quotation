@@ -1935,6 +1935,7 @@ Emit `backend:mutation` with `path` containing `visit` when visit status changes
 | `unit` | `feet` or `cm` |
 | `rowDiagramImage` / `row_diagram_image` | **Public or signed HTTPS URL** (not raw S3 path that 403s) |
 | `meterImage` / `meter_image` | Same |
+| `geotagImage` / `geotag_image` | **Visitor person / geotag** — public or signed HTTPS (never `images[0]`) |
 | `images` / `siteImages` / `completionImages` | Array of accessible image URLs |
 | `completionDetails` / `siteDimensions` | Optional nested mirrors of above |
 
@@ -1943,7 +1944,7 @@ Emit `backend:mutation` with `path` containing `visit` when visit status changes
 - `visitors[].visitorName` — not only `visitorId` UUID
 - `customer.firstName` / `lastName` on quotation join — avoid `N/A` in report list
 
-**Media:** Reuse **§U** (public/signed URLs) for visit upload URLs so row diagram / meter / site images open in browser.
+**Media:** Reuse **§U** (public/signed URLs) for visit upload URLs so row diagram / meter / **geotag** / site images open in browser. Dec 10 2026 follow-up: **§DE** / HANDOFF **§100** · `BACKEND_VISIT_COMPLETION_MEDIA_OPEN.ts`.
 
 ### QA
 
@@ -5162,3 +5163,56 @@ inventorybackend is already patched — **redeploy** if live still rejects HDGI 
 5. `:id` accepts `OO-*` and UUID.
 
 **Copy-paste:** `BACKEND_OFFICE_OUTSIDE.ts` (CHANGELOG Dec 9 2026 PI) · `BACKEND_ACCOUNT_PI_UPLOAD.md` · REQUIRED **§DB**
+
+---
+
+## 98. Accounts Cost of site / Profit unlock OTP (**§DC**) — Dec 10 2026
+
+**Frontend (shipped):** Accounts Payments — Cost of site / Profit blurred. **Unlock all** (toolbar) or **single unlock** (row / Manage unlock icon) → OTP to Kamlesh Sir / Sunil Sir / HR. After verify: all rows or one customer. Stays open while active; **1 min idle** (or Lock profit) re-locks. Excel masked for locked rows.
+
+**Backend (same for Unlock all and single unlock):**
+
+1. `purpose` / `otpPurpose` = `accounts_profit_unlock` on `POST /approval-otp/send` + `/verify`.
+2. `quotationId` = `ACCOUNTS-SITE-PROFIT` (sentinel — skip quotation FK). Do **not** require the customer QT/OO id on OTP.
+3. Recipients + phones same as approve OTP (Kamlesh / Sunil / HR).
+4. 4-digit OTP, 30 min TTL, never return OTP digits.
+5. No new route for single vs all — SPA chooses which amounts to reveal after verify.
+
+**Copy-paste:** `BACKEND_ACCOUNTS_PROFIT_UNLOCK_OTP.ts` · REQUIRED **§DC** · related `BACKEND_APPROVAL_OTP.ts` / `BACKEND_FILE_LOGIN_UNLOCK_OTP.ts`
+
+---
+
+## 99. Admin PI Upload under Project Estimated Cost (**§DD**) — Dec 10 2026
+
+**Frontend (shipped):** Admin → More → **PI Upload** (below Project Estimated Cost). Customer + dealer/vendor + PI only for **Sent to installer** (QT) or **Sent to Outside** (OO). Not on Account Management. FE: `components/admin-pi-upload-panel.tsx`.
+
+**Backend (must):**
+
+1. Keep `POST /quotations/:id/pi-upload` and `POST /admin/office-outside/:id/pi-upload` (§DB) — append + `replacePiUploads`.
+2. Admin/approved QT list GET echo: `installationReadyForInstaller`, `piUploadUrls`/`piUploadUrl`, customer + dealer name/mobile.
+3. OO sent/outside list GET echo: `sentToOutsideAt`, `piUploadUrls`/`piUploadUrl`, customerName, mobile, outsideVendorName.
+4. Auth on uploads (+ optional queue): `admin` | `superadmin` | `account-management`.
+
+**Backend (optional):** `GET /admin/pi-upload-queue` lean A∪B rows (`source`, customer/dealer, flags, `piUploadUrls`). FE currently client-filters existing lists.
+
+**Accept:** installer-ready QT + Outside OO appear; upload/remove survives refresh; OO uploads hit OO route not `/quotations/:id`.
+
+**Copy-paste:** `BACKEND_ACCOUNTS_PI_UPLOAD_TAB.ts` · REQUIRED **§DD** · related `BACKEND_ACCOUNT_PI_UPLOAD.md` · **§DB**
+
+---
+
+## 100. Admin Completion details — Row diagram + Visitor geotag open (**§DE**) — Dec 10 2026
+
+**Frontend (shipped):** Admin → Visitor Reports → Details → Completion details shows **Row diagram**, **Meter**, **Visitor geotag (person image)**, and site images. FE resolves via `toPublicOpenHref` + `/media/presign-url` (and quotation view-url fallbacks). Files: `components/admin-visit-details-dialog.tsx`, `lib/visit-details.ts`.
+
+**Backend (must):**
+
+1. Persist distinct `rowDiagramImage`, `meterImage`, `geotagImage`, `images[]` — never substitute `images[0]` for geotag/meter/row diagram.
+2. `GET` visits by quotation (admin) echo all four as **browser-openable https** (CDN public or SigV4 presigned ≥ 1h) — not raw private S3 / bare keys.
+3. `POST /visits/:id/upload` for `field=rowDiagramImage|geotagImage|meterImage|images` returns openable `{ url }`.
+4. `PATCH /visits/:id/complete` accepts `geotagImage` / `existingGeotagImage` (+ row diagram existing fields) and echoes them.
+5. Optional but recommended: `GET /media/presign-url?url=` (or quotation `documents/view-url`) for private objects.
+
+**Accept:** After visitor complete, Admin Details opens row diagram + visitor geotag; hard refresh still works; photos stay distinct.
+
+**Copy-paste:** `BACKEND_VISIT_COMPLETION_MEDIA_OPEN.ts` · REQUIRED **§DE** · related `BACKEND_VISIT_METER_GEOTAG.ts`

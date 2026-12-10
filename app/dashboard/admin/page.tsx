@@ -156,6 +156,13 @@ const AdminProjectEstimatedCost = dynamic(
     })),
   { ssr: false, loading: AdminPanelChunkFallback },
 )
+const AdminPiUploadPanel = dynamic(
+  () =>
+    import("@/components/admin-pi-upload-panel").then((m) => ({
+      default: m.AdminPiUploadPanel,
+    })),
+  { ssr: false, loading: AdminPanelChunkFallback },
+)
 const AdminProductNeededPanel = dynamic(
   () =>
     import("@/components/admin-product-needed-panel").then((m) => ({
@@ -9953,6 +9960,7 @@ export default function AdminPanelPage() {
                     <SelectItem value="catalog__price_set">Catalog — Price set</SelectItem>
                     <SelectItem value="catalog__pricing">Catalog — System pricing</SelectItem>
                     <SelectItem value="project-estimated-cost">Project Estimated Cost</SelectItem>
+                    <SelectItem value="pi-upload">PI Upload</SelectItem>
                 </>
               </SelectContent>
             </Select>
@@ -10021,7 +10029,7 @@ export default function AdminPanelPage() {
                   variant="ghost"
                   size="icon"
                   aria-label="More sections"
-                  title="Customer Journey, Accounts, Customers, HR, Catalog, Project Estimated Cost, Subvendor"
+                  title="Customer Journey, Accounts, Customers, HR, Catalog, Project Estimated Cost, PI Upload, Subvendor"
                   className={cn(
                     "h-auto min-h-12 w-11 shrink-0 rounded-xl border border-orange-100/80 bg-gradient-to-b from-white to-orange-50/70 shadow-sm text-orange-700 hover:text-orange-900 hover:bg-orange-50",
                     (activeTab === "customer-journey" ||
@@ -10030,6 +10038,7 @@ export default function AdminPanelPage() {
                       activeTab === "hr" ||
                       activeTab === "catalog" ||
                       activeTab === "project-estimated-cost" ||
+                      activeTab === "pi-upload" ||
                       activeTab === "subvendor") &&
                       "bg-orange-100 text-orange-800 border-orange-200/80",
                   )}
@@ -10073,6 +10082,12 @@ export default function AdminPanelPage() {
                   className={cn(activeTab === "project-estimated-cost" && "bg-accent")}
                 >
                   Project Estimated Cost
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => onAdminDesktopTabChange("pi-upload")}
+                  className={cn(activeTab === "pi-upload" && "bg-accent")}
+                >
+                  PI Upload
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onSelect={() => onAdminDesktopTabChange("subvendor")}
@@ -15058,6 +15073,13 @@ export default function AdminPanelPage() {
           <TabsContent value="project-estimated-cost" className="space-y-6">
             <div className={cn(ADMIN_PASTEL.teal, "p-4 sm:p-5")}>
               <AdminProjectEstimatedCost />
+            </div>
+          </TabsContent>
+
+          {/* PI Upload — Sent to installer / Sent to Outside only */}
+          <TabsContent value="pi-upload" className="space-y-6">
+            <div className={cn(ADMIN_PASTEL.teal, "p-4 sm:p-5")}>
+              <AdminPiUploadPanel />
             </div>
           </TabsContent>
 

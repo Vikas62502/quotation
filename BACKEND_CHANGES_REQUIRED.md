@@ -7865,3 +7865,60 @@ Honor `includeMedia=false` / `includeVisits=false`, lean list projection, always
 6. Copy-paste handler: `uploadOfficeOutsidePi` in `BACKEND_OFFICE_OUTSIDE.ts`.
 
 ---
+
+## §DC — Accounts Cost of site / Profit unlock OTP — Dec 10 2026
+
+**Status: frontend shipped** — HANDOFF **§98** · `BACKEND_ACCOUNTS_PROFIT_UNLOCK_OTP.ts`
+
+| Item | Detail |
+|------|--------|
+| Endpoints | Existing `POST /approval-otp/send` + `POST /approval-otp/verify` |
+| `purpose` / `otpPurpose` | `accounts_profit_unlock` |
+| `quotationId` | Sentinel **`ACCOUNTS-SITE-PROFIT`** — skip `quotations` FK |
+| Recipients | `kamlesh` `9269666646` · `sunil` `9251666646` · `hr` `9251005610` |
+| OTP | 4 digits, 30 min, unique `(quotation_id, purpose)`, never echo digits |
+| SMS context | `accounts cost of site unlock` |
+| Auth | `account-management` \| `admin` \| `superadmin` |
+| Unlock all vs single row | **SPA only** after the same verify — no extra BE route / no per-row OTP id |
+| Idle lock | SPA-only (1 min) — **no** backend lock route |
+
+**Copy-paste:** `BACKEND_ACCOUNTS_PROFIT_UNLOCK_OTP.ts` · related `BACKEND_APPROVAL_OTP.ts` / `BACKEND_FILE_LOGIN_UNLOCK_OTP.ts`
+
+---
+
+## §DD — Admin PI Upload (under Project Estimated Cost; sent to installer / Outside only) — Dec 10 2026
+
+**Status: frontend shipped** — HANDOFF **§99** · `BACKEND_ACCOUNTS_PI_UPLOAD_TAB.ts` · `components/admin-pi-upload-panel.tsx`
+
+| # | Deliverable |
+|---|-------------|
+| **A** | Echo `installationReadyForInstaller` on admin/approved QT lists |
+| **B** | Echo `piUploadUrls[]` + `piUploadUrl` on those QT rows |
+| **C** | Echo customer + dealer name/mobile on QT rows |
+| **D** | Echo `sentToOutsideAt` + `piUploadUrls` on OO sent/outside lists |
+| **E** | Echo OO customerName, mobile, outsideVendorName |
+| **F** | Keep `POST /quotations/:id/pi-upload` + `POST /admin/office-outside/:id/pi-upload` (append + replace) |
+| **G** | Auth: `admin` \| `superadmin` \| `account-management` |
+| **H** | Optional: `GET /admin/pi-upload-queue` lean A∪B list |
+
+**Copy-paste:** `BACKEND_ACCOUNTS_PI_UPLOAD_TAB.ts` · related `BACKEND_ACCOUNT_PI_UPLOAD.md` · **§DB**
+
+---
+
+## §DE — Admin Completion details: Row diagram + Visitor geotag openable — Dec 10 2026
+
+**Status: frontend shipped** — HANDOFF **§100** · `BACKEND_VISIT_COMPLETION_MEDIA_OPEN.ts` · `components/admin-visit-details-dialog.tsx`
+
+| # | Deliverable |
+|---|-------------|
+| **A** | Distinct columns: `rowDiagramImage`, `meterImage`, `geotagImage`, `images[]` |
+| **B** | Never fall back geotag/meter/rowDiagram ← `images[0]` |
+| **C** | Admin visit GET echoes all four as openable **https** (CDN or SigV4 ≥ 1h) |
+| **D** | `POST /visits/:id/upload` returns openable `{ url }` for those fields |
+| **E** | `PATCH /visits/:id/complete` accepts + echoes geotag / row diagram existing fields |
+| **F** | Optional: `GET /media/presign-url?url=` (or quotation documents view-url) |
+
+**Copy-paste:** `BACKEND_VISIT_COMPLETION_MEDIA_OPEN.ts` · related `BACKEND_VISIT_METER_GEOTAG.ts`
+
+---
+

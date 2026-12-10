@@ -1,7 +1,23 @@
 import { api } from "@/lib/api"
-import { normalizeMediaUrl } from "@/lib/media-url"
+import { normalizeMediaUrl, pickMediaUrlFromValue, toPublicOpenHref } from "@/lib/media-url"
 import type { Quotation } from "@/lib/quotation-context"
 import { extractVisitsFromApiResponse, normalizeVisitStatus, type VisitStatus } from "@/lib/visit-report"
+
+/** Resolve visit media whether API sends a string URL, S3 key, or `{ url|publicUrl|key }` object. */
+function resolveVisitMediaUrl(...candidates: unknown[]): string | undefined {
+  for (const candidate of candidates) {
+    if (candidate == null || candidate === "") continue
+    const picked =
+      typeof candidate === "object"
+        ? pickMediaUrlFromValue(candidate)
+        : typeof candidate === "string"
+          ? candidate.trim()
+          : undefined
+    const opened = toPublicOpenHref(picked ?? candidate) || normalizeMediaUrl(picked ?? candidate)
+    if (opened) return opened
+  }
+  return undefined
+}
 
 export interface VisitVisitorAssignment {
   visitorId: string
@@ -28,6 +44,8 @@ export interface VisitDetailRecord {
   unit?: "feet" | "cm"
   rowDiagramImage?: string
   meterImage?: string
+  /** Visitor geotag / person-at-site photo. */
+  geotagImage?: string
   images?: string[]
   visitors?: VisitVisitorAssignment[]
   customerName: string
@@ -75,16 +93,22 @@ const extractImageList = (visit: Record<string, unknown>): string[] => {
   sources.forEach((source) => {
     if (!Array.isArray(source)) return
     source.forEach((item) => {
-      const maybeUrl =
+      const normalized =
         typeof item === "string"
-          ? item
-          : (item as Record<string, unknown>)?.url ||
-            (item as Record<string, unknown>)?.s3Url ||
-            (item as Record<string, unknown>)?.s3_url ||
-            (item as Record<string, unknown>)?.location ||
-            (item as Record<string, unknown>)?.path ||
-            (item as Record<string, unknown>)?.key
-      const normalized = normalizeMediaUrl(maybeUrl)
+          ? resolveVisitMediaUrl(item)
+          : resolveVisitMediaUrl(
+              item,
+              (item as Record<string, unknown>)?.publicUrl,
+              (item as Record<string, unknown>)?.public_url,
+              (item as Record<string, unknown>)?.signedUrl,
+              (item as Record<string, unknown>)?.signed_url,
+              (item as Record<string, unknown>)?.url,
+              (item as Record<string, unknown>)?.s3Url,
+              (item as Record<string, unknown>)?.s3_url,
+              (item as Record<string, unknown>)?.location,
+              (item as Record<string, unknown>)?.path,
+              (item as Record<string, unknown>)?.key,
+            )
       if (normalized && !result.includes(normalized)) result.push(normalized)
     })
   })
@@ -173,25 +197,51 @@ export const mapVisitDetailFromApi = (
       dimensions.front_leg_feet,
     ),
     unit: (visit?.unit || dimensions.unit || completion.unit || "feet") as "feet" | "cm",
-    rowDiagramImage: normalizeMediaUrl(
-      visit?.rowDiagramImage ||
-        visit?.row_diagram_image ||
-        completion.rowDiagramImage ||
-        completion.row_diagram_image ||
-        documents.rowDiagramImage ||
-        documents.row_diagram_image ||
-        documents.rowDiagram ||
-        documents.row_diagram,
+    rowDiagramImage: resolveVisitMediaUrl(
+      visit?.rowDiagramImage,
+      visit?.row_diagram_image,
+      visit?.rowDiagram,
+      visit?.row_diagram,
+      visit?.rawDiagramImage,
+      visit?.raw_diagram_image,
+      completion.rowDiagramImage,
+      completion.row_diagram_image,
+      completion.rowDiagram,
+      completion.row_diagram,
+      documents.rowDiagramImage,
+      documents.row_diagram_image,
+      documents.rowDiagram,
+      documents.row_diagram,
+      documents.rawDiagramImage,
+      documents.raw_diagram_image,
     ),
-    meterImage: normalizeMediaUrl(
-      visit?.meterImage ||
-        visit?.meter_image ||
-        completion.meterImage ||
-        completion.meter_image ||
-        documents.meterImage ||
-        documents.meter_image ||
-        documents.meterPhoto ||
-        documents.meter_photo,
+    meterImage: resolveVisitMediaUrl(
+      visit?.meterImage,
+      visit?.meter_image,
+      completion.meterImage,
+      completion.meter_image,
+      documents.meterImage,
+      documents.meter_image,
+      documents.meterPhoto,
+      documents.meter_photo,
+    ),
+    geotagImage: resolveVisitMediaUrl(
+      visit?.geotagImage,
+      visit?.geotag_image,
+      visit?.visitorGeotagImage,
+      visit?.visitor_geotag_image,
+      visit?.visitorPersonImage,
+      visit?.visitor_person_image,
+      completion.geotagImage,
+      completion.geotag_image,
+      completion.visitorGeotagImage,
+      completion.visitor_geotag_image,
+      documents.geotagImage,
+      documents.geotag_image,
+      documents.visitorGeotagImage,
+      documents.visitor_geotag_image,
+      documents.visitorPersonImage,
+      documents.visitor_person_image,
     ),
     images: extractImageList(visit),
     visitors: (rawVisitors as Record<string, unknown>[])

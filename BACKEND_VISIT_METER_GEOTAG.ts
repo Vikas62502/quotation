@@ -27,5 +27,12 @@
  *   [ ] Restart API
  *   [ ] Upload different site + meter → refresh → URLs differ
  *   [ ] Upload geotag → stored and shown separately
+ *
+ * -----------------------------------------------------------------------------
+ * Update — Dec 10 2026: Admin Completion details openability (**§DE** / §100)
+ * -----------------------------------------------------------------------------
+ * Admin Details modal needs rowDiagramImage + geotagImage as **browser-openable**
+ * https (presigned or CDN), not private S3 object URLs that 403 in <img>.
+ * Full copy-paste: BACKEND_VISIT_COMPLETION_MEDIA_OPEN.ts
  * =============================================================================
  */

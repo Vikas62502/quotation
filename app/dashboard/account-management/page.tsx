@@ -29,6 +29,8 @@ import {
   Truck,
   Landmark,
   Receipt,
+  Lock,
+  Unlock,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { SolarLogo } from "@/components/solar-logo"
@@ -179,6 +181,18 @@ import {
 } from "@/lib/operational-install-queue"
 import { extractPiUploadUrls } from "@/lib/installation-public-images"
 import { toPublicOpenHref } from "@/lib/media-url"
+import {
+  APPROVAL_OTP_RECIPIENTS,
+  DEFAULT_APPROVAL_OTP_RECIPIENT,
+  approvalOtpRecipientLabel,
+  type ApprovalOtpRecipientKey,
+} from "@/lib/approval-otp-recipients"
+import {
+  ACCOUNTS_PROFIT_UNLOCK_IDLE_MS,
+  ACCOUNTS_PROFIT_UNLOCK_PURPOSE,
+  ACCOUNTS_PROFIT_UNLOCK_SCOPE_ID,
+  ACCOUNTS_PROFIT_UNLOCK_SESSION_KEY,
+} from "@/lib/accounts-profit-unlock"
 
 
 // Payment Phase Interface
@@ -666,6 +680,35 @@ function AccountsCol({
       ) : null}
       {children}
     </div>
+  )
+}
+
+/** Cost of site / Profit — blurred until OTP unlock. */
+function AccountsProfitMoney({
+  unlocked,
+  amount,
+  className,
+  size = "sm",
+}: {
+  unlocked: boolean
+  amount: number
+  className?: string
+  size?: "sm" | "lg" | "base"
+}) {
+  const formatted = `₹${Math.round(Number(amount) || 0).toLocaleString("en-IN")}`
+  return (
+    <span
+      className={cn(
+        "inline-block font-semibold tabular-nums transition-[filter]",
+        size === "lg" ? "text-lg" : size === "base" ? "text-base" : "text-sm",
+        !unlocked && "blur-[7px] select-none pointer-events-none",
+        className,
+      )}
+      aria-hidden={!unlocked}
+      title={unlocked ? undefined : "Unlock with OTP to view"}
+    >
+      {unlocked ? formatted : "₹••••••"}
+    </span>
   )
 }
 function accountsDueDateInputValue(raw?: string | null): string | null {
@@ -2355,6 +2398,24 @@ export default function AccountManagementPage() {
   const showAccountsSiteProfit = isAccountsAdminViewer && canWriteAccounts && !accountsReadOnly
   /** Actions (Manage / Send to installer) — Admin only. */
   const showAccountsActions = isAccountsAdminViewer
+
+  /** Cost of site / Profit unlock (OTP → Kamlesh / Sunil / HR). Idle 1 min → re-lock. */
+  const [accountsProfitUnlocked, setAccountsProfitUnlocked] = useState(false)
+  /** Per-row unlocks (quotation / OO ids) when not using Unlock all. */
+  const [accountsProfitUnlockedIds, setAccountsProfitUnlockedIds] = useState<Record<string, true>>(
+    {},
+  )
+  /** `"all"` = Unlock all; otherwise a single quotationId. */
+  const [accountsProfitUnlockTarget, setAccountsProfitUnlockTarget] = useState<"all" | string>("all")
+  const [accountsProfitUnlockOpen, setAccountsProfitUnlockOpen] = useState(false)
+  const [accountsProfitOtpRecipient, setAccountsProfitOtpRecipient] =
+    useState<ApprovalOtpRecipientKey>(DEFAULT_APPROVAL_OTP_RECIPIENT)
+  const [accountsProfitOtpCode, setAccountsProfitOtpCode] = useState("")
+  const [accountsProfitOtpSent, setAccountsProfitOtpSent] = useState(false)
+  const [accountsProfitOtpVerified, setAccountsProfitOtpVerified] = useState(false)
+  const [accountsProfitOtpSending, setAccountsProfitOtpSending] = useState(false)
+  const [accountsProfitOtpVerifying, setAccountsProfitOtpVerifying] = useState(false)
+  const accountsProfitLastActivityRef = useRef(Date.now())
   const permissionVisibleQuotations = useMemo(
     () =>
       filterQuotationsByWorkflowPermission(
@@ -2375,6 +2436,187 @@ export default function AccountManagementPage() {
       accountManager.email ||
       "Account Manager"
     : "Account Manager"
+
+  const touchAccountsProfitActivity = useCallback(() => {
+    accountsProfitLastActivityRef.current = Date.now()
+  }, [])
+
+  const isAccountsProfitRowUnlocked = useCallback(
+    (quotationId?: string | null) => {
+      if (accountsProfitUnlocked) return true
+      const id = String(quotationId || "").trim()
+      return Boolean(id && accountsProfitUnlockedIds[id])
+    },
+    [accountsProfitUnlocked, accountsProfitUnlockedIds],
+  )
+
+  const lockAccountsProfit = useCallback(() => {
+    setAccountsProfitUnlocked(false)
+    setAccountsProfitUnlockedIds({})
+    setAccountsProfitUnlockTarget("all")
+    setAccountsProfitUnlockOpen(false)
+    setAccountsProfitOtpSent(false)
+    setAccountsProfitOtpVerified(false)
+    setAccountsProfitOtpCode("")
+  }, [])
+
+  const openAccountsProfitUnlock = useCallback((target: "all" | string = "all") => {
+    setAccountsProfitUnlockTarget(target)
+    setAccountsProfitUnlockOpen(true)
+    setAccountsProfitOtpSent(false)
+    setAccountsProfitOtpVerified(false)
+    setAccountsProfitOtpCode("")
+    setAccountsProfitOtpRecipient(DEFAULT_APPROVAL_OTP_RECIPIENT)
+  }, [])
+
+  const handleSendAccountsProfitOtp = useCallback(async () => {
+    setAccountsProfitOtpSending(true)
+    try {
+      if (useApi) {
+        await api.approvalOtp.send({
+          quotationId: ACCOUNTS_PROFIT_UNLOCK_SCOPE_ID,
+          recipient: accountsProfitOtpRecipient,
+          purpose: ACCOUNTS_PROFIT_UNLOCK_PURPOSE,
+        })
+      } else {
+        const otp = String(Math.floor(1000 + Math.random() * 9000))
+        sessionStorage.setItem(
+          ACCOUNTS_PROFIT_UNLOCK_SESSION_KEY,
+          JSON.stringify({ otp, expiresAt: Date.now() + 30 * 60 * 1000 }),
+        )
+        toast({
+          title: "OTP (local mode)",
+          description: `Use ${otp} — SMS is skipped without API.`,
+        })
+      }
+      setAccountsProfitOtpSent(true)
+      setAccountsProfitOtpVerified(false)
+      setAccountsProfitOtpCode("")
+      const recipient = APPROVAL_OTP_RECIPIENTS.find((r) => r.key === accountsProfitOtpRecipient)
+      toast({
+        title: "OTP sent",
+        description: recipient
+          ? `Sent to ${recipient.label} (${recipient.mobileNumber}). Valid 30 minutes.`
+          : "OTP sent. Valid 30 minutes.",
+      })
+    } catch (error) {
+      toast({
+        title: "Could not send OTP",
+        description: error instanceof ApiError ? error.message : "SMS failed. Try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setAccountsProfitOtpSending(false)
+    }
+  }, [accountsProfitOtpRecipient, toast, useApi])
+
+  const handleVerifyAccountsProfitOtp = useCallback(async () => {
+    const otpTrim = accountsProfitOtpCode.trim()
+    if (!accountsProfitOtpSent) {
+      toast({
+        title: "Send OTP first",
+        description: "Choose Kamlesh / Sunil / HR and send the OTP, then verify.",
+        variant: "destructive",
+      })
+      return
+    }
+    if (!/^\d{4}$/.test(otpTrim)) {
+      toast({
+        title: "Enter 4-digit OTP",
+        description: "OTP must be the 4-digit code sent by SMS.",
+        variant: "destructive",
+      })
+      return
+    }
+    setAccountsProfitOtpVerifying(true)
+    try {
+      if (useApi) {
+        await api.approvalOtp.verify({
+          quotationId: ACCOUNTS_PROFIT_UNLOCK_SCOPE_ID,
+          otp: otpTrim,
+          purpose: ACCOUNTS_PROFIT_UNLOCK_PURPOSE,
+        })
+      } else {
+        const raw = sessionStorage.getItem(ACCOUNTS_PROFIT_UNLOCK_SESSION_KEY)
+        const parsed = raw ? (JSON.parse(raw) as { otp?: string; expiresAt?: number }) : null
+        if (!parsed?.otp || !parsed.expiresAt || parsed.expiresAt < Date.now()) {
+          sessionStorage.removeItem(ACCOUNTS_PROFIT_UNLOCK_SESSION_KEY)
+          throw new ApiError("OTP expired. Please send a new OTP.", "VAL_OTP")
+        }
+        if (parsed.otp !== otpTrim) {
+          throw new ApiError("Incorrect OTP", "VAL_OTP")
+        }
+        sessionStorage.removeItem(ACCOUNTS_PROFIT_UNLOCK_SESSION_KEY)
+      }
+      setAccountsProfitOtpVerified(true)
+      touchAccountsProfitActivity()
+      if (accountsProfitUnlockTarget === "all") {
+        setAccountsProfitUnlocked(true)
+        setAccountsProfitUnlockedIds({})
+        toast({
+          title: "Unlocked all",
+          description: `Cost of site & Profit unlocked for all rows · ${approvalOtpRecipientLabel(accountsProfitOtpRecipient)}. Locks after 1 min idle.`,
+        })
+      } else {
+        const rowId = String(accountsProfitUnlockTarget || "").trim()
+        setAccountsProfitUnlockedIds((prev) => (rowId ? { ...prev, [rowId]: true } : prev))
+        toast({
+          title: "Row unlocked",
+          description: `Cost of site & Profit unlocked for this customer · ${approvalOtpRecipientLabel(accountsProfitOtpRecipient)}. Locks after 1 min idle.`,
+        })
+      }
+      setAccountsProfitUnlockOpen(false)
+    } catch (error) {
+      setAccountsProfitOtpVerified(false)
+      toast({
+        title: "OTP verification failed",
+        description: error instanceof ApiError ? error.message : "Incorrect or expired OTP.",
+        variant: "destructive",
+      })
+    } finally {
+      setAccountsProfitOtpVerifying(false)
+    }
+  }, [
+    accountsProfitOtpCode,
+    accountsProfitOtpRecipient,
+    accountsProfitOtpSent,
+    accountsProfitUnlockTarget,
+    toast,
+    touchAccountsProfitActivity,
+    useApi,
+  ])
+
+  const hasAnyAccountsProfitUnlock =
+    accountsProfitUnlocked || Object.keys(accountsProfitUnlockedIds).length > 0
+
+  useEffect(() => {
+    if (!hasAnyAccountsProfitUnlock) return
+    const onActivity = () => {
+      accountsProfitLastActivityRef.current = Date.now()
+    }
+    const events: Array<keyof WindowEventMap> = [
+      "pointerdown",
+      "keydown",
+      "mousemove",
+      "scroll",
+      "touchstart",
+      "wheel",
+    ]
+    for (const ev of events) window.addEventListener(ev, onActivity, { passive: true })
+    const timer = window.setInterval(() => {
+      if (Date.now() - accountsProfitLastActivityRef.current >= ACCOUNTS_PROFIT_UNLOCK_IDLE_MS) {
+        lockAccountsProfit()
+        toast({
+          title: "Cost of site & Profit locked",
+          description: "No activity for 1 minute. Unlock again with OTP.",
+        })
+      }
+    }, 5000)
+    return () => {
+      for (const ev of events) window.removeEventListener(ev, onActivity)
+      window.clearInterval(timer)
+    }
+  }, [hasAnyAccountsProfitUnlock, lockAccountsProfit, toast])
 
   const getStoredPaymentPlans = (): Record<string, any> => {
     try {
@@ -4229,18 +4471,20 @@ export default function AccountManagementPage() {
         payment.statusApprovedAt ? formatAdminDateOnly(payment.statusApprovedAt) : "",
         getPaymentOriginalSubtotal(payment),
         ...(showAccountsSiteProfit
-          ? [
-              getAccountsTableSiteCost(
-                payment,
-                getLedgerAmounts(subvendorLedgerMap, payment.quotationId),
-                isOfficeInsideDealer(payment.dealerId),
-              ),
-              getAccountsTableProfit(
-                payment,
-                getLedgerAmounts(subvendorLedgerMap, payment.quotationId),
-                isOfficeInsideDealer(payment.dealerId),
-              ),
-            ]
+          ? isAccountsProfitRowUnlocked(payment.quotationId)
+            ? [
+                getAccountsTableSiteCost(
+                  payment,
+                  getLedgerAmounts(subvendorLedgerMap, payment.quotationId),
+                  isOfficeInsideDealer(payment.dealerId),
+                ),
+                getAccountsTableProfit(
+                  payment,
+                  getLedgerAmounts(subvendorLedgerMap, payment.quotationId),
+                  isOfficeInsideDealer(payment.dealerId),
+                ),
+              ]
+            : ["••••••", "••••••"]
           : []),
         loanAmt,
         cashAmt,
@@ -6232,6 +6476,31 @@ export default function AccountManagementPage() {
                       <Download className="w-3.5 h-3.5" />
                       Download Excel
                     </Button>
+                    {showAccountsSiteProfit ? (
+                      hasAnyAccountsProfitUnlock ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-9 gap-1.5 w-full sm:w-auto border-amber-300 text-amber-950"
+                          onClick={lockAccountsProfit}
+                        >
+                          <Lock className="w-3.5 h-3.5" />
+                          Lock profit
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="default"
+                          size="sm"
+                          className="h-9 gap-1.5 w-full sm:w-auto bg-emerald-700 hover:bg-emerald-800"
+                          onClick={() => openAccountsProfitUnlock("all")}
+                        >
+                          <Unlock className="w-3.5 h-3.5" />
+                          Unlock all
+                        </Button>
+                      )
+                    ) : null}
                   </div>
                 </div>
                 {!isLoading && permissionScopedCustomerPayments.length > 0 && (
@@ -6318,16 +6587,24 @@ export default function AccountManagementPage() {
                           <IndianRupee className="w-3.5 h-3.5 text-emerald-700" />
                         </div>
                         <div className="min-w-0">
-                          <p className="text-[11px] font-medium text-foreground/70 leading-tight">Total Profit</p>
-                          <p
-                            className={`text-base font-bold truncate leading-tight ${
-                              paymentDashboardStats.totalProfit >= 0
-                                ? "text-emerald-700"
-                                : "text-red-700"
-                            }`}
-                          >
-                            ₹{paymentDashboardStats.totalProfit.toLocaleString()}
+                          <p className="text-[11px] font-medium text-foreground/70 leading-tight">
+                            Total Profit
+                            {!accountsProfitUnlocked ? (
+                              <span className="ml-1 text-[9px] font-normal text-muted-foreground">
+                                · locked
+                              </span>
+                            ) : null}
                           </p>
+                          <AccountsProfitMoney
+                            unlocked={accountsProfitUnlocked}
+                            amount={paymentDashboardStats.totalProfit}
+                            size="base"
+                            className={
+                              paymentDashboardStats.totalProfit >= 0
+                                ? "text-emerald-700 font-bold"
+                                : "text-red-700 font-bold"
+                            }
+                          />
                           <p className="text-[10px] text-muted-foreground leading-tight">
                             Subtotal − cost of site
                           </p>
@@ -6753,10 +7030,27 @@ export default function AccountManagementPage() {
                                     ledger,
                                     isOfficeInsideDealer(payment.dealerId),
                                   )
+                                  const rowUnlocked = isAccountsProfitRowUnlocked(payment.quotationId)
                                   return (
-                                <p className="text-sm font-semibold tabular-nums">
-                                  ₹{rowSiteCost.toLocaleString("en-IN")}
-                                </p>
+                                    <div className="flex items-center gap-1 min-w-0">
+                                      <AccountsProfitMoney
+                                        unlocked={rowUnlocked}
+                                        amount={rowSiteCost}
+                                      />
+                                      {!rowUnlocked ? (
+                                        <button
+                                          type="button"
+                                          className="shrink-0 inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                                          title="Unlock this row (OTP)"
+                                          aria-label="Unlock cost of site for this customer"
+                                          onClick={() =>
+                                            openAccountsProfitUnlock(payment.quotationId)
+                                          }
+                                        >
+                                          <Unlock className="w-3.5 h-3.5" />
+                                        </button>
+                                      ) : null}
+                                    </div>
                                   )
                                 })()}
                               </AccountsCol>
@@ -6769,17 +7063,30 @@ export default function AccountManagementPage() {
                                     ledger,
                                     isOfficeInsideDealer(payment.dealerId),
                                   )
+                                  const rowUnlocked = isAccountsProfitRowUnlocked(payment.quotationId)
                                   return (
-                                <p
-                                  className={cn(
-                                    "text-sm font-semibold tabular-nums",
-                                    rowProfit >= 0
-                                      ? "text-emerald-700"
-                                      : "text-rose-700",
-                                  )}
-                                >
-                                  ₹{rowProfit.toLocaleString("en-IN")}
-                                </p>
+                                    <div className="flex items-center gap-1 min-w-0">
+                                      <AccountsProfitMoney
+                                        unlocked={rowUnlocked}
+                                        amount={rowProfit}
+                                        className={
+                                          rowProfit >= 0 ? "text-emerald-700" : "text-rose-700"
+                                        }
+                                      />
+                                      {!rowUnlocked ? (
+                                        <button
+                                          type="button"
+                                          className="shrink-0 inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                                          title="Unlock this row (OTP)"
+                                          aria-label="Unlock profit for this customer"
+                                          onClick={() =>
+                                            openAccountsProfitUnlock(payment.quotationId)
+                                          }
+                                        >
+                                          <Unlock className="w-3.5 h-3.5" />
+                                        </button>
+                                      ) : null}
+                                    </div>
                                   )
                                 })()}
                               </AccountsCol>
@@ -6943,6 +7250,143 @@ export default function AccountManagementPage() {
           </TabsContent>
         </Tabs>
       </main>
+
+      {/* Unlock Cost of site / Profit (OTP → Kamlesh / Sunil / HR) */}
+      <Dialog
+        open={accountsProfitUnlockOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAccountsProfitUnlockOpen(false)
+            setAccountsProfitOtpCode("")
+            setAccountsProfitOtpSent(false)
+            setAccountsProfitOtpVerified(false)
+          } else {
+            setAccountsProfitUnlockOpen(true)
+          }
+        }}
+      >
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              {accountsProfitUnlockTarget === "all"
+                ? "Unlock all Cost of site & Profit"
+                : "Unlock this customer"}
+            </DialogTitle>
+            <DialogDescription>
+              OTP goes to Kamlesh Sir, Sunil Sir, or HR.
+              {accountsProfitUnlockTarget === "all"
+                ? " Unlocks Cost of site & Profit for every row."
+                : " Unlocks Cost of site & Profit for this customer only."}{" "}
+              Stays open while you work; locks after 1 minute of no activity.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-3 rounded-lg border border-orange-200/80 bg-orange-50/50 p-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold text-foreground">OTP verification</p>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                    Verify to unlock all Cost of site &amp; Profit columns
+                  </p>
+                </div>
+                {accountsProfitOtpVerified ? (
+                  <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 shrink-0">
+                    Verified
+                  </Badge>
+                ) : null}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="accounts-profit-otp-recipient">Send OTP to</Label>
+                <Select
+                  value={accountsProfitOtpRecipient}
+                  onValueChange={(v) => {
+                    setAccountsProfitOtpRecipient(v as ApprovalOtpRecipientKey)
+                    setAccountsProfitOtpSent(false)
+                    setAccountsProfitOtpVerified(false)
+                    setAccountsProfitOtpCode("")
+                  }}
+                  disabled={accountsProfitOtpVerified}
+                >
+                  <SelectTrigger id="accounts-profit-otp-recipient">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {APPROVAL_OTP_RECIPIENTS.map((r) => (
+                      <SelectItem key={r.key} value={r.key}>
+                        {r.label} · {r.mobileNumber}
+                        {r.hint ? ` (${r.hint})` : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={accountsProfitOtpSending || accountsProfitOtpVerified}
+                  onClick={() => void handleSendAccountsProfitOtp()}
+                >
+                  {accountsProfitOtpSending
+                    ? "Sending…"
+                    : accountsProfitOtpSent
+                      ? "Resend OTP"
+                      : "Send OTP"}
+                </Button>
+                {accountsProfitOtpSent && !accountsProfitOtpVerified ? (
+                  <span className="text-[11px] text-muted-foreground self-center">
+                    OTP sent — enter code below
+                  </span>
+                ) : null}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="accounts-profit-otp-code">Enter OTP</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="accounts-profit-otp-code"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={accountsProfitOtpCode}
+                    onChange={(e) => {
+                      setAccountsProfitOtpCode(e.target.value.replace(/\D/g, "").slice(0, 4))
+                      if (accountsProfitOtpVerified) setAccountsProfitOtpVerified(false)
+                    }}
+                    placeholder="4-digit OTP"
+                    className="font-mono tracking-widest"
+                    autoComplete="one-time-code"
+                    disabled={accountsProfitOtpVerified}
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={
+                      accountsProfitOtpVerifying ||
+                      accountsProfitOtpVerified ||
+                      !accountsProfitOtpSent
+                    }
+                    onClick={() => void handleVerifyAccountsProfitOtp()}
+                  >
+                    {accountsProfitOtpVerifying
+                      ? "Verifying…"
+                      : accountsProfitOtpVerified
+                        ? "Verified"
+                        : "Verify OTP"}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              variant="outline"
+              onClick={() => setAccountsProfitUnlockOpen(false)}
+            >
+              Cancel
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Payment filters modal */}
       <Dialog open={paymentFiltersOpen} onOpenChange={setPaymentFiltersOpen}>
@@ -8359,9 +8803,27 @@ export default function AccountManagementPage() {
                         activeSiteAdditionTotal
                       return (
                         <>
-                          <p className="text-lg font-semibold tabular-nums">
-                            ₹{liveSiteCost.toLocaleString("en-IN")}
-                          </p>
+                          <div className="flex items-center gap-2">
+                            <AccountsProfitMoney
+                              unlocked={isAccountsProfitRowUnlocked(activePayment.quotationId)}
+                              amount={liveSiteCost}
+                              size="lg"
+                            />
+                            {!isAccountsProfitRowUnlocked(activePayment.quotationId) ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 gap-1 text-[11px]"
+                                onClick={() =>
+                                  openAccountsProfitUnlock(activePayment.quotationId)
+                                }
+                              >
+                                <Unlock className="w-3 h-3" />
+                                Unlock
+                              </Button>
+                            ) : null}
+                          </div>
                           <p className="text-[11px] text-muted-foreground mt-0.5">
                             PI + others + expenses
                           </p>
@@ -8376,16 +8838,33 @@ export default function AccountManagementPage() {
                         normalVendorSiteCost(amountsFromLedgerDrafts(subvendorLedgerDrafts)) +
                         activeSiteAdditionTotal
                       const liveProfit = getPaymentSiteProfit(activePayment, liveSiteCost)
+                      const rowUnlocked = isAccountsProfitRowUnlocked(activePayment.quotationId)
                       return (
                         <>
-                          <p
-                            className={cn(
-                              "text-lg font-semibold tabular-nums",
-                              liveProfit >= 0 ? "text-emerald-700" : "text-rose-700",
-                            )}
-                          >
-                            ₹{liveProfit.toLocaleString("en-IN")}
-                          </p>
+                          <div className="flex items-center gap-2">
+                            <AccountsProfitMoney
+                              unlocked={rowUnlocked}
+                              amount={liveProfit}
+                              size="lg"
+                              className={
+                                liveProfit >= 0 ? "text-emerald-700" : "text-rose-700"
+                              }
+                            />
+                            {!rowUnlocked ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 gap-1 text-[11px]"
+                                onClick={() =>
+                                  openAccountsProfitUnlock(activePayment.quotationId)
+                                }
+                              >
+                                <Unlock className="w-3 h-3" />
+                                Unlock
+                              </Button>
+                            ) : null}
+                          </div>
                           <p className="text-[11px] text-muted-foreground mt-0.5">
                             Subtotal − cost of site
                           </p>
@@ -8621,42 +9100,56 @@ export default function AccountManagementPage() {
                           <>
                             <div className="min-w-0">
                               <p className="text-[11px] font-medium text-muted-foreground">Cost of site vendor</p>
-                              <p className="text-sm font-semibold tabular-nums">
-                                ₹{vendorCost.toLocaleString("en-IN")}
-                              </p>
+                              <AccountsProfitMoney
+                                unlocked={isAccountsProfitRowUnlocked(activePayment.quotationId)}
+                                amount={vendorCost}
+                              />
                               <p className="text-[10px] text-muted-foreground">
                                 PI + file + GST + others + expenses
                               </p>
                             </div>
                             <div className="min-w-0">
                               <p className="text-[11px] font-medium text-muted-foreground">Profit vendor</p>
-                              <p
-                                className={cn(
-                                  "text-sm font-semibold tabular-nums",
-                                  vendorProfit >= 0 ? "text-emerald-700" : "text-rose-700",
-                                )}
-                              >
-                                ₹{vendorProfit.toLocaleString("en-IN")}
-                              </p>
+                              <AccountsProfitMoney
+                                unlocked={isAccountsProfitRowUnlocked(activePayment.quotationId)}
+                                amount={vendorProfit}
+                                className={
+                                  vendorProfit >= 0 ? "text-emerald-700" : "text-rose-700"
+                                }
+                              />
                               <p className="text-[10px] text-muted-foreground">Subtotal − cost of site vendor</p>
                             </div>
                             <div className="min-w-0">
                               <p className="text-[11px] font-medium text-muted-foreground">Cost of site</p>
-                              <p className="text-sm font-semibold tabular-nums">
-                                ₹{tableCost.toLocaleString("en-IN")}
-                              </p>
+                              <div className="flex items-center gap-1">
+                                <AccountsProfitMoney
+                                  unlocked={isAccountsProfitRowUnlocked(activePayment.quotationId)}
+                                  amount={tableCost}
+                                />
+                                {!isAccountsProfitRowUnlocked(activePayment.quotationId) ? (
+                                  <button
+                                    type="button"
+                                    className="shrink-0 inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
+                                    title="Unlock this customer (OTP)"
+                                    onClick={() =>
+                                      openAccountsProfitUnlock(activePayment.quotationId)
+                                    }
+                                  >
+                                    <Unlock className="w-3.5 h-3.5" />
+                                  </button>
+                                ) : null}
+                              </div>
                               <p className="text-[10px] text-muted-foreground">PI + others + expenses</p>
                             </div>
                             <div className="min-w-0">
                               <p className="text-[11px] font-medium text-muted-foreground">Profit</p>
-                              <p
-                                className={cn(
-                                  "text-sm font-semibold tabular-nums",
-                                  tableProfit >= 0 ? "text-emerald-700" : "text-rose-700",
-                                )}
-                              >
-                                ₹{tableProfit.toLocaleString("en-IN")}
-                              </p>
+                              <AccountsProfitMoney
+                                unlocked={isAccountsProfitRowUnlocked(activePayment.quotationId)}
+                                amount={tableProfit}
+                                className={
+                                  tableProfit >= 0 ? "text-emerald-700" : "text-rose-700"
+                                }
+                              />
                               <p className="text-[10px] text-muted-foreground">Subtotal − cost of site</p>
                             </div>
                           </>
