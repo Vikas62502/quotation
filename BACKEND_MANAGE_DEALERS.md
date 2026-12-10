@@ -71,6 +71,7 @@ Each row must include:
 1. Accept ids from **any** of those tables if quotation-eligible.
 2. Reject inactive / no-quotation → `400` / `VAL_001`.
 3. Calling queue must resolve leads for that assignee id even if `role` is `visitor` (**L6**).
+4. Resolve `dealer_<uuid>`, bare UUID, and username (Dec 10 2026 **§DF** · `BACKEND_HR_ASSIGN_LEADS_CSV.ts`). Parse JSON `dealerIds` as an array.
 
 FE already merges client-side; BE must return the union (or allow HR to read visitors/ops) and enforce on save.
 

@@ -7893,13 +7893,18 @@ Honor `includeMedia=false` / `includeVisits=false`, lean list projection, always
 | # | Deliverable |
 |---|-------------|
 | **A** | Echo `installationReadyForInstaller` on admin/approved QT lists |
-| **B** | Echo `piUploadUrls[]` + `piUploadUrl` on those QT rows |
+| **B** | Echo `piUploadUrls[]` + `piUploadUrl` as openable https (CDN or SigV4 ≥ 1h) |
 | **C** | Echo customer + dealer name/mobile on QT rows |
 | **D** | Echo `sentToOutsideAt` + `piUploadUrls` on OO sent/outside lists |
 | **E** | Echo OO customerName, mobile, outsideVendorName |
 | **F** | Keep `POST /quotations/:id/pi-upload` + `POST /admin/office-outside/:id/pi-upload` (append + replace) |
 | **G** | Auth: `admin` \| `superadmin` \| `account-management` |
 | **H** | Optional: `GET /admin/pi-upload-queue` lean A∪B list |
+| **I** | Echo **PI amount** `pi` on `GET /admin/subvendors/ledger` |
+| **J** | Echo **PI amount** `pi` on `GET /admin/office-outside/ledger` (OO rows) |
+| **K** | PATCH ledger `pi` (INR ≥ 0) without wiping other amount fields |
+| **L** | Optional echo `pi` on quotation / OO list rows |
+| **M** | View already-uploaded PI → public https in new tab; `/media/presign-url` for private files |
 
 **Copy-paste:** `BACKEND_ACCOUNTS_PI_UPLOAD_TAB.ts` · related `BACKEND_ACCOUNT_PI_UPLOAD.md` · **§DB**
 
@@ -7919,6 +7924,26 @@ Honor `includeMedia=false` / `includeVisits=false`, lean list projection, always
 | **F** | Optional: `GET /media/presign-url?url=` (or quotation documents view-url) |
 
 **Copy-paste:** `BACKEND_VISIT_COMPLETION_MEDIA_OPEN.ts` · related `BACKEND_VISIT_METER_GEOTAG.ts`
+
+---
+
+## §DF — HR Assign Leads CSV + dealer id resolve — Dec 10 2026
+
+**Status: frontend shipped** — HANDOFF **§101** · `BACKEND_HR_ASSIGN_LEADS_CSV.ts` · `app/dashboard/hr/page.tsx`
+
+| # | Deliverable |
+|---|-------------|
+| **A** | Parse `dealerIds[]`, repeated `dealerIds`, or JSON string as an array |
+| **B** | Resolve dealer by id, UUID, `dealer_<uuid>`, and username |
+| **C** | Accept quotation-access dealers / visitors / ops |
+| **D** | Treat `isActive` null as active |
+| **E** | Parse Contact No. / Mobile aliases; 10-digit mobiles |
+| **F** | Read multipart `file` or `csvFile` |
+| **G** | UTF-8 BOM + comma/tab CSV |
+| **H** | Upload stays `active_cap` with 1 lead per dealer |
+| **I** | Manage dealers pool replace uses the same resolve |
+
+**Copy-paste:** `BACKEND_HR_ASSIGN_LEADS_CSV.ts` · related `BACKEND_ASSIGN_UNASSIGNED.ts` · `BACKEND_MANAGE_DEALERS.md`
 
 ---
 

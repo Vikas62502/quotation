@@ -216,13 +216,21 @@ export async function patchHrLeadsUploadDealers(req, res, db) {
 
     const uniqueIncoming = Array.from(new Set(incoming))
     for (const dealerId of uniqueIncoming) {
-      const dealer = await db.dealers.findById(dealerId)
+      // Resolve dealers.id / users.id / username, with or without "dealer_" prefix.
+      // See BACKEND_HR_ASSIGN_LEADS_CSV.ts §DF.
+      const stripped = String(dealerId).replace(/^dealer_/i, "")
+      const prefixed = /^dealer_/i.test(dealerId) ? dealerId : `dealer_${dealerId}`
+      const dealer =
+        (await db.dealers.findById(dealerId)) ||
+        (await db.dealers.findById(stripped)) ||
+        (await db.dealers.findById(prefixed)) ||
+        (db.users?.findById ? await db.users.findById(dealerId) : null) ||
+        (db.users?.findById ? await db.users.findById(stripped) : null) ||
+        (db.users?.findOne ? await db.users.findOne({ where: { username: dealerId } }) : null)
       const active =
         dealer &&
-        (dealer.isActive === true ||
-          dealer.is_active === true ||
-          String(dealer.status || "").toLowerCase() === "active" ||
-          dealer.status == null)
+        dealer.isActive !== false &&
+        dealer.is_active !== false
       if (!dealer || !active) {
         return res.status(400).json({
           success: false,

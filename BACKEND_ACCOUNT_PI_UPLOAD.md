@@ -297,9 +297,12 @@ Checklist
 - dealer quotations **Sent to installer**, and
 - Office Outside **Sent to Outside**.
 
-Upload still hits the same QT / OO PI routes (`POST /quotations/:id/pi-upload`, `POST /admin/office-outside/:id/pi-upload`). Backend must echo:
-- QT lists: `installationReadyForInstaller` + `piUploadUrls` + customer/dealer
-- OO lists: `sentToOutsideAt` + `piUploadUrls` + customer/vendor
+Upload still hits the same QT / OO PI routes (`POST /quotations/:id/pi-upload`, `POST /admin/office-outside/:id/pi-upload`). Backend must:
+- Echo QT lists: `installationReadyForInstaller` + `piUploadUrls` (openable https) + customer/dealer
+- Echo OO lists: `sentToOutsideAt` + `piUploadUrls` + customer/vendor
+- Echo **PI amount** `pi` from Accounts ledger on GET ledger lists
+- Persist PATCH ledger `pi` from the Admin PI Upload panel
+- View uploaded PI → public/CDN/presigned URL in a new tab
 - Optional lean queue: `GET /admin/pi-upload-queue`
 
 **Copy-paste:** `BACKEND_ACCOUNTS_PI_UPLOAD_TAB.ts` · REQUIRED **§DD** · HANDOFF **§99**

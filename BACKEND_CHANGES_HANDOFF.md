@@ -5184,18 +5184,20 @@ inventorybackend is already patched — **redeploy** if live still rejects HDGI 
 
 ## 99. Admin PI Upload under Project Estimated Cost (**§DD**) — Dec 10 2026
 
-**Frontend (shipped):** Admin → More → **PI Upload** (below Project Estimated Cost). Customer + dealer/vendor + PI only for **Sent to installer** (QT) or **Sent to Outside** (OO). Not on Account Management. FE: `components/admin-pi-upload-panel.tsx`.
+**Frontend (shipped):** Admin → More → **PI Upload** (below Project Estimated Cost). Customer + dealer/vendor + **PI amount** + PI for **Sent to installer** (QT) or **Sent to Outside** (OO). Not on Account Management. FE: `components/admin-pi-upload-panel.tsx`.
 
 **Backend (must):**
 
 1. Keep `POST /quotations/:id/pi-upload` and `POST /admin/office-outside/:id/pi-upload` (§DB) — append + `replacePiUploads`.
-2. Admin/approved QT list GET echo: `installationReadyForInstaller`, `piUploadUrls`/`piUploadUrl`, customer + dealer name/mobile.
-3. OO sent/outside list GET echo: `sentToOutsideAt`, `piUploadUrls`/`piUploadUrl`, customerName, mobile, outsideVendorName.
+2. Admin/approved QT list GET echo: `installationReadyForInstaller`, `piUploadUrls`/`piUploadUrl` (openable https), customer + dealer name/mobile.
+3. OO sent/outside list GET echo: `sentToOutsideAt`, `piUploadUrls`/`piUploadUrl` (openable https), customerName, mobile, outsideVendorName.
 4. Auth on uploads (+ optional queue): `admin` | `superadmin` | `account-management`.
+5. **PI amount:** echo `pi` on `GET /admin/subvendors/ledger` and `GET /admin/office-outside/ledger`; PATCH `pi` (INR ≥ 0) without wiping other amounts. Same field as Accounts Manage PI amount.
+6. Already-uploaded PI **View** → public https URL in a new tab (CDN / presign). Prefer `/media/presign-url`.
 
-**Backend (optional):** `GET /admin/pi-upload-queue` lean A∪B rows (`source`, customer/dealer, flags, `piUploadUrls`). FE currently client-filters existing lists.
+**Backend (optional):** `GET /admin/pi-upload-queue` lean A∪B rows (`source`, customer/dealer, flags, `piUploadUrls`, `pi`). FE currently client-filters existing lists.
 
-**Accept:** installer-ready QT + Outside OO appear; upload/remove survives refresh; OO uploads hit OO route not `/quotations/:id`.
+**Accept:** installer-ready QT + Outside OO appear; upload/remove survives refresh; OO uploads hit OO route not `/quotations/:id`; PI amount matches Accounts Manage; View opens public URL in new tab.
 
 **Copy-paste:** `BACKEND_ACCOUNTS_PI_UPLOAD_TAB.ts` · REQUIRED **§DD** · related `BACKEND_ACCOUNT_PI_UPLOAD.md` · **§DB**
 
@@ -5216,3 +5218,22 @@ inventorybackend is already patched — **redeploy** if live still rejects HDGI 
 **Accept:** After visitor complete, Admin Details opens row diagram + visitor geotag; hard refresh still works; photos stay distinct.
 
 **Copy-paste:** `BACKEND_VISIT_COMPLETION_MEDIA_OPEN.ts` · REQUIRED **§DE** · related `BACKEND_VISIT_METER_GEOTAG.ts`
+
+---
+
+## 101. HR Assign Leads CSV + dealer id resolve (**§DF**) — Dec 10 2026
+
+**Frontend (shipped):** HR Assignment → Select Dealers → Assign Leads. Sends `file` + `csvFile`, `dealerIds[]`, canonical CSV headers, and retries dealer UUID / `dealer_` prefix / username. FE: `app/dashboard/hr/page.tsx`, `lib/api.ts` `uploadLeadsCsv`.
+
+**Backend (must):**
+
+1. Parse `dealerIds` from array fields **or** JSON string (do not look up the JSON text as one id).
+2. Resolve `dealer_<uuid>`, bare UUID, `users.id`, and username; include quotation-access visitors/ops.
+3. `isActive !== false` is active.
+4. Parse Contact No. / Mobile aliases so valid FE rows are not `LEAD_002`.
+5. Read `file` or `csvFile`. Keep upload `active_cap` at 1 lead per dealer.
+6. Manage dealers replace uses the same resolve.
+
+**Accept:** Assign Leads with Nikhil Singh (`dealer_<uuid>`) creates the batch; CSV with Contact No. inserts rows; 1 active lead per dealer.
+
+**Copy-paste:** `BACKEND_HR_ASSIGN_LEADS_CSV.ts` · REQUIRED **§DF** · related `BACKEND_ASSIGN_UNASSIGNED.ts` · `BACKEND_MANAGE_DEALERS.md`

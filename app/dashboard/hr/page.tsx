@@ -373,14 +373,22 @@ export function HrWorkspace({ embedded = false }: { embedded?: boolean }) {
       if (!prev || score(row) >= score(prev)) byUsername.set(key, row)
     }
 
-    const result = Array.from(byUsername.values())
-    const usedIds = new Set(result.map((d) => d.id))
+    const merged = Array.from(byUsername.values())
+    const usedIds = new Set(merged.map((d) => d.id))
     for (const row of orphans) {
       if (usedIds.has(row.id)) continue
       usedIds.add(row.id)
-      result.push(row)
+      merged.push(row)
     }
-    return result
+
+    const byId = new Map<string, DealerOption>()
+    for (const row of merged) {
+      const id = String(row.id || "").trim()
+      if (!id) continue
+      const prev = byId.get(id)
+      if (!prev || score(row) >= score(prev)) byId.set(id, row)
+    }
+    return Array.from(byId.values())
   }
 
   const getLocalDealers = (): DealerOption[] => {
@@ -981,6 +989,19 @@ export function HrWorkspace({ embedded = false }: { embedded?: boolean }) {
       const result = await api.hr.uploadLeadsCsv(csvFile, selectedDealerIds, {
         assignmentMode: HR_UPLOAD_ASSIGNMENT_MODE,
         activeLimitPerDealer: DEFAULT_ACTIVE_LIMIT,
+        dealerUsernames: selectedDealerIds
+          .map((id) => dealers.find((d) => d.id === id)?.username || "")
+          .filter(Boolean),
+        parsedRows: csvRows.map((row) => ({
+          name: row.name,
+          mobile: row.mobile,
+          altMobile: row.altMobile,
+          kNumber: row.kNumber,
+          address: row.address,
+          customerNote: row.customerNote,
+          city: row.city,
+          state: row.state,
+        })),
       })
       const parsed = Number(result?.parsed || result?.total || csvRows.length)
       const created = Number(result?.created || result?.inserted || 0)
@@ -1644,9 +1665,9 @@ export function HrWorkspace({ embedded = false }: { embedded?: boolean }) {
                   </p>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                    {quotationDealers.map((dealer) => (
+                    {quotationDealers.map((dealer, index) => (
                       <label
-                        key={dealer.id}
+                        key={`${dealer.id}-${dealer.username || dealer.email || index}`}
                         className={cn(
                           "flex items-center gap-2 rounded-xl border px-3 py-2 cursor-pointer transition-colors shadow-sm",
                           selectedDealerIds.includes(dealer.id)
@@ -2273,9 +2294,9 @@ export function HrWorkspace({ embedded = false }: { embedded?: boolean }) {
                     No dealers with Dealer access. Enable Dealer in Admin → Users.
                   </p>
                 ) : (
-                  quotationDealers.map((dealer) => (
+                  quotationDealers.map((dealer, index) => (
                     <label
-                      key={dealer.id}
+                      key={`${dealer.id}-${dealer.username || dealer.email || index}`}
                       className="flex items-center gap-2 rounded-md border border-border/60 px-3 py-2 cursor-pointer hover:bg-muted/40"
                     >
                       <Checkbox

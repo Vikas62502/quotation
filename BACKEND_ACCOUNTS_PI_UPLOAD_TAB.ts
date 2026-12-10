@@ -12,15 +12,27 @@
  *   A) Dealer QT already **Sent to installer**
  *      (`installationReadyForInstaller` / `installation_ready_for_installer`)
  *   B) Office Outside **Sent to Outside** (`sentToOutsideAt` / `sent_to_outside_at`)
- * Each row: customer name+mobile, dealer/vendor name+mobile, PI upload only.
+ * Each row: customer name+mobile, dealer/vendor name+mobile, **PI amount**, PI upload.
  *
  * Upload routes (reuse — do NOT invent new upload paths):
  *   QT  → POST /quotations/:id/pi-upload
  *   OO  → POST /admin/office-outside/:id/pi-upload   (§DB)
  *
+ * PI amount is the Accounts ledger field **`pi`** (same as Manage → Accounts amounts).
+ * FE loads:
+ *   GET /admin/subvendors/ledger              (dealer QT)
+ *   GET /admin/office-outside/ledger          (OO)
+ * and saves with:
+ *   PATCH /admin/subvendors/ledger/:quotationId   { pi }
+ *   PATCH /admin/office-outside/ledger/:id        { pi }  (OO rows)
+ *
+ * View of already-uploaded PI: FE opens **public** URL in a new tab
+ * (CDN / SigV4 presign ≥ 1h). Needs media/presign helpers (same as §DE).
+ *
  * Priority for BE:
- *   1) Reliable flags + piUploadUrls on existing list GETs (required)
- *   2) Optional lean queue GET /admin/pi-upload-queue (nice-to-have)
+ *   1) Reliable flags + piUploadUrls + PI amount (ledger.pi) on list GETs
+ *   2) Openable https for uploaded PI files
+ *   3) Optional lean queue GET /admin/pi-upload-queue
  * =============================================================================
  */
 
@@ -29,6 +41,10 @@ export const ADMIN_PI_UPLOAD = {
   optionalQueueAlias: "/account-management/pi-upload-queue",
   quotationPiUpload: "/quotations/:id/pi-upload",
   officeOutsidePiUpload: "/admin/office-outside/:id/pi-upload",
+  dealerLedgerGet: "/admin/subvendors/ledger",
+  dealerLedgerPatch: "/admin/subvendors/ledger/:quotationId",
+  officeOutsideLedgerGet: "/admin/office-outside/ledger",
+  officeOutsideLedgerPatch: "/admin/office-outside/ledger/:id",
 }
 
 /* -------------------------------------------------------------------------- */
@@ -39,13 +55,18 @@ export const ADMIN_PI_UPLOAD = {
 | # | Deliverable | If missing |
 |---|-------------|------------|
 | A | Echo `installationReadyForInstaller` (+ snake) on admin/approved QT lists | PI Upload empty for dealer files |
-| B | Echo `piUploadUrls[]` + `piUploadUrl` on those QT rows | View links vanish after refresh |
+| B | Echo `piUploadUrls[]` + `piUploadUrl` as **openable https** (CDN or SigV4 ≥ 1h) | View opens private S3 / Access Denied |
 | C | Echo customer name/mobile + dealer name/mobile on QT rows | Blank customer/dealer cells |
 | D | Echo `sentToOutsideAt` + `piUploadUrls` on OO sent/outside lists | Outside files missing / no PI |
 | E | Echo OO customerName, mobile, outsideVendorName (+ vendor mobile if stored) | Blank OO row |
-| F | Keep POST QT + OO pi-upload working (append + replacePiUploads) | Upload/Remove toast fails |
-| G | Auth: admin \| superadmin \| account-management on queue + uploads | 403 on Admin panel |
+| F | Keep POST QT + OO pi-upload working (append + replacePiUploads); URLs openable | Upload/Remove toast fails |
+| G | Auth: admin \| superadmin \| account-management on queue + uploads + ledger | 403 on Admin panel |
 | H | Optional GET /admin/pi-upload-queue returning A∪B lean rows | FE still works via client filter |
+| I | Echo **PI amount** `pi` on GET /admin/subvendors/ledger (all QT rows) | PI amount shows 0 after refresh |
+| J | Echo **PI amount** `pi` on GET /admin/office-outside/ledger (OO rows) | OO PI amount shows 0 after refresh |
+| K | PATCH ledger `pi` without wiping other amount fields | Accounts Manage PI amount stale |
+| L | Optional echo `pi` on quotation / OO list rows | Extra round-trip if ledger GET fails |
+| M | GET /media/presign-url?url= (or quotation documents/view-url) for private PI files | View opens Access Denied |
 */
 
 /* -------------------------------------------------------------------------- */
@@ -64,8 +85,9 @@ export const ADMIN_PI_UPLOAD = {
  *     customer: { firstName, lastName, mobile } | customerName, customerMobile,
  *     dealer:   { firstName, lastName, mobile } | dealerName, dealerMobile,
  *     installationReadyForInstaller: true,          // or installation_ready_for_installer
- *     piUploadUrls: ["https://…"],                  // or pi_upload_urls
- *     piUploadUrl: "https://…"                      // first url; or pi_upload_url
+ *     piUploadUrls: ["https://…"],                  // or pi_upload_urls  — public/presigned
+ *     piUploadUrl: "https://…",                     // first url; or pi_upload_url
+ *     pi: 180000                                    // optional; same as Accounts PI amount
  *   }
  *
  * Filter rule FE uses:
@@ -106,10 +128,11 @@ function quotationListEchoForPiUpload(row /* Quotation */) {
  *   {
  *     id: "OO-…" | uuid,
  *     customerName, mobile,
- *     outsideVendorName, outsideVendorMobile?,   // vendor mobile optional
+ *     outsideVendorName, outsideVendorMobile?,
  *     sentToOutsideAt: "ISO-8601",
  *     piUploadUrls: ["https://…"],
- *     piUploadUrl: "https://…"
+ *     piUploadUrl: "https://…",
+ *     pi: 180000                                  // optional
  *   }
  */
 
@@ -146,12 +169,73 @@ function officeOutsideListEchoForPiUpload(row /* OfficeOutside */) {
  * Response (both):
  *   { success: true, data: { id, piUploadUrls, piUploadUrl } }
  *
+ * URLs in the response MUST be the same openable https as GET list.
+ *
  * Remove/sync: FE may POST with zero files + replacePiUploads=true +
  * existingPiUploadUrlsJson=[kept…]  (or PATCH same path with body).
  */
 
 /* -------------------------------------------------------------------------- */
-/* 4) Optional lean queue                                                      */
+/* 4) PI amount (Accounts ledger field `pi`)                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * This is the **same PI amount** Accounts types in Manage (Accounts amounts).
+ * FE shows it on Admin PI Upload and PATCHes `pi` on blur / Enter.
+ *
+ * Load (FE):
+ *   GET /admin/subvendors/ledger          → map keyed by quotation id
+ *   GET /admin/office-outside/ledger      → map keyed by OO id
+ * Each ledger row:
+ *   { quotationId|recordId, pi, proposal, fileCharges, gstCharges, others, … }
+ *
+ * Save (FE on blur):
+ *   PATCH /admin/subvendors/ledger/:quotationId     body { pi, pi: number }
+ *   PATCH /admin/office-outside/ledger/:id          body { pi }
+ *
+ * Persist `pi` as INR integer ≥ 0. Do **not** wipe proposal / fileCharges /
+ * gstCharges / others / costOfSite / loan / cash / received / remaining.
+ *
+ * Also upsert localStorage `adminSubvendorLedger` so Accounts Manage stays in sync.
+ *
+ * Optional echo on quotation / OO list rows: `pi` (or piCharges / pi_charges).
+ * FE prefers ledger GET; list echo is fallback if ledger GET is empty.
+ */
+
+/* Example PATCH body FE sends:
+ *
+ *   { "pi": 180000 }
+ *
+ * Response:
+ *   { success: true, data: { quotationId|recordId, pi: 180000, …other amounts } }
+ */
+
+/* -------------------------------------------------------------------------- */
+/* 5) Public URL for already-uploaded PI (View → new tab)                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Admin PI Upload **View** resolves public/CDN/presigned URL, then opens in a new tab.
+ *
+ * Requirements:
+ *   - piUploadUrls must be browser-openable **https** (not private S3 / bare key)
+ *   - Prefer public CDN or SigV4 presign TTL ≥ 1 hour
+ *   - Do not return AccessDenied XML as the “document”
+ *
+ * FE tries (in order) for private objects:
+ *   GET /quotations/:id/documents/view-url?url=
+ *   GET /quotations/:id/documents/presign-url?url=
+ *   GET /admin/quotations/:id/documents/view-url?url=
+ *   GET /quotations/:id/visits/media/view-url?url=
+ *   GET /media/presign-url?url=
+ *   GET /files/presigned-url?url=
+ *   GET /media/public-url?url=
+ *
+ * Implement at least GET /media/presign-url (visit media §DE).
+ */
+
+/* -------------------------------------------------------------------------- */
+/* 6) Optional lean queue                                                      */
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -170,11 +254,12 @@ function officeOutsideListEchoForPiUpload(row /* OfficeOutside */) {
  *       id: "QT-…" | "OO-…",
  *       source: "quotation" | "office_outside",
  *       customerName, customerMobile,
- *       dealerName, dealerMobile,          // vendor name/mobile for OO
+ *       dealerName, dealerMobile,
  *       sentToInstaller?: boolean,
  *       sentToOutside?: boolean,
  *       piUploadUrls: string[],
- *       piUploadUrl?: string | null
+ *       piUploadUrl?: string | null,
+ *       pi?: number | null
  *     }
  *   ]
  * }
@@ -228,9 +313,12 @@ async function buildPiUploadQueue({ search = "" } = {}) {
 /*
 1. Admin → PI Upload shows dealer files after Accounts “Sent to installer”.
 2. Same panel shows OO files after Accounts “Sent to Outside”.
-3. Upload PI on a QT row → refresh still shows View link(s).
+3. Upload PI on a QT row → refresh still shows View link(s) as public URLs in a new tab.
 4. Upload PI on an OO-… row → hits OO route, not /quotations/:id.
 5. Remove PI → list stays correct after refresh (replacePiUploads).
 6. Customer + dealer/vendor name and mobile populated on every row.
-7. No ledger / profit / installment fields required for this surface.
+7. PI amount field appears; value matches Accounts Manage PI amount for that file.
+8. Changing PI amount on Admin PI Upload persists; Accounts Manage shows the same `pi`.
+9. View on already-uploaded PI opens a public https URL in a new tab (not Access Denied).
+10. No ledger totals / profit / installments required beyond the PI amount field.
 */

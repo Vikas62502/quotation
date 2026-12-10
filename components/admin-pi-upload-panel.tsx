@@ -13,10 +13,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useToast } from "@/hooks/use-toast"
 import { api, ApiError } from "@/lib/api"
 import { formatPersonName } from "@/lib/name-display"
 import { extractPiUploadUrls } from "@/lib/installation-public-images"
+import {
+  ledgerPatchToApiBody,
+  parseLedgerAmountInput,
+  pickLedgerMapFromApi,
+  readSubvendorLedger,
+  upsertLedgerAmounts,
+} from "@/lib/admin-subvendor-ledger"
 import { toPublicOpenHref } from "@/lib/media-url"
 import {
   extractQuotationListFromApiResponse,
@@ -43,6 +51,21 @@ type PiUploadRow = {
   sentToInstaller: boolean
   sentToOutside: boolean
   piUrls: string[]
+  piAmount: number
+}
+
+function piAmountFromLedger(
+  map: Record<string, { pi?: number }>,
+  id: string,
+  fallback?: number,
+): number {
+  const stored = map[id]?.pi
+  if (typeof stored === "number" && Number.isFinite(stored)) return stored
+  return typeof fallback === "number" && Number.isFinite(fallback) ? fallback : 0
+}
+
+function piAmountLabel(amount: number): string {
+  return amount > 0 ? String(amount) : ""
 }
 
 function safeDecodeLabel(label: string): string {
@@ -102,11 +125,16 @@ export function AdminPiUploadPanel() {
   const useApi = process.env.NEXT_PUBLIC_USE_API !== "false"
   const [search, setSearch] = useState("")
   const [dealerFilter, setDealerFilter] = useState("all")
+  const [listTab, setListTab] = useState<"uploaded" | "not-uploaded">("not-uploaded")
   const [loading, setLoading] = useState(true)
   const [rows, setRows] = useState<PiUploadRow[]>([])
   const [uploadingId, setUploadingId] = useState<string | null>(null)
   const [piUrlsById, setPiUrlsById] = useState<Record<string, string[]>>({})
+  const [piAmountDrafts, setPiAmountDrafts] = useState<Record<string, string>>({})
+  const [piAmountSavingId, setPiAmountSavingId] = useState<string | null>(null)
+  const [openingKey, setOpeningKey] = useState<string | null>(null)
   const piLocalNamesRef = useRef<Record<string, string>>({})
+  const piAmountSavedRef = useRef<Record<string, number>>({})
 
   const reload = useCallback(async () => {
     setLoading(true)
@@ -115,7 +143,7 @@ export function AdminPiUploadPanel() {
       const next: PiUploadRow[] = []
 
       if (useApi) {
-        const [qtRes, ooSent, ooOutside] = await Promise.all([
+        const [qtRes, ooSent, ooOutside, dealerLedgerRes, ooLedgerRes] = await Promise.all([
           api.quotations
             .getWorkflowDashboardList({
               status: "approved",
@@ -128,7 +156,13 @@ export function AdminPiUploadPanel() {
             .catch(() => null),
           fetchOfficeOutsideSentRecordsFromApi().catch(() => [] as OfficeOutsideRecord[]),
           fetchOfficeOutsideVendorOutsideRecordsFromApi().catch(() => [] as OfficeOutsideRecord[]),
+          api.admin.subvendors.ledger.getAll().catch(() => null),
+          api.admin.officeOutside.ledger.getAll().catch(() => null),
         ])
+
+        const localLedger = readSubvendorLedger()
+        const dealerLedger = { ...localLedger, ...pickLedgerMapFromApi(dealerLedgerRes) }
+        const ooLedger = { ...localLedger, ...pickLedgerMapFromApi(ooLedgerRes) }
 
         const list = extractQuotationListFromApiResponse(qtRes)
         for (const raw of list) {
@@ -139,6 +173,7 @@ export function AdminPiUploadPanel() {
           const customer = customerFromQuotation(flat)
           const dealer = dealerFromQuotation(flat)
           const piUrls = extractPiUploadUrls(flat)
+          const ledgerAmount = piAmountFromLedger(dealerLedger, id)
           next.push({
             id,
             source: "quotation",
@@ -149,6 +184,7 @@ export function AdminPiUploadPanel() {
             sentToInstaller: true,
             sentToOutside: false,
             piUrls,
+            piAmount: ledgerAmount || Number(flat.pi || flat.piCharges || 0) || 0,
           })
         }
 
@@ -164,6 +200,7 @@ export function AdminPiUploadPanel() {
             ...(row.piUploadUrl ? [row.piUploadUrl] : []),
           ].filter(Boolean)
           const uniquePi = Array.from(new Set(piUrls.map(String)))
+          const rec = row as OfficeOutsideRecord & { pi?: number }
           next.push({
             id: row.id,
             source: "office_outside",
@@ -174,6 +211,7 @@ export function AdminPiUploadPanel() {
             sentToInstaller: false,
             sentToOutside: true,
             piUrls: uniquePi,
+            piAmount: piAmountFromLedger(ooLedger, row.id, rec.pi),
           })
         }
       }
@@ -187,6 +225,12 @@ export function AdminPiUploadPanel() {
         }
         return merged
       })
+      const drafts: Record<string, string> = {}
+      for (const row of next) {
+        drafts[row.id] = piAmountLabel(row.piAmount)
+        piAmountSavedRef.current[row.id] = row.piAmount
+      }
+      setPiAmountDrafts(drafts)
     } catch (error) {
       toast({
         title: "Could not load PI upload list",
@@ -241,6 +285,77 @@ export function AdminPiUploadPanel() {
   }, [rows, search, dealerFilter])
 
   const urlsFor = (row: PiUploadRow) => piUrlsById[row.id] || row.piUrls || []
+
+  const uploadedRows = useMemo(
+    () => filtered.filter((row) => (urlsFor(row) || []).length > 0),
+    [filtered, piUrlsById],
+  )
+  const notUploadedRows = useMemo(
+    () => filtered.filter((row) => (urlsFor(row) || []).length === 0),
+    [filtered, piUrlsById],
+  )
+
+  const openUploadedPi = async (row: PiUploadRow, url: string, key: string) => {
+    setOpeningKey(key)
+    try {
+      if (url.startsWith("blob:")) {
+        window.open(url, "_blank", "noopener,noreferrer")
+        return
+      }
+      const { resolvePublicMediaOpenHref } = await import("@/lib/resolve-public-media-url")
+      const quotationId = row.source === "quotation" ? row.id : undefined
+      const publicUrl = await resolvePublicMediaOpenHref(url, quotationId)
+      const href = publicUrl || toPublicOpenHref(url) || url
+      if (href) window.open(href, "_blank", "noopener,noreferrer")
+    } catch {
+      const href = toPublicOpenHref(url) || url
+      window.open(href, "_blank", "noopener,noreferrer")
+    } finally {
+      setOpeningKey(null)
+    }
+  }
+
+  const savePiAmount = async (row: PiUploadRow) => {
+    const raw = piAmountDrafts[row.id] ?? ""
+    const amount = parseLedgerAmountInput(raw)
+    if (amount === (piAmountSavedRef.current[row.id] ?? row.piAmount)) return
+    setPiAmountSavingId(row.id)
+    upsertLedgerAmounts(row.id, { pi: amount })
+    if (!useApi) {
+      piAmountSavedRef.current[row.id] = amount
+      setRows((prev) => prev.map((item) => (item.id === row.id ? { ...item, piAmount: amount } : item)))
+      setPiAmountSavingId(null)
+      return
+    }
+    try {
+      if (row.source === "office_outside") {
+        await api.admin.officeOutside.ledger.update(
+          row.id,
+          ledgerPatchToApiBody({ pi: amount }),
+        )
+      } else {
+        await api.admin.subvendors.ledger.update(row.id, ledgerPatchToApiBody({ pi: amount }))
+      }
+      piAmountSavedRef.current[row.id] = amount
+      setRows((prev) => prev.map((item) => (item.id === row.id ? { ...item, piAmount: amount } : item)))
+      toast({ title: "PI amount saved", description: `₹${amount.toLocaleString("en-IN")}` })
+    } catch (error) {
+      toast({
+        title: "PI amount saved on this device",
+        description: error instanceof ApiError ? error.message : "Try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setPiAmountSavingId(null)
+    }
+  }
+
+  const persistPiAmount = async (row: PiUploadRow) => {
+    const raw = String(piAmountDrafts[row.id] ?? "").replace(/[₹,\s]/g, "")
+    setPiAmountDrafts((prev) => ({ ...prev, [row.id]: raw }))
+    await savePiAmount({ ...row, piAmount: parseLedgerAmountInput(raw) })
+    setPiAmountDrafts((prev) => ({ ...prev, [row.id]: piAmountLabel(parseLedgerAmountInput(raw)) }))
+  }
 
   const uploadPi = async (row: PiUploadRow, files: File[]) => {
     if (files.length === 0) return
@@ -388,139 +503,212 @@ export function AdminPiUploadPanel() {
 
       {loading ? (
         <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
-      ) : filtered.length === 0 ? (
+      ) : rows.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border/70 px-4 py-10 text-center">
           <Upload className="mx-auto mb-2 h-8 w-8 text-muted-foreground/50" />
-          <p className="text-sm font-medium">
-            {rows.length === 0 ? "No PI upload files yet" : "No matching files"}
-          </p>
+          <p className="text-sm font-medium">No PI upload files yet</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            {rows.length === 0
-              ? "Only quotations sent to installation or Office Outside files sent to Vendor Outside appear here."
-              : "Try another dealer filter or clear the search."}
+            Only quotations sent to installation or Office Outside files sent to Vendor Outside appear here.
           </p>
         </div>
       ) : (
-        <div className="max-h-[min(70vh,820px)] space-y-1.5 overflow-auto pr-1">
-          {filtered.map((row) => {
-            const piUrls = urlsFor(row)
-            const displayId =
-              row.source === "office_outside" ? formatOfficeOutsideQuotationId(row.id) : row.id
-            return (
-              <div
-                key={`${row.source}-${row.id}`}
-                className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-emerald-100/80 bg-gradient-to-r from-white to-teal-50/30 px-3 py-2 sm:flex-nowrap"
-              >
-                <div className="min-w-0 flex-1 basis-[10rem] sm:basis-0">
-                  <p className="truncate text-sm font-semibold leading-tight">{row.customerName}</p>
-                  <p className="truncate text-[11px] tabular-nums text-muted-foreground">
-                    {row.customerMobile || "—"}
-                    <span className="ml-1 text-muted-foreground/80">· {displayId}</span>
-                  </p>
-                </div>
+        <Tabs
+          value={listTab}
+          onValueChange={(value) =>
+            setListTab(value === "uploaded" ? "uploaded" : "not-uploaded")
+          }
+          className="space-y-3"
+        >
+          <TabsList className="h-auto w-full justify-start gap-1 rounded-xl border border-orange-200/70 bg-gradient-to-r from-amber-50/80 to-orange-50/70 p-1 sm:w-auto">
+            <TabsTrigger value="not-uploaded" className="px-3 py-1.5 text-xs sm:text-sm">
+              Not uploaded ({notUploadedRows.length})
+            </TabsTrigger>
+            <TabsTrigger value="uploaded" className="px-3 py-1.5 text-xs sm:text-sm">
+              Uploaded ({uploadedRows.length})
+            </TabsTrigger>
+          </TabsList>
 
-                <div className="min-w-0 flex-1 basis-[9rem] sm:basis-0">
-                  <p className="truncate text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    {row.source === "office_outside" ? "Vendor" : "Dealer"}
-                  </p>
-                  <p className="truncate text-sm font-medium leading-tight">{row.dealerName}</p>
-                  <p className="truncate text-[11px] tabular-nums text-muted-foreground">
-                    {row.dealerMobile || "—"}
-                  </p>
-                </div>
-
-                <div className="flex shrink-0 flex-wrap items-center gap-1">
-                  {row.sentToInstaller ? (
-                    <Badge
-                      variant="outline"
-                      className="h-5 border-sky-200 bg-sky-50 text-[10px] text-sky-800"
-                    >
-                      Sent to installer
-                    </Badge>
-                  ) : null}
-                  {row.sentToOutside ? (
-                    <Badge
-                      variant="outline"
-                      className="h-5 border-violet-200 bg-violet-50 text-[10px] text-violet-800"
-                    >
-                      Sent to Outside
-                    </Badge>
-                  ) : null}
-                </div>
-
-                <div className="flex min-w-0 flex-[1.2] basis-full items-center gap-2 sm:basis-0 sm:justify-end">
-                  <Input
-                    id={`admin-pi-upload-${row.source}-${row.id}`}
-                    type="file"
-                    accept="application/pdf,image/*,.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.gif"
-                    multiple
-                    className="hidden"
-                    disabled={uploadingId === row.id}
-                    onChange={(e) => {
-                      const files = Array.from(e.target.files || [])
-                      e.currentTarget.value = ""
-                      void uploadPi(row, files)
-                    }}
-                  />
-                  <Label
-                    htmlFor={`admin-pi-upload-${row.source}-${row.id}`}
-                    className={cn(
-                      "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium",
-                      uploadingId === row.id
-                        ? "cursor-not-allowed opacity-60"
-                        : "cursor-pointer hover:bg-muted/40",
-                    )}
-                  >
-                    {uploadingId === row.id ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Upload className="h-3.5 w-3.5" />
-                    )}
-                    {uploadingId === row.id ? "Uploading…" : "Upload PI"}
-                  </Label>
-                  {piUrls.length === 0 ? (
-                    <span className="truncate text-[11px] text-muted-foreground">No PI yet</span>
-                  ) : (
-                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                      {piUrls.map((url, index) => {
-                        const href = toPublicOpenHref(url) || url
-                        const label =
-                          piLocalNamesRef.current[url] ||
-                          url.split("/").pop()?.split("?")[0] ||
-                          `PI document ${index + 1}`
-                        return (
-                          <span
-                            key={`${row.id}-pi-${index}-${url}`}
-                            className="inline-flex items-center gap-1"
-                          >
-                            <a
-                              href={href}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-xs font-medium text-primary underline underline-offset-2"
-                              title={safeDecodeLabel(label)}
-                            >
-                              {piUrls.length > 1 ? `View ${index + 1}` : "View"}
-                            </a>
-                            <button
-                              type="button"
-                              className="text-[10px] text-muted-foreground hover:text-foreground"
-                              disabled={uploadingId === row.id}
-                              onClick={() => void removePi(row, url)}
-                            >
-                              Remove
-                            </button>
-                          </span>
-                        )
-                      })}
-                    </div>
-                  )}
-                </div>
+          <TabsContent value="not-uploaded" className="mt-0">
+            {notUploadedRows.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border/70 px-4 py-10 text-center">
+                <Upload className="mx-auto mb-2 h-8 w-8 text-muted-foreground/50" />
+                <p className="text-sm font-medium">No pending PI uploads</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Files without PI documents appear here.
+                </p>
               </div>
-            )
-          })}
-        </div>
+            ) : (
+              <div className="max-h-[min(70vh,820px)] space-y-1.5 overflow-auto pr-1">
+                {notUploadedRows.map((row) => renderPiRow(row))}
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="uploaded" className="mt-0">
+            {uploadedRows.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border/70 px-4 py-10 text-center">
+                <Upload className="mx-auto mb-2 h-8 w-8 text-muted-foreground/50" />
+                <p className="text-sm font-medium">No uploaded PI files</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Files with PI documents appear here.
+                </p>
+              </div>
+            ) : (
+              <div className="max-h-[min(70vh,820px)] space-y-1.5 overflow-auto pr-1">
+                {uploadedRows.map((row) => renderPiRow(row))}
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
       )}
     </div>
   )
+
+  function renderPiRow(row: PiUploadRow) {
+    const piUrls = urlsFor(row)
+    const displayId =
+      row.source === "office_outside" ? formatOfficeOutsideQuotationId(row.id) : row.id
+    return (
+      <div
+        key={`${row.source}-${row.id}`}
+        className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-emerald-100/80 bg-gradient-to-r from-white to-teal-50/30 px-3 py-2 sm:flex-nowrap"
+      >
+        <div className="min-w-0 flex-1 basis-[10rem] sm:basis-0">
+          <p className="truncate text-sm font-semibold leading-tight">{row.customerName}</p>
+          <p className="truncate text-[11px] tabular-nums text-muted-foreground">
+            {row.customerMobile || "—"}
+            <span className="ml-1 text-muted-foreground/80">· {displayId}</span>
+          </p>
+        </div>
+
+        <div className="min-w-0 flex-1 basis-[9rem] sm:basis-0">
+          <p className="truncate text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            {row.source === "office_outside" ? "Vendor" : "Dealer"}
+          </p>
+          <p className="truncate text-sm font-medium leading-tight">{row.dealerName}</p>
+          <p className="truncate text-[11px] tabular-nums text-muted-foreground">
+            {row.dealerMobile || "—"}
+          </p>
+        </div>
+
+        <div className="flex min-w-[6.5rem] shrink-0 flex-col gap-0.5">
+          <label
+            htmlFor={`admin-pi-amount-${row.source}-${row.id}`}
+            className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+          >
+            PI amount
+          </label>
+          <Input
+            id={`admin-pi-amount-${row.source}-${row.id}`}
+            inputMode="numeric"
+            className="h-8 w-[6.5rem] tabular-nums text-xs"
+            placeholder="0"
+            value={piAmountDrafts[row.id] ?? ""}
+            disabled={piAmountSavingId === row.id}
+            onChange={(e) =>
+              setPiAmountDrafts((prev) => ({ ...prev, [row.id]: e.target.value }))
+            }
+            onBlur={() => void persistPiAmount(row)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault()
+                void persistPiAmount(row)
+              }
+            }}
+          />
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-1">
+          {row.sentToInstaller ? (
+            <Badge
+              variant="outline"
+              className="h-5 border-sky-200 bg-sky-50 text-[10px] text-sky-800"
+            >
+              Sent to installer
+            </Badge>
+          ) : null}
+          {row.sentToOutside ? (
+            <Badge
+              variant="outline"
+              className="h-5 border-violet-200 bg-violet-50 text-[10px] text-violet-800"
+            >
+              Sent to Outside
+            </Badge>
+          ) : null}
+        </div>
+
+        <div className="flex min-w-0 flex-[1.2] basis-full items-center gap-2 sm:basis-0 sm:justify-end">
+          <Input
+            id={`admin-pi-upload-${row.source}-${row.id}`}
+            type="file"
+            accept="application/pdf,image/*,.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.gif"
+            multiple
+            className="hidden"
+            disabled={uploadingId === row.id}
+            onChange={(e) => {
+              const files = Array.from(e.target.files || [])
+              e.currentTarget.value = ""
+              void uploadPi(row, files)
+            }}
+          />
+          <Label
+            htmlFor={`admin-pi-upload-${row.source}-${row.id}`}
+            className={cn(
+              "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium",
+              uploadingId === row.id
+                ? "cursor-not-allowed opacity-60"
+                : "cursor-pointer hover:bg-muted/40",
+            )}
+          >
+            {uploadingId === row.id ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Upload className="h-3.5 w-3.5" />
+            )}
+            {uploadingId === row.id ? "Uploading…" : "Upload PI"}
+          </Label>
+          {piUrls.length === 0 ? (
+            <span className="truncate text-[11px] text-muted-foreground">No PI yet</span>
+          ) : (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+              {piUrls.map((url, index) => {
+                const href = toPublicOpenHref(url) || url
+                const label =
+                  piLocalNamesRef.current[url] ||
+                  url.split("/").pop()?.split("?")[0] ||
+                  `PI document ${index + 1}`
+                const viewLabel = piUrls.length > 1 ? `View ${index + 1}` : "View"
+                return (
+                  <span
+                    key={`${row.id}-pi-${index}-${url}`}
+                    className="inline-flex items-center gap-1"
+                  >
+                    <button
+                      type="button"
+                      className="text-xs font-medium text-primary underline underline-offset-2 disabled:opacity-60"
+                      disabled={openingKey === `${row.source}-${row.id}-${index}`}
+                      title={safeDecodeLabel(label)}
+                      onClick={() =>
+                        void openUploadedPi(row, href, `${row.source}-${row.id}-${index}`)
+                      }
+                    >
+                      {openingKey === `${row.source}-${row.id}-${index}` ? "Opening…" : viewLabel}
+                    </button>
+                    <button
+                      type="button"
+                      className="text-[10px] text-muted-foreground hover:text-foreground"
+                      disabled={uploadingId === row.id}
+                      onClick={() => void removePi(row, url)}
+                    >
+                      Remove
+                    </button>
+                  </span>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
 }

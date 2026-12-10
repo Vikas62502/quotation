@@ -3861,6 +3861,17 @@ export const api = {
         | {
             activeLimitPerDealer?: number
             assignmentMode?: "round_robin_all" | "active_cap"
+            dealerUsernames?: string[]
+            parsedRows?: Array<{
+              name?: string
+              mobile?: string
+              altMobile?: string
+              kNumber?: string
+              address?: string
+              customerNote?: string
+              city?: string
+              state?: string
+            }>
           },
     ) => {
       const opts =
@@ -3869,8 +3880,73 @@ export const api = {
           : {
               activeLimitPerDealer: options?.activeLimitPerDealer ?? 1,
               assignmentMode: options?.assignmentMode ?? "active_cap",
+              dealerUsernames: options?.dealerUsernames,
+              parsedRows: options?.parsedRows,
             }
       const assignAll = opts.assignmentMode === "round_robin_all"
+
+      const csvEscape = (value: unknown) => {
+        const s = String(value ?? "")
+        if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`
+        return s
+      }
+      const parsedRows = Array.isArray(
+        typeof options === "object" ? options?.parsedRows : undefined,
+      )
+        ? (typeof options === "object" ? options?.parsedRows : []) || []
+        : []
+      const canonicalFile =
+        parsedRows.length > 0
+          ? new File(
+              [
+                [
+                  "Name,Contact No.,Mobile,Alt Mobile,K Number,Address,Note,Data Ref / State,City,State",
+                  ...parsedRows.map((row) =>
+                    [
+                      row.name,
+                      row.mobile,
+                      row.mobile,
+                      row.altMobile,
+                      row.kNumber,
+                      row.address,
+                      row.customerNote,
+                      [row.city, row.state].filter(Boolean).join(" / "),
+                      row.city,
+                      row.state,
+                    ]
+                      .map(csvEscape)
+                      .join(","),
+                  ),
+                ].join("\n"),
+              ],
+              file.name || "leads.csv",
+              { type: "text/csv" },
+            )
+          : null
+      const filesToTry = canonicalFile ? [canonicalFile, file] : [file]
+
+      const uniqueIds = (ids: string[]) =>
+        Array.from(new Set(ids.map((id) => String(id || "").trim()).filter(Boolean)))
+
+      const originalDealerIds = uniqueIds(dealerIds)
+      const strippedDealerIds = uniqueIds(
+        originalDealerIds.map((id) => id.replace(/^dealer_/i, "")),
+      )
+      const prefixedDealerIds = uniqueIds(
+        originalDealerIds.map((id) => (/^dealer_/i.test(id) ? id : `dealer_${id}`)),
+      )
+      const usernameDealerIds = uniqueIds(
+        Array.isArray(opts.dealerUsernames) ? opts.dealerUsernames : [],
+      )
+
+      const dealerIdAttempts: string[][] = [originalDealerIds]
+      if (strippedDealerIds.join("|") !== originalDealerIds.join("|")) {
+        dealerIdAttempts.push(strippedDealerIds)
+      }
+      if (prefixedDealerIds.join("|") !== originalDealerIds.join("|")) {
+        dealerIdAttempts.push(prefixedDealerIds)
+      }
+      if (usernameDealerIds.length > 0) dealerIdAttempts.push(usernameDealerIds)
 
       // Backend Zod: activeLimitPerDealer / activeLeadsLimit must be <= 50.
       // Never send MAX_SAFE_INTEGER / row counts — that causes:
@@ -3882,13 +3958,19 @@ export const api = {
         return Math.min(Math.max(1, n), BACKEND_LIMIT_MAX)
       })()
 
-      const buildFormData = (config: {
-        fileKey: "file" | "csvFile"
-        dealerMode: "array-brackets" | "repeat-key" | "json-string"
-        limitKey?: "activeLimitPerDealer" | "activeLeadsLimit"
-      }) => {
+      const buildFormData = (
+        uploadFile: File,
+        ids: string[],
+        config: {
+          fileKey: "file" | "csvFile"
+          dealerMode: "array-brackets" | "repeat-key" | "json-string"
+          limitKey?: "activeLimitPerDealer" | "activeLeadsLimit"
+        },
+      ) => {
         const formData = new FormData()
-        formData.append(config.fileKey, file)
+        formData.append(config.fileKey, uploadFile)
+        if (config.fileKey !== "file") formData.append("file", uploadFile)
+        if (config.fileKey !== "csvFile") formData.append("csvFile", uploadFile)
 
         // Only send assignmentMode when explicitly round_robin_all (optional backend flag).
         // Default active_cap matches the earlier working upload (file + dealers + limit=1).
@@ -3897,11 +3979,12 @@ export const api = {
         }
 
         if (config.dealerMode === "array-brackets") {
-          dealerIds.forEach((dealerId) => formData.append("dealerIds[]", dealerId))
+          ids.forEach((dealerId) => formData.append("dealerIds[]", dealerId))
         } else if (config.dealerMode === "repeat-key") {
-          dealerIds.forEach((dealerId) => formData.append("dealerIds", dealerId))
+          ids.forEach((dealerId) => formData.append("dealerIds", dealerId))
         } else {
-          formData.append("dealerIds", JSON.stringify(dealerIds))
+          ids.forEach((dealerId) => formData.append("dealerIds[]", dealerId))
+          formData.append("dealerIds", JSON.stringify(ids))
         }
 
         if (config.limitKey) {
@@ -3911,39 +3994,56 @@ export const api = {
         return formData
       }
 
-      const attempts: Array<{
+      const shapeAttempts: Array<{
         fileKey: "file" | "csvFile"
         dealerMode: "array-brackets" | "repeat-key" | "json-string"
         limitKey?: "activeLimitPerDealer" | "activeLeadsLimit"
       }> = [
         { fileKey: "file", dealerMode: "array-brackets", limitKey: "activeLimitPerDealer" },
         { fileKey: "file", dealerMode: "repeat-key", limitKey: "activeLeadsLimit" },
-        { fileKey: "csvFile", dealerMode: "json-string", limitKey: "activeLeadsLimit" },
+        { fileKey: "file", dealerMode: "json-string", limitKey: "activeLeadsLimit" },
       ]
 
       let lastError: unknown = null
-      for (const attempt of attempts) {
-        try {
-          const formData = buildFormData(attempt)
-          return await multipartRequest("/hr/leads/upload-csv", "POST", formData)
-        } catch (error) {
-          lastError = error
-          // Retry the next multipart shape on validation OR server errors.
-          // A different field layout (file vs csvFile, dealerIds[] vs JSON,
-          // activeLimitPerDealer vs activeLeadsLimit) can dodge a backend
-          // parser/allocator bug that 500s ("Internal server error").
-          const isRetryable =
-            error instanceof ApiError &&
-            (error.code === "VAL_001" ||
-              error.code === "VAL_002" ||
-              error.code === "HTTP_400" ||
-              error.code === "HTTP_422" ||
-              error.code === "HTTP_500" ||
-              error.code === "SYS_001" ||
-              error.message.toLowerCase().includes("validation"))
-          if (!isRetryable) throw error
+      let firstUsefulError: unknown = null
+      for (const uploadFile of filesToTry) {
+        for (const ids of dealerIdAttempts) {
+          for (const attempt of shapeAttempts) {
+            try {
+              const formData = buildFormData(uploadFile, ids, attempt)
+              return await multipartRequest("/hr/leads/upload-csv", "POST", formData)
+            } catch (error) {
+              lastError = error
+              const message = error instanceof ApiError ? error.message : ""
+              const looksLikeJsonId = /\[\s*"/.test(message)
+              const noValidRows = /no valid rows/i.test(message)
+              if (!firstUsefulError && !looksLikeJsonId && !noValidRows) firstUsefulError = error
+              // Retry the next multipart shape on validation OR server errors.
+              // A different field layout (file vs csvFile, dealerIds[] vs JSON,
+              // activeLimitPerDealer vs activeLeadsLimit) can dodge a backend
+              // parser/allocator bug that 500s ("Internal server error").
+              const isRetryable =
+                error instanceof ApiError &&
+                (error.code === "VAL_001" ||
+                  error.code === "VAL_002" ||
+                  error.code === "VAL_003" ||
+                  error.code === "LEAD_001" ||
+                  error.code === "LEAD_002" ||
+                  error.code === "HTTP_400" ||
+                  error.code === "HTTP_422" ||
+                  error.code === "HTTP_500" ||
+                  error.code === "SYS_001" ||
+                  error.message.toLowerCase().includes("validation") ||
+                  error.message.toLowerCase().includes("not found") ||
+                  error.message.toLowerCase().includes("inactive") ||
+                  error.message.toLowerCase().includes("no valid rows"))
+              if (!isRetryable) throw error
+            }
+          }
         }
       }
+
+      if (firstUsefulError) lastError = firstUsefulError
 
       // All shapes failed. If the server kept 500-ing, make the cause explicit
       // so it's clear this is a backend upload/allocator bug, not a client one.
@@ -4023,11 +4123,16 @@ export const api = {
       const safeBatchId = encodeURIComponent(batchId)
       const mode = options?.mode ?? "add"
       const existing = (options?.existingDealerIds || []).map(String).filter(Boolean)
-      const incoming = dealerIds.map(String).filter(Boolean)
+      const incoming = dealerIds.map(String).map((s) => s.trim()).filter(Boolean)
       const merged =
         mode === "replace"
           ? Array.from(new Set(incoming))
           : Array.from(new Set([...existing, ...incoming]))
+      const stripped = merged.map((id) => id.replace(/^dealer_/i, ""))
+      const prefixed = merged.map((id) => (/^dealer_/i.test(id) ? id : `dealer_${id}`))
+      const idVariants = [merged]
+      if (stripped.join("|") !== merged.join("|")) idVariants.push(Array.from(new Set(stripped)))
+      if (prefixed.join("|") !== merged.join("|")) idVariants.push(Array.from(new Set(prefixed)))
 
       if (incoming.length === 0) {
         throw new ApiError("Select at least one dealer.", "VAL_002")
@@ -4097,18 +4202,32 @@ export const api = {
       const attempts = mode === "replace" ? replaceAttempts : addAttempts
 
       let lastError: unknown = null
-      for (const attempt of attempts) {
-        try {
-          return await apiRequest(attempt.endpoint, {
-            method: attempt.method,
-            body: attempt.body,
-          })
-        } catch (error) {
-          lastError = error
-          const isMissingEndpoint =
-            error instanceof ApiError &&
-            (error.code === "HTTP_404" || error.code === "HTTP_405" || error.code === "HTTP_501")
-          if (!isMissingEndpoint) throw error
+      for (const ids of idVariants) {
+        for (const attempt of attempts) {
+          const body = {
+            ...attempt.body,
+            dealerIds: mode === "replace" ? ids : ids,
+          }
+          try {
+            return await apiRequest(attempt.endpoint, {
+              method: attempt.method,
+              body,
+            })
+          } catch (error) {
+            lastError = error
+            const isMissingEndpoint =
+              error instanceof ApiError &&
+              (error.code === "HTTP_404" || error.code === "HTTP_405" || error.code === "HTTP_501")
+            const retryableDealer =
+              error instanceof ApiError &&
+              (error.code === "VAL_002" ||
+                error.code === "VAL_003" ||
+                error.code === "HTTP_400" ||
+                String(error.message || "")
+                  .toLowerCase()
+                  .includes("not found"))
+            if (!isMissingEndpoint && !retryableDealer) throw error
+          }
         }
       }
 
