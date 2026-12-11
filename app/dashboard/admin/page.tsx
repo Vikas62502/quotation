@@ -10147,6 +10147,7 @@ export default function AdminPanelPage() {
                     <SelectItem value="subvendor">Subvendor</SelectItem>
                     <SelectItem value="customers">Customers</SelectItem>
                     <SelectItem value="hr">HR</SelectItem>
+                    <SelectItem value="meta-lead-ads">Meta Lead Ads</SelectItem>
                     <SelectItem value="catalog__products">Catalog — Products</SelectItem>
                     <SelectItem value="catalog__price_set">Catalog — Price set</SelectItem>
                     <SelectItem value="catalog__pricing">Catalog — System pricing</SelectItem>
@@ -10220,13 +10221,14 @@ export default function AdminPanelPage() {
                   variant="ghost"
                   size="icon"
                   aria-label="More sections"
-                  title="Customer Journey, Accounts, Customers, HR, Catalog, Project Estimated Cost, PI Upload, Subvendor"
+                  title="Customer Journey, Accounts, Customers, HR, Meta Lead Ads, Catalog, Project Estimated Cost, PI Upload, Subvendor"
                   className={cn(
                     "h-auto min-h-12 w-11 shrink-0 rounded-xl border border-orange-100/80 bg-gradient-to-b from-white to-orange-50/70 shadow-sm text-orange-700 hover:text-orange-900 hover:bg-orange-50",
                     (activeTab === "customer-journey" ||
                       activeTab === "payments" ||
                       activeTab === "customers" ||
                       activeTab === "hr" ||
+                      activeTab === "meta-lead-ads" ||
                       activeTab === "catalog" ||
                       activeTab === "project-estimated-cost" ||
                       activeTab === "pi-upload" ||
@@ -10261,6 +10263,12 @@ export default function AdminPanelPage() {
                   className={cn(activeTab === "hr" && "bg-accent")}
                 >
                   HR
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => onAdminDesktopTabChange("meta-lead-ads")}
+                  className={cn(activeTab === "meta-lead-ads" && "bg-accent")}
+                >
+                  Meta Lead Ads
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onSelect={() => onAdminDesktopTabChange("catalog")}
@@ -15259,6 +15267,12 @@ export default function AdminPanelPage() {
           <TabsContent value="hr" className="space-y-6">
             <div className={cn(ADMIN_PASTEL.sky, "p-4 sm:p-5")}>
               <HrWorkspace embedded />
+            </div>
+          </TabsContent>
+
+          <TabsContent value="meta-lead-ads" className="space-y-6">
+            <div className={cn(ADMIN_PASTEL.sky, "p-4 sm:p-5")}>
+              <HrWorkspace embedded requestedTab="meta-lead-ads" />
             </div>
           </TabsContent>
 
