@@ -115,6 +115,13 @@ import {
   type SiteAdditionExpenseStage,
 } from "@/lib/site-addition-expenses"
 import {
+  approvedDealerOfficeOtherExpenseTotal,
+  listDealerOfficeOtherExpenses,
+  verifyDealerOfficeOtherExpense,
+  type DealerOfficeOtherExpenseRecord,
+} from "@/lib/dealer-office-other-expenses"
+import { ExpenseProofLink } from "@/components/expense-proof-field"
+import {
   findRajeshPortalLedger,
   isRajeshDealerName,
   mergeRajeshPortalIntoLedger,
@@ -683,7 +690,12 @@ function AccountsCol({
   )
 }
 
-/** Cost of site / Profit — blurred until OTP unlock. */
+/** Amounts above ₹0 stay locked. ₹0 (and below) stay visible without OTP. */
+function accountsMoneyNeedsLock(amount: number): boolean {
+  return Math.round(Number(amount) || 0) > 0
+}
+
+/** Cost of site / Profit — blurred until OTP unlock when the amount is above ₹0. */
 function AccountsProfitMoney({
   unlocked,
   amount,
@@ -695,19 +707,21 @@ function AccountsProfitMoney({
   className?: string
   size?: "sm" | "lg" | "base"
 }) {
-  const formatted = `₹${Math.round(Number(amount) || 0).toLocaleString("en-IN")}`
+  const rounded = Math.round(Number(amount) || 0)
+  const visible = unlocked || !accountsMoneyNeedsLock(rounded)
+  const formatted = `₹${rounded.toLocaleString("en-IN")}`
   return (
     <span
       className={cn(
         "inline-block font-semibold tabular-nums transition-[filter]",
         size === "lg" ? "text-lg" : size === "base" ? "text-base" : "text-sm",
-        !unlocked && "blur-[7px] select-none pointer-events-none",
+        !visible && "blur-[7px] select-none pointer-events-none",
         className,
       )}
-      aria-hidden={!unlocked}
-      title={unlocked ? undefined : "Unlock with OTP to view"}
+      aria-hidden={!visible}
+      title={visible ? undefined : "Unlock with OTP to view"}
     >
-      {unlocked ? formatted : "₹••••••"}
+      {visible ? formatted : "₹••••••"}
     </span>
   )
 }
@@ -1527,7 +1541,9 @@ function getAccountsTableProfit(
   amounts: SubvendorLedgerAmounts,
   officeInside: boolean,
 ): number {
-  return getPaymentSiteProfit(payment, getAccountsTableSiteCost(payment, amounts, officeInside))
+  const base = getPaymentSiteProfit(payment, getAccountsTableSiteCost(payment, amounts, officeInside))
+  if (!officeInside) return base
+  return base + approvedDealerOfficeOtherExpenseTotal(payment.quotationId)
 }
 
 function resolveSiteAdditionCostForQuotation(
@@ -2293,6 +2309,8 @@ export default function AccountManagementPage() {
   )
   /** Bumped after Accounts verifies expenses so cost of site / profit recompute. */
   const [siteAdditionVersion, setSiteAdditionVersion] = useState(0)
+  const [otherExpenseVersion, setOtherExpenseVersion] = useState(0)
+  const [verifyingOtherExpenseId, setVerifyingOtherExpenseId] = useState<string | null>(null)
   const [verifyingExpenseKey, setVerifyingExpenseKey] = useState<string | null>(null)
   const [expenseRejectTarget, setExpenseRejectTarget] = useState<{
     quotationId: string
@@ -2391,6 +2409,43 @@ export default function AccountManagementPage() {
       setVerifyingExpenseKey(null)
     }
   }
+
+  const verifyOtherExpense = async (
+    quotationId: string,
+    decision: "approved" | "rejected",
+  ) => {
+    setVerifyingOtherExpenseId(quotationId)
+    try {
+      const byLabel =
+        [accountManager?.firstName, accountManager?.lastName].filter(Boolean).join(" ").trim() ||
+        accountManager?.username ||
+        [dealer?.firstName, dealer?.lastName].filter(Boolean).join(" ").trim() ||
+        "Accounts"
+      verifyDealerOfficeOtherExpense({ quotationId, decision, byLabel })
+      setOtherExpenseVersion((v) => v + 1)
+      let serverSaved = false
+      if (useApi) {
+        try {
+          await api.quotations.verifyDealerOfficeOtherExpenses(quotationId, { decision })
+          serverSaved = true
+        } catch {
+          serverSaved = false
+        }
+      }
+      toast({
+        title: decision === "approved" ? "Other expense approved" : "Other expense rejected",
+        description:
+          decision === "approved"
+            ? `Added to this Dealer Office file’s profit${
+                serverSaved ? "." : " (saved in this browser)."
+              }`
+            : "This other expense was rejected and is not added to profit.",
+      })
+    } finally {
+      setVerifyingOtherExpenseId(null)
+    }
+  }
+
   /** Admin-only UI on Accounts table (not Accounts role users). */
   const isAccountsAdminViewer =
     role === "admin" || role === "super-admin" || dealer?.username === "admin"
@@ -3918,6 +3973,8 @@ export default function AccountManagementPage() {
     subvendorLedgerDrafts,
     activePayment,
     isOfficeInsideDealer,
+    otherExpenseVersion,
+    siteAdditionVersion,
   ])
 
   const updatePaymentSiteCost = async (quotationId: string, raw: string) => {
@@ -4220,7 +4277,7 @@ export default function AccountManagementPage() {
             ? error.message
             : isOutside
               ? "Could not upload PI. Backend needs POST /admin/office-outside/:id/pi-upload."
-              : "Could not upload PI. Backend needs POST /quotations/:id/pi-upload.",
+            : "Could not upload PI. Backend needs POST /quotations/:id/pi-upload.",
         variant: "destructive",
       })
     } finally {
@@ -4471,20 +4528,23 @@ export default function AccountManagementPage() {
         payment.statusApprovedAt ? formatAdminDateOnly(payment.statusApprovedAt) : "",
         getPaymentOriginalSubtotal(payment),
         ...(showAccountsSiteProfit
-          ? isAccountsProfitRowUnlocked(payment.quotationId)
-            ? [
-                getAccountsTableSiteCost(
-                  payment,
-                  getLedgerAmounts(subvendorLedgerMap, payment.quotationId),
-                  isOfficeInsideDealer(payment.dealerId),
-                ),
-                getAccountsTableProfit(
-                  payment,
-                  getLedgerAmounts(subvendorLedgerMap, payment.quotationId),
-                  isOfficeInsideDealer(payment.dealerId),
-                ),
+          ? (() => {
+              const rowUnlocked = isAccountsProfitRowUnlocked(payment.quotationId)
+              const siteCost = getAccountsTableSiteCost(
+                payment,
+                getLedgerAmounts(subvendorLedgerMap, payment.quotationId),
+                isOfficeInsideDealer(payment.dealerId),
+              )
+              const profit = getAccountsTableProfit(
+                payment,
+                getLedgerAmounts(subvendorLedgerMap, payment.quotationId),
+                isOfficeInsideDealer(payment.dealerId),
+              )
+              return [
+                rowUnlocked || !accountsMoneyNeedsLock(siteCost) ? siteCost : "••••••",
+                rowUnlocked || !accountsMoneyNeedsLock(profit) ? profit : "••••••",
               ]
-            : ["••••••", "••••••"]
+            })()
           : []),
         loanAmt,
         cashAmt,
@@ -5176,7 +5236,7 @@ export default function AccountManagementPage() {
           : upsertOfficeOutsideRecordInList(prev, remote),
       )
       const nextVendor = officeOutsideVendors.find((row) => row.id === remote.outsideVendorId)
-      setCustomerPayments((prev) =>
+    setCustomerPayments((prev) =>
         prev.map((row) =>
           row.quotationId === payment.quotationId
             ? {
@@ -5192,7 +5252,7 @@ export default function AccountManagementPage() {
         ),
       )
     } catch (error) {
-      toast({
+    toast({
         title: "Could not update Office Outside",
         description: error instanceof Error ? error.message : "Try again.",
         variant: "destructive",
@@ -5399,7 +5459,7 @@ export default function AccountManagementPage() {
     const remainingAfter = Math.max(0, paymentCap - totalPaid)
     const paymentStatus: CustomerPayment["paymentStatus"] =
       remainingAfter <= 0 && (totalPaid > 0 || resolvedBankFees > 0)
-        ? "completed"
+          ? "completed"
         : totalPaid > 0
           ? "partial"
           : "pending"
@@ -6076,6 +6136,10 @@ export default function AccountManagementPage() {
                 <Receipt className="w-4 h-4" />
                 Expenses
               </TabsTrigger>
+              <TabsTrigger value="other-expense" className="gap-1.5 text-xs sm:text-sm px-3 py-1.5">
+                <Receipt className="w-4 h-4" />
+                Other expense
+              </TabsTrigger>
               <TabsTrigger value="subvendors" className="gap-1.5 text-xs sm:text-sm px-3 py-1.5">
                 <Truck className="w-4 h-4" />
                 Dealer Office
@@ -6109,6 +6173,123 @@ export default function AccountManagementPage() {
                   search={paymentSearchTerm}
                   onSearchChange={setPaymentSearchTerm}
                 />
+                </CardContent>
+              </Card>
+          </TabsContent>
+
+          <TabsContent value="other-expense" className="mt-0 space-y-3">
+            <Card className="border-border/50 shadow-sm py-0">
+              <CardContent className="p-3 sm:p-4 space-y-3">
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold">Other expense — Dealer Office</p>
+                  <p className="text-xs text-muted-foreground">
+                    Only Dealer Office people submit these. Approve to add the amount to that file’s
+                    profit. This does not change cost of site, and it does not apply to other dealers.
+                  </p>
+                </div>
+                {(() => {
+                  void otherExpenseVersion
+                  const q = paymentSearchTerm.trim().toLowerCase()
+                  const rows = listDealerOfficeOtherExpenses().filter((row) => {
+                    if (!q) return true
+                    return (
+                      row.quotationId.toLowerCase().includes(q) ||
+                      String(row.customerName || "").toLowerCase().includes(q) ||
+                      String(row.customerMobile || "").includes(q) ||
+                      String(row.dealerName || "").toLowerCase().includes(q)
+                    )
+                  })
+                  const pending = rows.filter((row) => row.verification === "pending")
+                  const decided = rows.filter((row) => row.verification !== "pending")
+                  const renderRow = (row: DealerOfficeOtherExpenseRecord) => (
+                    <div
+                      key={`${row.quotationId}-${row.verification}`}
+                      className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg border border-border/70 px-3 py-2"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium">
+                          {row.customerName || row.quotationId}
+                          <span className="text-muted-foreground font-normal">
+                            {" "}
+                            · {row.dealerName || "Dealer Office"} · ₹{row.total.toLocaleString("en-IN")}
+                          </span>
+                        </p>
+                        <div className="mt-1 space-y-1">
+                          {row.lines.map((line, index) => (
+                            <div key={`${row.quotationId}-${index}`} className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                              <span className="truncate">{line.description || "Expense"}</span>
+                              <span className="tabular-nums shrink-0">₹{line.amount.toLocaleString("en-IN")}</span>
+                              <ExpenseProofLink
+                                url={line.proofUrl || row.proofUrl}
+                                quotationId={row.quotationId}
+                                label="Proof"
+                              />
+                            </div>
+                          ))}
+                          <p>
+                            {row.verification === "approved"
+                              ? "Added to profit"
+                              : row.verification === "rejected"
+                                ? "Rejected"
+                                : "Waiting"}
+                          </p>
+                        </div>
+                      </div>
+                      {row.verification === "pending" && canWriteAccounts && !accountsReadOnly ? (
+                        <div className="flex gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-7"
+                            disabled={verifyingOtherExpenseId === row.quotationId}
+                            onClick={() => void verifyOtherExpense(row.quotationId, "approved")}
+                          >
+                            Approve
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7"
+                            disabled={verifyingOtherExpenseId === row.quotationId}
+                            onClick={() => void verifyOtherExpense(row.quotationId, "rejected")}
+                          >
+                            Reject
+                          </Button>
+                        </div>
+                      ) : null}
+                    </div>
+                  )
+                  if (rows.length === 0) {
+                    return (
+                      <p className="text-sm text-muted-foreground py-8 text-center">
+                        No Dealer Office other expenses yet.
+                      </p>
+                    )
+                  }
+                  return (
+                    <div className="space-y-3">
+                      {pending.length > 0 ? (
+                        <div className="space-y-2">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">
+                            Waiting for approval
+                          </p>
+                          {pending.map(renderRow)}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">Nothing waiting for approval.</p>
+                      )}
+                      {decided.length > 0 ? (
+                        <div className="space-y-2">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
+                            Decided
+                          </p>
+                          {decided.map(renderRow)}
+                        </div>
+                      ) : null}
+                    </div>
+                  )
+                })()}
               </CardContent>
             </Card>
           </TabsContent>
@@ -6123,7 +6304,7 @@ export default function AccountManagementPage() {
                     arrive here for verification. After you approve them, the amount is added to the cost of
                     site (and Cost of site vendor) in Manage.
                   </p>
-                </div>
+                  </div>
                 {(() => {
                   const q = paymentSearchTerm.trim().toLowerCase()
                   const matches = (row: SiteAdditionExpenseRecord) =>
@@ -6145,7 +6326,7 @@ export default function AccountManagementPage() {
                         <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 text-[10px]">
                           {toVerify.length}
                         </Badge>
-                      </div>
+                    </div>
                       {toVerify.length === 0 ? (
                         <p className="text-sm text-muted-foreground py-3">No expenses waiting for verification.</p>
                       ) : (
@@ -6158,9 +6339,9 @@ export default function AccountManagementPage() {
                                 <th className="px-3 py-2.5">Expenses</th>
                                 <th className="px-3 py-2.5 text-right">Amount</th>
                                 <th className="px-3 py-2.5 text-right">Verify</th>
-                              </tr>
-                            </thead>
-                            <tbody>
+                        </tr>
+                      </thead>
+                      <tbody>
                               {toVerify.map(({ record, bundle }) => {
                                 const key = `${record.quotationId}:${bundle.stage}`
                                 const busy = verifyingExpenseKey === key
@@ -6170,7 +6351,7 @@ export default function AccountManagementPage() {
                                       <p className="font-medium leading-tight">{record.customerName || "Unknown"}</p>
                                       <p className="text-[11px] text-muted-foreground">{record.customerMobile || "—"}</p>
                                       <p className="text-[10px] text-muted-foreground/90">{record.quotationId}</p>
-                                    </td>
+                            </td>
                                     <td className="px-3 py-2.5">
                                       <Badge variant="outline" className="text-[10px]">
                                         {SITE_ADDITION_STAGE_LABELS[bundle.stage]}
@@ -6185,11 +6366,16 @@ export default function AccountManagementPage() {
                                     <td className="px-3 py-2.5">
                                       <ul className="space-y-0.5 text-[11px]">
                                         {bundle.lines.map((line, idx) => (
-                                          <li key={`${key}-${idx}`} className="flex justify-between gap-3">
-                                            <span className="text-muted-foreground">{line.description}</span>
-                                            <span className="tabular-nums font-medium">
+                                          <li key={`${key}-${idx}`} className="flex items-center justify-between gap-2">
+                                            <span className="text-muted-foreground truncate">{line.description}</span>
+                                            <span className="tabular-nums font-medium shrink-0">
                                               ₹{line.amount.toLocaleString("en-IN")}
                                             </span>
+                                            <ExpenseProofLink
+                                              url={line.proofUrl || bundle.proofUrl}
+                                              quotationId={record.quotationId}
+                                              label="Proof"
+                                            />
                                           </li>
                                         ))}
                                       </ul>
@@ -6214,7 +6400,7 @@ export default function AccountManagementPage() {
                                           <Button
                                             type="button"
                                             size="sm"
-                                            variant="outline"
+                                    variant="outline" 
                                             className="h-8 border-rose-200 text-rose-700 hover:bg-rose-50"
                                             disabled={busy}
                                             onClick={() => {
@@ -6227,11 +6413,11 @@ export default function AccountManagementPage() {
                                           >
                                             Reject
                                           </Button>
-                                        </div>
-                                      ) : (
+                                </div>
+                              ) : (
                                         <span className="text-[11px] text-muted-foreground">View only</span>
-                                      )}
-                                    </td>
+                              )}
+                            </td>
                                   </tr>
                                 )
                               })}
@@ -6252,10 +6438,16 @@ export default function AccountManagementPage() {
                                   <span className="font-medium">{record.customerName || record.quotationId}</span>
                                   {" · "}
                                   {SITE_ADDITION_STAGE_LABELS[bundle.stage]} · ₹{bundle.total.toLocaleString("en-IN")}
+                                  {bundle.proofUrl ? (
+                                    <>
+                                      {" · "}
+                                      <ExpenseProofLink url={bundle.proofUrl} quotationId={record.quotationId} />
+                                    </>
+                                  ) : null}
                                   {bundle.verifyRemarks ? (
                                     <span className="text-rose-700"> — {bundle.verifyRemarks}</span>
                                   ) : null}
-                                </span>
+                              </span>
                                 {canWriteAccounts && !accountsReadOnly ? (
                                   <Button
                                     type="button"
@@ -6335,23 +6527,23 @@ export default function AccountManagementPage() {
                                     {row.customerMobile || payment?.customerMobile || "—"}
                                   </p>
                                   <p className="text-[10px] text-muted-foreground/90">{row.quotationId}</p>
-                                </td>
+                            </td>
                                 <td className="px-3 py-2.5 align-middle">
                                   <div className="flex flex-wrap gap-1">
                                     {stages.length ? (
                                       stages.map((label) => (
                                         <Badge key={label} variant="outline" className="text-[10px]">
                                           {label}
-                                        </Badge>
+                              </Badge>
                                       ))
                                     ) : (
                                       <span className="text-xs text-muted-foreground">—</span>
                                     )}
                                   </div>
-                                </td>
+                            </td>
                                 <td className="px-3 py-2.5 align-middle text-right tabular-nums font-semibold">
                                   ₹{total.toLocaleString("en-IN")}
-                                </td>
+                            </td>
                                 <td className="px-3 py-2.5 align-middle text-right">
                                   {payment ? (
                                     <Button
@@ -6359,7 +6551,7 @@ export default function AccountManagementPage() {
                                       size="sm"
                                       variant="outline"
                                       className="h-8"
-                                      onClick={() => {
+                                  onClick={() => {
                                         setActivePaymentId(payment.quotationId)
                                         setInstallmentDialogOpen(true)
                                       }}
@@ -6369,13 +6561,13 @@ export default function AccountManagementPage() {
                                   ) : (
                                     <span className="text-[11px] text-muted-foreground">Not in Accounts yet</span>
                                   )}
-                                </td>
-                              </tr>
+                            </td>
+                          </tr>
                             )
                           })}
-                        </tbody>
-                      </table>
-                    </div>
+                      </tbody>
+                    </table>
+                  </div>
                   )
                 })()}
               </CardContent>
@@ -6589,7 +6781,8 @@ export default function AccountManagementPage() {
                         <div className="min-w-0">
                           <p className="text-[11px] font-medium text-foreground/70 leading-tight">
                             Total Profit
-                            {!accountsProfitUnlocked ? (
+                            {!accountsProfitUnlocked &&
+                            accountsMoneyNeedsLock(paymentDashboardStats.totalProfit) ? (
                               <span className="ml-1 text-[9px] font-normal text-muted-foreground">
                                 · locked
                               </span>
@@ -7037,7 +7230,7 @@ export default function AccountManagementPage() {
                                         unlocked={rowUnlocked}
                                         amount={rowSiteCost}
                                       />
-                                      {!rowUnlocked ? (
+                                      {!rowUnlocked && accountsMoneyNeedsLock(rowSiteCost) ? (
                                         <button
                                           type="button"
                                           className="shrink-0 inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -7050,7 +7243,7 @@ export default function AccountManagementPage() {
                                           <Unlock className="w-3.5 h-3.5" />
                                         </button>
                                       ) : null}
-                                    </div>
+                              </div>
                                   )
                                 })()}
                               </AccountsCol>
@@ -7073,7 +7266,7 @@ export default function AccountManagementPage() {
                                           rowProfit >= 0 ? "text-emerald-700" : "text-rose-700"
                                         }
                                       />
-                                      {!rowUnlocked ? (
+                                      {!rowUnlocked && accountsMoneyNeedsLock(rowProfit) ? (
                                         <button
                                           type="button"
                                           className="shrink-0 inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -7086,7 +7279,7 @@ export default function AccountManagementPage() {
                                           <Unlock className="w-3.5 h-3.5" />
                                         </button>
                                       ) : null}
-                                    </div>
+                              </div>
                                   )
                                 })()}
                               </AccountsCol>
@@ -7793,7 +7986,7 @@ export default function AccountManagementPage() {
                           ))}
                         </SelectContent>
                       </Select>
-                    </div>
+                </div>
                   ) : null}
                 </div>
                 <div className="sm:text-right shrink-0 space-y-0.5">
@@ -7964,19 +8157,19 @@ export default function AccountManagementPage() {
                           }
                         }}
                       />
-                    </div>
+                  </div>
                     <p className="text-[11px] text-muted-foreground pb-1 max-w-sm">
                       Subtracts from subtotal. Not counted as paid. File completes when paid + bank
                       fees covers the amount.
                     </p>
-                  </div>
+                </div>
                 </div>
               ) : null}
 
               {activePayment.phases.length === 0 ? (
                 <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border/70 bg-muted/10 py-8">
                   <p className="text-sm text-muted-foreground">No installments created yet.</p>
-                  <p className="text-xs text-muted-foreground text-center max-w-md px-4">
+                    <p className="text-xs text-muted-foreground text-center max-w-md px-4">
                     Add one installment at a time and enter the paid amount.
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-2">
@@ -8758,19 +8951,19 @@ export default function AccountManagementPage() {
                             isSavingInstallments ||
                             isSavingFinalSettlement
                           }
-                          value={
+                        value={
                             bankFeesDrafts[activePayment.quotationId] !== undefined
                               ? bankFeesDrafts[activePayment.quotationId]
                               : getPaymentBankFees(activePayment) > 0
                                 ? String(getPaymentBankFees(activePayment))
                                 : ""
-                          }
-                          onChange={(e) => {
-                            const raw = e.target.value
+                        }
+                        onChange={(e) => {
+                          const raw = e.target.value
                             setBankFeesDrafts((prev) => ({
-                              ...prev,
-                              [activePayment.quotationId]: raw,
-                            }))
+                            ...prev,
+                            [activePayment.quotationId]: raw,
+                          }))
                             const n = parseSiteCostInput(raw)
                             setCustomerPayments((prev) =>
                               prev.map((p) =>
@@ -8789,8 +8982,8 @@ export default function AccountManagementPage() {
                           title="Subtracts from subtotal. Not counted as paid."
                         />
                       </div>
-                    ) : null}
-                  </div>
+                      ) : null}
+                    </div>
                   {pendingSiteAdditionNote}
                 </div>
                 {showAccountsSiteProfit ? (
@@ -8809,7 +9002,8 @@ export default function AccountManagementPage() {
                               amount={liveSiteCost}
                               size="lg"
                             />
-                            {!isAccountsProfitRowUnlocked(activePayment.quotationId) ? (
+                            {!isAccountsProfitRowUnlocked(activePayment.quotationId) &&
+                            accountsMoneyNeedsLock(liveSiteCost) ? (
                               <Button
                                 type="button"
                                 variant="outline"
@@ -8850,7 +9044,7 @@ export default function AccountManagementPage() {
                                 liveProfit >= 0 ? "text-emerald-700" : "text-rose-700"
                               }
                             />
-                            {!rowUnlocked ? (
+                            {!rowUnlocked && accountsMoneyNeedsLock(liveProfit) ? (
                               <Button
                                 type="button"
                                 variant="outline"
@@ -8937,47 +9131,47 @@ export default function AccountManagementPage() {
                         )}
                         {uploadingPiId === activePayment.quotationId ? "Uploading…" : "Upload PI"}
                       </Label>
-                      {(() => {
-                        const piUrls = getActivePaymentPiUrls(activePayment)
+                  {(() => {
+                    const piUrls = getActivePaymentPiUrls(activePayment)
                         if (piUrls.length === 0) return null
-                        return (
+                      return (
                           <div className="mt-1.5 flex flex-col gap-1">
-                            {piUrls.map((url, index) => {
-                              const href = toPublicOpenHref(url) || url
-                              const label =
+                        {piUrls.map((url, index) => {
+                          const href = toPublicOpenHref(url) || url
+                          const label =
                                 piLocalNamesRef.current[url] ||
                                 url.split("/").pop()?.split("?")[0] ||
                                 `PI document ${index + 1}`
-                              return (
+                          return (
                                 <div
-                                  key={`${activePayment.quotationId}-pi-${index}-${url}`}
+                              key={`${activePayment.quotationId}-pi-${index}-${url}`}
                                   className="flex items-center gap-2"
-                                >
-                                  <a
-                                    href={href}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
+                            >
+                              <a
+                                href={href}
+                                target="_blank"
+                                rel="noopener noreferrer"
                                     className="text-xs font-medium text-primary underline underline-offset-2"
                                     title={safeDecodeLabel(label)}
-                                  >
+                              >
                                     {piUrls.length > 1 ? `View ${index + 1}` : "View"}
-                                  </a>
-                                  <button
-                                    type="button"
+                              </a>
+                              <button
+                                type="button"
                                     className="text-[10px] text-muted-foreground hover:text-foreground"
-                                    aria-label={`Remove ${label}`}
-                                    disabled={uploadingPiId === activePayment.quotationId}
-                                    onClick={() => void removePaymentPiUrl(activePayment.quotationId, url)}
-                                  >
+                                aria-label={`Remove ${label}`}
+                                disabled={uploadingPiId === activePayment.quotationId}
+                                onClick={() => void removePaymentPiUrl(activePayment.quotationId, url)}
+                              >
                                     Remove
-                                  </button>
+                              </button>
                                 </div>
-                              )
-                            })}
+                          )
+                        })}
                           </div>
-                        )
-                      })()}
-                    </div>
+                    )
+                  })()}
+                </div>
                     {OFFICE_INSIDE_AMOUNT_FIELDS.filter((field) => {
                       if (field === "pi") return false
                       if (field === "gstCharges") {
@@ -9011,7 +9205,7 @@ export default function AccountManagementPage() {
                             })
                           }}
                         />
-                  </div>
+              </div>
                       )
                     })}
                     <div className="space-y-0.5 min-w-0 flex-1 basis-[5.5rem]">
@@ -9095,7 +9289,13 @@ export default function AccountManagementPage() {
                             ? Math.round(getPaymentEffectiveCap(activePayment) - vendorCost)
                             : getOfficeInsidePaymentProfit(activePayment, liveAmounts)
                         const tableCost = normalVendorSiteCost(liveAmounts) + activeSiteAdditionTotal
-                        const tableProfit = getPaymentSiteProfit(activePayment, tableCost)
+                        const otherExpenseProfit = approvedDealerOfficeOtherExpenseTotal(
+                          activePayment.quotationId,
+                        )
+                        void otherExpenseVersion
+                        const tableProfit =
+                          getPaymentSiteProfit(activePayment, tableCost) + otherExpenseProfit
+                        const vendorProfitWithOther = vendorProfit + otherExpenseProfit
                         return (
                           <>
                             <div className="min-w-0">
@@ -9112,12 +9312,17 @@ export default function AccountManagementPage() {
                               <p className="text-[11px] font-medium text-muted-foreground">Profit vendor</p>
                               <AccountsProfitMoney
                                 unlocked={isAccountsProfitRowUnlocked(activePayment.quotationId)}
-                                amount={vendorProfit}
+                                amount={vendorProfitWithOther}
                                 className={
-                                  vendorProfit >= 0 ? "text-emerald-700" : "text-rose-700"
+                                  vendorProfitWithOther >= 0 ? "text-emerald-700" : "text-rose-700"
                                 }
                               />
-                              <p className="text-[10px] text-muted-foreground">Subtotal − cost of site vendor</p>
+                              <p className="text-[10px] text-muted-foreground">
+                                Subtotal − cost of site vendor
+                                {otherExpenseProfit > 0
+                                  ? ` + other expense ₹${otherExpenseProfit.toLocaleString("en-IN")}`
+                                  : ""}
+                              </p>
                             </div>
                             <div className="min-w-0">
                               <p className="text-[11px] font-medium text-muted-foreground">Cost of site</p>
@@ -9126,7 +9331,8 @@ export default function AccountManagementPage() {
                                   unlocked={isAccountsProfitRowUnlocked(activePayment.quotationId)}
                                   amount={tableCost}
                                 />
-                                {!isAccountsProfitRowUnlocked(activePayment.quotationId) ? (
+                                {!isAccountsProfitRowUnlocked(activePayment.quotationId) &&
+                                accountsMoneyNeedsLock(tableCost) ? (
                                   <button
                                     type="button"
                                     className="shrink-0 inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
@@ -9150,7 +9356,12 @@ export default function AccountManagementPage() {
                                   tableProfit >= 0 ? "text-emerald-700" : "text-rose-700"
                                 }
                               />
-                              <p className="text-[10px] text-muted-foreground">Subtotal − cost of site</p>
+                              <p className="text-[10px] text-muted-foreground">
+                                Subtotal − cost of site
+                                {otherExpenseProfit > 0
+                                  ? ` + other expense ₹${otherExpenseProfit.toLocaleString("en-IN")}`
+                                  : ""}
+                              </p>
                             </div>
                           </>
                         )

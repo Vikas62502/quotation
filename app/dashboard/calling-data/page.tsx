@@ -3021,7 +3021,7 @@ export default function CallingDataPage() {
     ])
     return merged
       .filter((item) => {
-        const action = String(item.action || "").toLowerCase()
+      const action = String(item.action || "").toLowerCase()
         if (["start", "queued", "assigned", "pending"].includes(action)) return false
         if (isDialledHistoryAction(item) || isConnectedFollowUpAction(item)) return true
         const parsed = parseTaggedCallRemark(item.callRemark)
@@ -3051,9 +3051,9 @@ export default function CallingDataPage() {
   const flowConnectedActions = useMemo(() => {
     const merged = latestActionPerLead(
       mergeActionLogEntries([
-        ...connectedActionItems,
-        ...recentActions,
-        ...analyticsActions,
+      ...connectedActionItems,
+      ...recentActions,
+      ...analyticsActions,
         ...notConnectedActionItems,
         ...derivedScheduledLeads.map(actionLogFromScheduledLead),
       ]),
@@ -3061,11 +3061,11 @@ export default function CallingDataPage() {
     return merged
       .filter((item) => {
         if (classifyCallingConnection(item) === "not_connected") return false
-        const parsed = parseTaggedRemark(item.callRemark)
+      const parsed = parseTaggedRemark(item.callRemark)
         if (parsed.status && NOT_CONNECTED_REASONS.includes(parsed.status)) return false
         if (isConnectedFollowUpAction(item)) return true
         return !!parsed.status || ["called", "follow_up", "rescheduled", "not_interested"].includes(String(item.action || "").toLowerCase())
-      })
+    })
       .map((item) => applyKnownSocialSource(item, socialSourceIndex.byLeadId, socialSourceIndex.byMobile))
   }, [connectedActionItems, recentActions, analyticsActions, notConnectedActionItems, derivedScheduledLeads, socialSourceIndex])
 
@@ -3104,18 +3104,18 @@ export default function CallingDataPage() {
   const flowNotConnectedActions = useMemo(() => {
     const merged = latestActionPerLead(
       mergeActionLogEntries([
-        ...notConnectedActionItems,
-        ...recentActions,
-        ...analyticsActions,
+      ...notConnectedActionItems,
+      ...recentActions,
+      ...analyticsActions,
         ...connectedActionItems,
       ]),
     )
     return merged
       .filter((item) => {
-        if (hasUpcomingFollowUp(item)) return false
-        const parsed = parseTaggedRemark(item.callRemark)
-        return !!parsed.status && NOT_CONNECTED_REASONS.includes(parsed.status)
-      })
+      if (hasUpcomingFollowUp(item)) return false
+      const parsed = parseTaggedRemark(item.callRemark)
+      return !!parsed.status && NOT_CONNECTED_REASONS.includes(parsed.status)
+    })
       .map((item) => applyKnownSocialSource(item, socialSourceIndex.byLeadId, socialSourceIndex.byMobile))
   }, [notConnectedActionItems, recentActions, analyticsActions, connectedActionItems, socialSourceIndex])
   const filteredFlowNotConnectedActions = useMemo(() => {
@@ -3979,7 +3979,7 @@ export default function CallingDataPage() {
               <div className="min-w-0 flex items-center gap-2">
                 <div className="w-7 h-7 rounded-full flex items-center justify-center border shrink-0 bg-orange-100 border-orange-200">
                   <PhoneCall className="w-3.5 h-3.5 text-orange-700" />
-                </div>
+        </div>
                 <div className="min-w-0">
                   <CardTitle className="text-sm sm:text-base">Dealer Call Analytics</CardTitle>
                   <p className="text-[11px] text-muted-foreground">
@@ -4119,12 +4119,12 @@ export default function CallingDataPage() {
             </div>
           </CardHeader>
           <CardContent className="space-y-2 pt-0">
-            {analyticsRange === "custom" ? (
+              {analyticsRange === "custom" ? (
               <div className="grid grid-cols-2 gap-2">
                 <Input type="date" className="h-8" value={analyticsFromDate} onChange={(e) => setAnalyticsFromDate(e.target.value)} />
                 <Input type="date" className="h-8" value={analyticsToDate} onChange={(e) => setAnalyticsToDate(e.target.value)} />
               </div>
-            ) : null}
+              ) : null}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
               <AnalyticsStat
                 label="Total Calls"
@@ -4277,7 +4277,7 @@ export default function CallingDataPage() {
               ) : (
                 <div className="space-y-1.5">
                   {pagedScheduled.items.map((lead) => {
-                    const parsed = parseTaggedCallRemark(lead.callRemark || "")
+                          const parsed = parseTaggedCallRemark(lead.callRemark || "")
                     const outcome =
                       scheduledCardOutcomes[lead.id] ??
                       (parsed.status ? getConnectedOutcomeForStatus(parsed.status) : "decision_pending")
@@ -4285,7 +4285,7 @@ export default function CallingDataPage() {
                     const remark = resolveScheduledRemarkForLead(lead)
                     const editedTime = scheduledEditTimes[lead.id] ?? formatForDatetimeLocal(lead.nextFollowUpAt)
                     const socialLead = isSocialMediaCallingLead(lead)
-                    return (
+                          return (
                       <div
                         key={getScheduledLeadDedupeKey(lead)}
                         className={cn(
@@ -4299,7 +4299,7 @@ export default function CallingDataPage() {
                           <div className="min-w-0 flex-1">
                             <p className="font-semibold break-words leading-snug">{lead.name || "—"}</p>
                             <p className="text-xs text-muted-foreground tabular-nums">{lead.mobile || "No mobile"}</p>
-                          </div>
+                      </div>
                           <div className="flex flex-wrap items-center gap-1.5 sm:justify-end sm:shrink-0">
                             <Badge variant="outline" className="shrink-0 h-5 px-1.5 text-[10px] border-blue-200 bg-blue-50 text-blue-800">
                               Decision Pending
@@ -4336,7 +4336,7 @@ export default function CallingDataPage() {
                             value={remark}
                             onChange={(e) => setScheduledRemarks((prev) => ({ ...prev, [lead.id]: e.target.value }))}
                           />
-                          <Select
+                                <Select
                             value={outcome}
                             onValueChange={(value: "interested" | "not_interested" | "decision_pending") => {
                               setScheduledCardOutcomes((prev) => ({ ...prev, [lead.id]: value }))
@@ -4345,43 +4345,43 @@ export default function CallingDataPage() {
                               } else {
                                 setScheduledRescheduleChecks((prev) => ({ ...prev, [lead.id]: false }))
                               }
-                            }}
-                          >
-                            <SelectTrigger className="h-8">
+                                  }}
+                                >
+                                  <SelectTrigger className="h-8">
                               <SelectValue placeholder="Outcome" />
-                            </SelectTrigger>
-                            <SelectContent>
+                                  </SelectTrigger>
+                                  <SelectContent>
                               <SelectItem value="interested">Interested</SelectItem>
                               <SelectItem value="not_interested">Not Interested</SelectItem>
                               <SelectItem value="decision_pending">Decision Pending</SelectItem>
-                            </SelectContent>
-                          </Select>
+                                  </SelectContent>
+                                </Select>
                           <label
                             htmlFor={`scheduled-reschedule-flow-${lead.id}`}
                             className="flex items-center gap-1.5 text-[11px] text-muted-foreground whitespace-nowrap cursor-pointer"
                           >
-                            <Checkbox
-                              id={`scheduled-reschedule-flow-${lead.id}`}
-                              checked={isReschedule}
+                                <Checkbox
+                                  id={`scheduled-reschedule-flow-${lead.id}`}
+                                  checked={isReschedule}
                               disabled={outcome !== "decision_pending"}
-                              onCheckedChange={(checked) =>
-                                setScheduledRescheduleChecks((prev) => ({ ...prev, [lead.id]: checked === true }))
-                              }
-                            />
-                            Reschedule
-                          </label>
-                          <Input
-                            type="datetime-local"
-                            className="h-8"
+                                  onCheckedChange={(checked) =>
+                                    setScheduledRescheduleChecks((prev) => ({ ...prev, [lead.id]: checked === true }))
+                                  }
+                                />
+                                  Reschedule
+                                </label>
+                                <Input
+                                  type="datetime-local"
+                                  className="h-8"
                             value={editedTime}
                             onChange={(e) => setScheduledEditTimes((prev) => ({ ...prev, [lead.id]: e.target.value }))}
                             disabled={outcome !== "decision_pending" || !isReschedule}
-                          />
-                          <Button
-                            size="sm"
+                                />
+                                <Button
+                                  size="sm"
                             className="h-8 bg-blue-600 hover:bg-blue-700 text-white"
-                            disabled={isLeadSubmitting(lead.id)}
-                            onClick={() => {
+                                  disabled={isLeadSubmitting(lead.id)}
+                                  onClick={() => {
                               let groupKey: StatusGroupKey = "part_2_interest_qualification"
                               let finalStatus = "Interested"
                               let nextAction: "called" | "follow_up" | "not_interested" | "rescheduled" = "called"
@@ -4395,56 +4395,56 @@ export default function CallingDataPage() {
                                 finalStatus = "Follow-up Pending"
                                 nextAction = isReschedule ? getRescheduleSubmitAction() : "follow_up"
                                 const nextFollowUpRaw = editedTime || formatForDatetimeLocal(lead.nextFollowUpAt)
-                                if (isReschedule && !nextFollowUpRaw) {
-                                  toast({
-                                    title: "Select follow-up time",
-                                    description: "Please choose date and time before rescheduling.",
-                                    variant: "destructive",
-                                  })
-                                  return
-                                }
+                                    if (isReschedule && !nextFollowUpRaw) {
+                                      toast({
+                                        title: "Select follow-up time",
+                                        description: "Please choose date and time before rescheduling.",
+                                        variant: "destructive",
+                                      })
+                                      return
+                                    }
                                 nextFollowUpAt = nextFollowUpRaw ? new Date(nextFollowUpRaw).toISOString() : lead.nextFollowUpAt
                               }
-                              submitAction(lead.id, {
+                                    submitAction(lead.id, {
                                 action: nextAction,
                                 callRemark: buildTaggedRemark(groupKey, finalStatus, remark),
                                 nextFollowUpAt,
-                                actionAt: new Date().toISOString(),
-                              })
-                            }}
-                          >
-                            {isLeadSubmitting(lead.id) ? (
-                              <span className="inline-flex items-center gap-1.5">
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                      actionAt: new Date().toISOString(),
+                                    })
+                                  }}
+                                >
+                                  {isLeadSubmitting(lead.id) ? (
+                                    <span className="inline-flex items-center gap-1.5">
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                 Saving...
-                              </span>
-                            ) : (
+                                    </span>
+                                  ) : (
                               "Update"
-                            )}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
+                                  )}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
                             className="h-8 border-blue-300 text-blue-700 hover:bg-blue-50"
-                            disabled={isLeadSubmitting(lead.id)}
-                            onClick={() => handleStartCall(lead)}
-                          >
+                                  disabled={isLeadSubmitting(lead.id)}
+                                  onClick={() => handleStartCall(lead)}
+                                >
                             Start Call
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
                             className="h-8"
-                            onClick={() =>
-                              openNewQuotationWithPrefill(lead, {
+                                  onClick={() =>
+                                    openNewQuotationWithPrefill(lead, {
                                 customerNote: remark,
                                 callRemark: remark,
-                              })
-                            }
-                          >
+                                    })
+                                  }
+                                >
                             Quotation
-                          </Button>
-                        </div>
+                                </Button>
+                              </div>
                       </div>
                     )
                   })}
@@ -4591,9 +4591,9 @@ export default function CallingDataPage() {
                           <Input
                             className="h-8 min-w-[12rem] flex-1 basis-48"
                             placeholder="Remark"
-                            value={remark}
-                            onChange={(e) => setRecentEditRemarks((prev) => ({ ...prev, [rowKey]: e.target.value }))}
-                          />
+                          value={remark}
+                          onChange={(e) => setRecentEditRemarks((prev) => ({ ...prev, [rowKey]: e.target.value }))}
+                        />
                           <Select
                             value={connection}
                             onValueChange={(value: "connected" | "not_connected") => {
@@ -4633,14 +4633,14 @@ export default function CallingDataPage() {
                               <SelectTrigger className="h-8 w-[13.5rem] shrink-0">
                                 <SelectValue placeholder="Reason" />
                               </SelectTrigger>
-                              <SelectContent>
+                            <SelectContent>
                                 {NOT_CONNECTED_REASONS.map((option) => (
                                   <SelectItem key={`dialled-nc-${rowKey}-${option}`} value={option}>
                                     {option}
                                   </SelectItem>
                                 ))}
-                              </SelectContent>
-                            </Select>
+                            </SelectContent>
+                          </Select>
                           ) : (
                             <Select
                               value={outcome}
@@ -4675,29 +4675,29 @@ export default function CallingDataPage() {
                                 htmlFor={`dialled-reschedule-${rowKey}`}
                                 className="flex items-center gap-1.5 text-[11px] text-muted-foreground whitespace-nowrap cursor-pointer shrink-0"
                               >
-                                <Checkbox
-                                  id={`dialled-reschedule-${rowKey}`}
-                                  checked={isReschedule}
-                                  onCheckedChange={(checked) =>
-                                    setRecentRescheduleChecks((prev) => ({ ...prev, [rowKey]: checked === true }))
-                                  }
-                                />
-                                Reschedule
-                              </label>
-                              <Input
-                                type="datetime-local"
+                            <Checkbox
+                              id={`dialled-reschedule-${rowKey}`}
+                              checked={isReschedule}
+                              onCheckedChange={(checked) =>
+                                setRecentRescheduleChecks((prev) => ({ ...prev, [rowKey]: checked === true }))
+                              }
+                            />
+                              Reschedule
+                            </label>
+                          <Input
+                            type="datetime-local"
                                 className="h-8 w-[13.5rem] shrink-0"
-                                value={editedTime}
-                                onChange={(e) => setRecentEditTimes((prev) => ({ ...prev, [rowKey]: e.target.value }))}
+                            value={editedTime}
+                            onChange={(e) => setRecentEditTimes((prev) => ({ ...prev, [rowKey]: e.target.value }))}
                                 disabled={!isReschedule}
-                              />
+                          />
                             </>
                           ) : null}
-                          <Button
-                            size="sm"
+                        <Button
+                          size="sm"
                             className="h-8 shrink-0 bg-violet-600 hover:bg-violet-700 text-white"
-                            disabled={!item.leadId || isLeadSubmitting(item.leadId)}
-                            onClick={() => {
+                          disabled={!item.leadId || isLeadSubmitting(item.leadId)}
+                          onClick={() => {
                               let groupKey: StatusGroupKey = "part_2_interest_qualification"
                               let finalStatus = "Interested"
                               let nextAction: "called" | "follow_up" | "not_interested" | "rescheduled" = "called"
@@ -4724,23 +4724,23 @@ export default function CallingDataPage() {
                                 }
                                 nextFollowUpAt = isReschedule && editedTime ? new Date(editedTime).toISOString() : undefined
                               }
-                              submitAction(item.leadId, {
+                            submitAction(item.leadId, {
                                 action: nextAction,
                                 callRemark: buildTaggedRemark(groupKey, finalStatus, remark),
                                 nextFollowUpAt,
-                                actionAt: new Date().toISOString(),
-                              })
-                            }}
-                          >
-                            {isLeadSubmitting(item.leadId) ? (
-                              <span className="inline-flex items-center gap-1.5">
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                Updating...
-                              </span>
-                            ) : (
-                              "Update"
-                            )}
-                          </Button>
+                              actionAt: new Date().toISOString(),
+                            })
+                          }}
+                        >
+                          {isLeadSubmitting(item.leadId) ? (
+                            <span className="inline-flex items-center gap-1.5">
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              Updating...
+                            </span>
+                          ) : (
+                            "Update"
+                          )}
+                        </Button>
                         </div>
                       </div>
                     )
@@ -4875,24 +4875,24 @@ export default function CallingDataPage() {
                           <Input
                             className="h-8"
                             placeholder={wasTransferred ? "Transfer message" : "Remark"}
-                            value={remark}
-                            onChange={(e) => setRecentEditRemarks((prev) => ({ ...prev, [rowKey]: e.target.value }))}
-                          />
-                          <Select
-                            value={connectedOutcome}
-                            onValueChange={(value: "interested" | "not_interested" | "decision_pending") =>
-                              setConnectedCardOutcomes((prev) => ({ ...prev, [rowKey]: value }))
-                            }
-                          >
-                            <SelectTrigger className="h-8">
+                          value={remark}
+                          onChange={(e) => setRecentEditRemarks((prev) => ({ ...prev, [rowKey]: e.target.value }))}
+                        />
+                        <Select
+                          value={connectedOutcome}
+                          onValueChange={(value: "interested" | "not_interested" | "decision_pending") =>
+                            setConnectedCardOutcomes((prev) => ({ ...prev, [rowKey]: value }))
+                          }
+                        >
+                          <SelectTrigger className="h-8">
                               <SelectValue placeholder="Outcome" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="interested">Interested</SelectItem>
-                              <SelectItem value="not_interested">Not Interested</SelectItem>
-                              <SelectItem value="decision_pending">Decision Pending</SelectItem>
-                            </SelectContent>
-                          </Select>
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="interested">Interested</SelectItem>
+                            <SelectItem value="not_interested">Not Interested</SelectItem>
+                            <SelectItem value="decision_pending">Decision Pending</SelectItem>
+                          </SelectContent>
+                        </Select>
                           <label htmlFor={`connected-reschedule-${rowKey}`} className="flex items-center gap-1.5 text-[11px] text-muted-foreground whitespace-nowrap cursor-pointer">
                             <Checkbox
                               id={`connected-reschedule-${rowKey}`}
@@ -4901,8 +4901,8 @@ export default function CallingDataPage() {
                                 setRecentRescheduleChecks((prev) => ({ ...prev, [rowKey]: checked === true }))
                               }
                             />
-                            Reschedule
-                          </label>
+                              Reschedule
+                            </label>
                           <Input
                             type="datetime-local"
                             className="h-8"
@@ -4910,43 +4910,43 @@ export default function CallingDataPage() {
                             onChange={(e) => setRecentEditTimes((prev) => ({ ...prev, [rowKey]: e.target.value }))}
                             disabled={!isReschedule}
                           />
-                          <Button
-                            size="sm"
+                        <Button
+                          size="sm"
                             className="h-8 bg-violet-600 hover:bg-violet-700 text-white"
-                            disabled={!item.leadId || isLeadSubmitting(item.leadId)}
-                            onClick={() => {
-                              let groupKey: StatusGroupKey = "part_2_interest_qualification"
-                              let finalStatus = "Interested"
-                              let nextAction: "called" | "follow_up" | "not_interested" | "rescheduled" = "called"
-                              let nextFollowUpAt: string | undefined
-                              if (connectedOutcome === "not_interested") {
-                                groupKey = "part_4_rejection"
-                                finalStatus = "Not Interested Currently"
-                                nextAction = "not_interested"
-                              } else if (connectedOutcome === "decision_pending") {
-                                groupKey = "part_3_followup_sales"
-                                finalStatus = "Follow-up Pending"
-                                nextAction = isReschedule ? getRescheduleSubmitAction() : "follow_up"
-                                nextFollowUpAt = isReschedule && editedTime ? new Date(editedTime).toISOString() : undefined
-                              }
-                              if (isReschedule && !editedTime) return
-                              submitAction(item.leadId, {
-                                action: nextAction,
-                                callRemark: buildTaggedRemark(groupKey, finalStatus, remark),
-                                nextFollowUpAt,
-                                actionAt: new Date().toISOString(),
-                              })
-                            }}
-                          >
-                            {isLeadSubmitting(item.leadId) ? (
-                              <span className="inline-flex items-center gap-1.5">
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                Updating...
-                              </span>
-                            ) : (
-                              "Update"
-                            )}
-                          </Button>
+                          disabled={!item.leadId || isLeadSubmitting(item.leadId)}
+                          onClick={() => {
+                            let groupKey: StatusGroupKey = "part_2_interest_qualification"
+                            let finalStatus = "Interested"
+                            let nextAction: "called" | "follow_up" | "not_interested" | "rescheduled" = "called"
+                            let nextFollowUpAt: string | undefined
+                            if (connectedOutcome === "not_interested") {
+                              groupKey = "part_4_rejection"
+                              finalStatus = "Not Interested Currently"
+                              nextAction = "not_interested"
+                            } else if (connectedOutcome === "decision_pending") {
+                              groupKey = "part_3_followup_sales"
+                              finalStatus = "Follow-up Pending"
+                              nextAction = isReschedule ? getRescheduleSubmitAction() : "follow_up"
+                              nextFollowUpAt = isReschedule && editedTime ? new Date(editedTime).toISOString() : undefined
+                            }
+                            if (isReschedule && !editedTime) return
+                            submitAction(item.leadId, {
+                              action: nextAction,
+                              callRemark: buildTaggedRemark(groupKey, finalStatus, remark),
+                              nextFollowUpAt,
+                              actionAt: new Date().toISOString(),
+                            })
+                          }}
+                        >
+                          {isLeadSubmitting(item.leadId) ? (
+                            <span className="inline-flex items-center gap-1.5">
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              Updating...
+                            </span>
+                          ) : (
+                            "Update"
+                          )}
+                        </Button>
                         </div>
                       </div>
                     )
@@ -5048,7 +5048,7 @@ export default function CallingDataPage() {
                                 <Sparkles className="w-2.5 h-2.5" />
                                 Social
                               </Badge>
-                            ) : null}
+                        ) : null}
                             <span className="text-[11px] text-muted-foreground">
                               {selectedReason || "N/A"} · {formatDateTime(item.actionAt)}
                             </span>
@@ -5069,9 +5069,9 @@ export default function CallingDataPage() {
                           <Input
                             className="h-8"
                             placeholder="Remark"
-                            value={remark}
-                            onChange={(e) => setRecentEditRemarks((prev) => ({ ...prev, [rowKey]: e.target.value }))}
-                          />
+                          value={remark}
+                          onChange={(e) => setRecentEditRemarks((prev) => ({ ...prev, [rowKey]: e.target.value }))}
+                        />
                           <Select value={selectedReason} onValueChange={(value) => setRecentStatuses((prev) => ({ ...prev, [rowKey]: value }))}>
                             <SelectTrigger className="h-8">
                               <SelectValue placeholder="Reason" />
@@ -5096,52 +5096,52 @@ export default function CallingDataPage() {
                               }
                             />
                             Move to Connected
-                          </label>
-                          <Button
-                            size="sm"
+                            </label>
+                        <Button
+                          size="sm"
                             className={cn(
                               "h-8",
                               transferToConnected
                                 ? "bg-emerald-600 hover:bg-emerald-700 text-white"
                                 : "bg-violet-600 hover:bg-violet-700 text-white",
                             )}
-                            disabled={!item.leadId || isLeadSubmitting(item.leadId)}
-                            onClick={() => {
-                              if (transferToConnected) {
-                                if (!transferReason.trim()) {
-                                  toast({
-                                    title: "Transfer reason required",
-                                    description: "Please enter reason of transfer before moving to Connected.",
-                                    variant: "destructive",
-                                  })
-                                  return
-                                }
-                                let groupKey: StatusGroupKey = "part_2_interest_qualification"
-                                let finalConnectedStatus = "Interested"
-                                let nextAction: "called" | "follow_up" | "not_interested" | "rescheduled" = "called"
-                                let nextFollowUpAt: string | undefined
-                                if (transferOutcome === "not_interested") {
-                                  groupKey = "part_4_rejection"
-                                  finalConnectedStatus = "Not Interested Currently"
-                                  nextAction = "not_interested"
-                                } else if (transferOutcome === "decision_pending") {
-                                  if (isReschedule && !editedTime) return
-                                  groupKey = "part_3_followup_sales"
-                                  finalConnectedStatus = "Follow-up Pending"
-                                  nextAction = isReschedule ? getRescheduleSubmitAction() : "follow_up"
-                                  nextFollowUpAt = isReschedule && editedTime ? new Date(editedTime).toISOString() : undefined
-                                }
+                          disabled={!item.leadId || isLeadSubmitting(item.leadId)}
+                          onClick={() => {
+                            if (transferToConnected) {
+                              if (!transferReason.trim()) {
+                                toast({
+                                  title: "Transfer reason required",
+                                  description: "Please enter reason of transfer before moving to Connected.",
+                                  variant: "destructive",
+                                })
+                                return
+                              }
+                              let groupKey: StatusGroupKey = "part_2_interest_qualification"
+                              let finalConnectedStatus = "Interested"
+                              let nextAction: "called" | "follow_up" | "not_interested" | "rescheduled" = "called"
+                              let nextFollowUpAt: string | undefined
+                              if (transferOutcome === "not_interested") {
+                                groupKey = "part_4_rejection"
+                                finalConnectedStatus = "Not Interested Currently"
+                                nextAction = "not_interested"
+                              } else if (transferOutcome === "decision_pending") {
                                 if (isReschedule && !editedTime) return
+                                groupKey = "part_3_followup_sales"
+                                finalConnectedStatus = "Follow-up Pending"
+                                nextAction = isReschedule ? getRescheduleSubmitAction() : "follow_up"
+                                nextFollowUpAt = isReschedule && editedTime ? new Date(editedTime).toISOString() : undefined
+                              }
+                              if (isReschedule && !editedTime) return
                                 // Primary remark = transfer message (not the old Not Connected reason).
                                 const transferMsg = transferReason.trim()
                                 const combinedRemark = `Transferred from Not Connected: ${transferMsg}`
                                 submitAction(
                                   item.leadId,
                                   {
-                                    action: nextAction,
-                                    callRemark: buildTaggedRemark(groupKey, finalConnectedStatus, combinedRemark),
-                                    nextFollowUpAt,
-                                    actionAt: new Date().toISOString(),
+                                action: nextAction,
+                                callRemark: buildTaggedRemark(groupKey, finalConnectedStatus, combinedRemark),
+                                nextFollowUpAt,
+                                actionAt: new Date().toISOString(),
                                   },
                                   {
                                     skipRescheduleFallback: transferOutcome !== "decision_pending",
@@ -5161,27 +5161,27 @@ export default function CallingDataPage() {
                                     },
                                   },
                                 )
-                                return
-                              }
-                              if (!selectedReason) return
-                              submitAction(item.leadId, {
-                                action: "not_interested",
-                                callRemark: buildTaggedRemark("part_1_call_and_lead", selectedReason, remark),
-                                actionAt: new Date().toISOString(),
-                              })
-                            }}
-                          >
-                            {isLeadSubmitting(item.leadId) ? (
-                              <span className="inline-flex items-center gap-1.5">
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                Updating...
-                              </span>
-                            ) : transferToConnected ? (
+                              return
+                            }
+                            if (!selectedReason) return
+                            submitAction(item.leadId, {
+                              action: "not_interested",
+                              callRemark: buildTaggedRemark("part_1_call_and_lead", selectedReason, remark),
+                              actionAt: new Date().toISOString(),
+                            })
+                          }}
+                        >
+                          {isLeadSubmitting(item.leadId) ? (
+                            <span className="inline-flex items-center gap-1.5">
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              Updating...
+                            </span>
+                          ) : transferToConnected ? (
                               "Move"
-                            ) : (
-                              "Update"
-                            )}
-                          </Button>
+                          ) : (
+                            "Update"
+                          )}
+                        </Button>
                         </div>
                         {transferToConnected ? (
                           <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.2fr)_11rem_auto_12rem] gap-1.5 items-center rounded-md border border-emerald-200 bg-emerald-50/60 px-2 py-1.5">
@@ -5308,12 +5308,12 @@ export default function CallingDataPage() {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <CardTitle className="text-sm sm:text-base">
-                        {isSocialMediaCurrentLead ? "Social Media Lead" : "Current Lead"}
-                      </CardTitle>
-                      {socialLeadStatusDisplay ? (
-                        <Badge variant="outline" className={socialLeadStatusDisplay.badgeClassName}>
-                          {socialLeadStatusDisplay.label}
-                        </Badge>
+                    {isSocialMediaCurrentLead ? "Social Media Lead" : "Current Lead"}
+                  </CardTitle>
+                  {socialLeadStatusDisplay ? (
+                    <Badge variant="outline" className={socialLeadStatusDisplay.badgeClassName}>
+                      {socialLeadStatusDisplay.label}
+                    </Badge>
                       ) : currentLead.status === "in_progress" ? (
                         <Badge variant="outline" className="h-5 px-1.5 text-[10px] border-amber-200 bg-amber-50 text-amber-800">
                           In call
@@ -5323,46 +5323,46 @@ export default function CallingDataPage() {
                           Ready
                         </Badge>
                       )}
-                    </div>
+                </div>
                     <p className="text-[11px] text-muted-foreground">
                       One lead at a time — start the call, then submit the outcome.
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  {isEditingLead ? (
+                {isEditingLead ? (
                     <>
                       <Button size="sm" variant="outline" onClick={() => setIsEditingLead(false)} className="h-8 gap-1">
-                        <Check className="w-3.5 h-3.5" />
-                        Save
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                          if (!currentLead) return
-                          setEditableLeadDetails({
-                            name: currentLead.name || "",
-                            mobile: currentLead.mobile || "",
-                            kNumber: currentLead.kNumber || "",
-                            city: currentLead.city || "",
-                            state: currentLead.state || "",
-                            address: currentLead.address || "",
-                            customerNote: currentLead.customerNote || "",
-                          })
-                          setIsEditingLead(false)
-                        }}
-                        className="h-8 gap-1"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                        Cancel
-                      </Button>
-                    </>
-                  ) : (
-                    <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setIsEditingLead(true)} aria-label="Edit lead details">
-                      <Pencil className="w-4 h-4" />
+                      <Check className="w-3.5 h-3.5" />
+                      Save
                     </Button>
-                  )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        if (!currentLead) return
+                        setEditableLeadDetails({
+                          name: currentLead.name || "",
+                          mobile: currentLead.mobile || "",
+                          kNumber: currentLead.kNumber || "",
+                          city: currentLead.city || "",
+                          state: currentLead.state || "",
+                          address: currentLead.address || "",
+                          customerNote: currentLead.customerNote || "",
+                        })
+                        setIsEditingLead(false)
+                      }}
+                        className="h-8 gap-1"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      Cancel
+                    </Button>
+                    </>
+                ) : (
+                    <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setIsEditingLead(true)} aria-label="Edit lead details">
+                    <Pencil className="w-4 h-4" />
+                  </Button>
+                )}
                 </div>
               </div>
             </CardHeader>
@@ -5507,7 +5507,7 @@ export default function CallingDataPage() {
                     [leadForView.city, leadForView.state].filter(Boolean).join(", ") || "N/A"
                   )}
                 </CurrentLeadField>
-              </div>
+                </div>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
                 <CurrentLeadField
                   label="Address"
@@ -5553,7 +5553,7 @@ export default function CallingDataPage() {
                     <p className="font-medium text-sm leading-snug">{leadForView.customerNote || "N/A"}</p>
                   )}
                 </CurrentLeadField>
-              </div>
+                </div>
               <div className="flex flex-wrap items-center gap-2">
                 {currentLead.status === "assigned" ||
                 currentLead.status === "queued" ||
@@ -5571,19 +5571,19 @@ export default function CallingDataPage() {
                     {isLeadSubmitting(currentLead.id) ? "Starting..." : "Start Call"}
                   </Button>
                 ) : null}
-                <Button
-                  variant="outline"
-                  size="sm"
+                  <Button
+                    variant="outline"
+                    size="sm"
                   className="h-8 ml-auto"
-                  onClick={() =>
-                    openNewQuotationWithPrefill(
-                      { ...currentLead, ...leadForView },
-                      { callRemark, customerNote: leadForView.customerNote },
-                    )
-                  }
-                >
+                    onClick={() =>
+                      openNewQuotationWithPrefill(
+                        { ...currentLead, ...leadForView },
+                        { callRemark, customerNote: leadForView.customerNote },
+                      )
+                    }
+                  >
                   Create Quotation
-                </Button>
+                  </Button>
               </div>
 
               {currentLead.status === "assigned" || currentLead.status === "queued" ? null : (
@@ -5601,16 +5601,16 @@ export default function CallingDataPage() {
                       rows={2}
                       className="bg-white"
                     />
-                    <div className="space-y-1.5">
+                        <div className="space-y-1.5">
                       <p className="text-[11px] font-medium text-muted-foreground">Connection</p>
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
                           onClick={() => {
                             setCallConnection("connected")
-                            setConnectedOutcome("")
-                            setDecisionOverride("pending")
-                            setDealClosed(false)
+                              setConnectedOutcome("")
+                              setDecisionOverride("pending")
+                              setDealClosed(false)
                           }}
                           className={cn(
                             "h-10 rounded-lg border text-sm font-medium inline-flex items-center justify-center gap-1.5 transition-colors",
@@ -5629,8 +5629,8 @@ export default function CallingDataPage() {
                             setConnectedOutcome("")
                             setDecisionOverride("pending")
                             setDealClosed(false)
-                            setIsRescheduleChecked(false)
-                            setRescheduleAt("")
+                                setIsRescheduleChecked(false)
+                                setRescheduleAt("")
                           }}
                           className={cn(
                             "h-10 rounded-lg border text-sm font-medium inline-flex items-center justify-center gap-1.5 transition-colors",
@@ -5643,10 +5643,10 @@ export default function CallingDataPage() {
                           Not Connected
                         </button>
                       </div>
-                    </div>
+                        </div>
 
-                    {callConnection === "connected" ? (
-                      <div className="space-y-1.5">
+                        {callConnection === "connected" ? (
+                          <div className="space-y-1.5">
                         <p className="text-[11px] font-medium text-muted-foreground">Outcome</p>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           {([
@@ -5677,7 +5677,7 @@ export default function CallingDataPage() {
                               {option.label}
                             </button>
                           ))}
-                        </div>
+                          </div>
                       </div>
                     ) : null}
 

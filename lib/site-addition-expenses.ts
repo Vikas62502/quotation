@@ -16,6 +16,8 @@ export type SiteAdditionVerification = "pending" | "approved" | "rejected"
 export type SiteAdditionExpenseLine = {
   description: string
   amount: number
+  proofUrl?: string
+  proofName?: string
 }
 
 export type SiteAdditionStageBundle = {
@@ -29,6 +31,9 @@ export type SiteAdditionStageBundle = {
   verification?: SiteAdditionVerification
   submittedByLabel?: string
   submittedByRole?: string
+  /** Public URL of the payment proof (image or PDF). */
+  proofUrl?: string
+  proofName?: string
   verifiedAt?: string
   verifiedByLabel?: string
   verifyRemarks?: string
@@ -97,7 +102,18 @@ export function writeSiteAdditionExpenseMap(map: Record<string, SiteAdditionExpe
 }
 
 export function normalizeExpenseLines(
-  lines: Array<{ description?: string; amount?: string | number } | null | undefined>,
+  lines: Array<
+    | {
+        description?: string
+        amount?: string | number
+        proofUrl?: string
+        proof_url?: string
+        proofName?: string
+        proof_name?: string
+      }
+    | null
+    | undefined
+  >,
 ): SiteAdditionExpenseLine[] {
   const out: SiteAdditionExpenseLine[] = []
   for (const row of lines || []) {
@@ -106,9 +122,13 @@ export function normalizeExpenseLines(
     const amount = Math.round(Number(row.amount) || 0)
     if (!description && amount <= 0) continue
     if (amount <= 0) continue
+    const proofUrl = String(row.proofUrl || row.proof_url || "").trim()
+    const proofName = String(row.proofName || row.proof_name || "").trim()
     out.push({
       description: description || "Expense",
       amount: Math.max(0, amount),
+      proofUrl: proofUrl || undefined,
+      proofName: proofName || undefined,
     })
   }
   return out
@@ -245,7 +265,7 @@ export function listSiteAdditionBundles(
 }
 
 function linesSignature(lines: SiteAdditionExpenseLine[]): string {
-  return lines.map((l) => `${l.description.trim().toLowerCase()}|${l.amount}`).join(";")
+  return lines.map((l) => `${l.description.trim().toLowerCase()}|${l.amount}|${l.proofUrl || ""}`).join(";")
 }
 
 /**
@@ -263,6 +283,8 @@ export function upsertApprovedSiteAdditionExpenses(opts: {
   sourceStatus?: string
   submittedByLabel?: string
   submittedByRole?: string
+  proofUrl?: string
+  proofName?: string
   /** Preset verification (used when the server echoes its own decision). */
   verification?: SiteAdditionVerification
   verifiedAt?: string
@@ -304,7 +326,11 @@ export function upsertApprovedSiteAdditionExpenses(opts: {
   }
 
   const prevBundle = prev?.stages?.[opts.stage]
-  const unchanged = !!prevBundle && linesSignature(prevBundle.lines || []) === linesSignature(lines)
+  const nextProof = String(opts.proofUrl || prevBundle?.proofUrl || "").trim()
+  const unchanged =
+    !!prevBundle &&
+    linesSignature(prevBundle.lines || []) === linesSignature(lines) &&
+    String(prevBundle.proofUrl || "") === nextProof
   const verification: SiteAdditionVerification =
     opts.verification ?? (unchanged ? bundleVerification(prevBundle) : "pending")
 
@@ -317,6 +343,8 @@ export function upsertApprovedSiteAdditionExpenses(opts: {
     verification,
     submittedByLabel: opts.submittedByLabel ?? prevBundle?.submittedByLabel,
     submittedByRole: opts.submittedByRole ?? prevBundle?.submittedByRole,
+    proofUrl: nextProof || undefined,
+    proofName: opts.proofName || prevBundle?.proofName,
     ...(verification === "pending"
       ? {}
       : {

@@ -377,6 +377,7 @@ function NewQuotationPageContent() {
               onSubmit={handleProductSubmit}
               onBack={handleBack}
               initialData={reviseQuotationId ? undefined : currentProducts || undefined}
+              quotationId={reviseQuotationId || undefined}
             />
           )}
           {!reviseLoading && currentStep === 3 ? (

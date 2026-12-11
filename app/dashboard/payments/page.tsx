@@ -19,10 +19,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Download, IndianRupee, Loader2, Receipt, Search, Wallet } from "lucide-react"
 import { SiteAdditionExpenseSubmitDialog } from "@/components/site-addition-expense-submit-dialog"
 import {
-  bundleVerification,
-  getSiteAdditionRecord,
-  SITE_ADDITION_VERIFICATION_LABELS,
-} from "@/lib/site-addition-expenses"
+  getDealerOfficeOtherExpense,
+  useDealerOfficePerson,
+} from "@/lib/dealer-office-other-expenses"
 import type { Quotation } from "@/lib/quotation-context"
 import { api, apiErrorToUserMessage } from "@/lib/api"
 import { useToast } from "@/hooks/use-toast"
@@ -73,6 +72,7 @@ function formatDate(value?: string): string {
 
 export default function DealerPaymentsPage() {
   const { isAuthenticated, dealer, authReady } = useAuth()
+  const dealerOffice = useDealerOfficePerson(dealer?.id)
   const router = useRouter()
   const { toast } = useToast()
   const [quotations, setQuotations] = useState<Quotation[]>([])
@@ -85,7 +85,7 @@ export default function DealerPaymentsPage() {
     customerMobile: string
   } | null>(null)
   /** Bumped after an expense submit so the per-row status label re-reads local storage. */
-  const [, setExpenseVersion] = useState(0)
+  const [expenseVersion, setExpenseVersion] = useState(0)
   const useApi = process.env.NEXT_PUBLIC_USE_API !== "false"
 
   useEffect(() => {
@@ -505,35 +505,44 @@ export default function DealerPaymentsPage() {
                       >
                         {statusLabel(row.paymentStatus)}
                       </p>
-                      {(() => {
-                        const bundle = getSiteAdditionRecord(row.quotationId)?.stages?.dealer
-                        const v = bundle ? bundleVerification(bundle) : null
-                        return (
-                          <>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="mt-1.5 h-7 px-2 text-[11px] border-amber-200 text-amber-900 hover:bg-amber-50"
-                              onClick={() =>
-                                setExpenseTarget({
-                                  quotationId: row.quotationId,
-                                  customerName: row.customerName,
-                                  customerMobile: row.customerMobile,
-                                })
-                              }
-                            >
-                              <Receipt className="w-3 h-3 mr-1" />
-                              Add expenses
-                            </Button>
-                            {bundle && v ? (
-                              <p className="mt-0.5 text-[10px] text-muted-foreground">
-                                ₹{bundle.total.toLocaleString("en-IN")} · {SITE_ADDITION_VERIFICATION_LABELS[v]}
-                              </p>
-                            ) : null}
-                          </>
-                        )
-                      })()}
+                      {dealerOffice ? (
+                        <>
+                          {(() => {
+                            void expenseVersion
+                            const record = getDealerOfficeOtherExpense(row.quotationId)
+                            return (
+                              <>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  className="mt-1.5 h-7 px-2 text-[11px] border-amber-200 text-amber-900 hover:bg-amber-50"
+                                  onClick={() =>
+                                    setExpenseTarget({
+                                      quotationId: row.quotationId,
+                                      customerName: row.customerName,
+                                      customerMobile: row.customerMobile,
+                                    })
+                                  }
+                                >
+                                  <Receipt className="w-3 h-3 mr-1" />
+                                  Add expenses
+                                </Button>
+                                {record ? (
+                                  <p className="mt-0.5 text-[10px] text-muted-foreground">
+                                    ₹{record.total.toLocaleString("en-IN")} ·{" "}
+                                    {record.verification === "approved"
+                                      ? "Added to profit"
+                                      : record.verification === "rejected"
+                                        ? "Rejected"
+                                        : "Waiting for Other expense"}
+                                  </p>
+                                ) : null}
+                              </>
+                            )
+                          })()}
+                        </>
+                      ) : null}
                     </div>
                   </div>
                 ))}
@@ -563,6 +572,7 @@ export default function DealerPaymentsPage() {
           }
           submittedByRole="dealer"
           useApi={useApi}
+          asOtherExpense
           onSubmitted={() => setExpenseVersion((v) => v + 1)}
         />
       ) : null}

@@ -31,10 +31,12 @@ export default function HomePage() {
         router.push("/dashboard/account-management")
       } else if (role === "hr") {
         router.push("/dashboard/hr")
-      } else if (role === "installer") {
+      } else if (role === "installation-team") {
         router.push("/dashboard/installer")
+      } else if (role === "installer") {
+        router.push("/dashboard/admin?tab=installation")
       } else if (role === "metering") {
-        router.push("/dashboard/metering")
+        router.push("/dashboard/admin?tab=metering")
       } else if (role === "baldev") {
         router.push("/dashboard/baldev")
       } else if (role === "visitor") {

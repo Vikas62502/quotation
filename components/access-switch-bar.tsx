@@ -36,6 +36,14 @@ function isSectionActive(key: UserAccessKey, pathname: string, current?: UserAcc
       pathname.startsWith("/dashboard/new-quotation")
     )
   }
+  if (key === "installation" || key === "metering") {
+    if (key === "installation" && pathname.startsWith("/dashboard/installer")) return true
+    if (key === "metering" && pathname.startsWith("/dashboard/metering")) return true
+    if (!pathname.startsWith("/dashboard/admin")) return false
+    if (typeof window === "undefined") return false
+    const tab = new URLSearchParams(window.location.search).get("tab")
+    return key === "installation" ? tab === "installation" : tab === "metering"
+  }
   if (key === "calling_reports" || key === "visitor_reports" || key === "banking") {
     if (pathname.startsWith("/dashboard/calling-reports")) return key === "calling_reports"
     if (pathname.startsWith("/dashboard/visitor-reports")) return key === "visitor_reports"

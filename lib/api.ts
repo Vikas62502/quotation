@@ -1002,6 +1002,11 @@ export const api = {
       return apiRequest("/dealers/me")
     },
 
+    /** True when this login is a Dealer Office (office-inside) dealer. */
+    getDealerOffice: async () => {
+      return apiRequest("/dealers/me/dealer-office", { suppressErrorLog: true })
+    },
+
     updateProfile: async (profileData: any) => {
       return apiRequest("/dealers/me", {
         method: "PUT",
@@ -1476,9 +1481,11 @@ export const api = {
       quotationId: string,
       payload: {
         stage: "dealer" | "visitor" | "installation" | "metering" | "final_confirmation"
-        lines: Array<{ description: string; amount: number }>
+        lines: Array<{ description: string; amount: number; proofUrl?: string; proofName?: string }>
         submittedByLabel?: string
         submittedByRole?: string
+        proofUrl?: string
+        proofName?: string
       },
     ) => {
       return apiRequest(`/quotations/${quotationId}/site-addition-expenses`, {
@@ -1489,6 +1496,8 @@ export const api = {
           total: payload.lines.reduce((s, l) => s + (Number(l.amount) || 0), 0),
           submittedByLabel: payload.submittedByLabel,
           submittedByRole: payload.submittedByRole,
+          proofUrl: payload.proofUrl,
+          proofName: payload.proofName,
         },
         suppressErrorLog: true,
       })
@@ -1504,6 +1513,46 @@ export const api = {
       },
     ) => {
       return apiRequest(`/quotations/${quotationId}/site-addition-expenses/verify`, {
+        method: "POST",
+        body: payload,
+        suppressErrorLog: true,
+      })
+    },
+
+    /**
+     * Dealer Office only. Other expense is pending until Accounts approves,
+     * then the total is added to that file's profit (not cost of site).
+     */
+    submitDealerOfficeOtherExpenses: async (
+      quotationId: string,
+      payload: {
+        dealerId?: string
+        lines: Array<{ description: string; amount: number; proofUrl?: string; proofName?: string }>
+        submittedByLabel?: string
+        proofUrl?: string
+        proofName?: string
+      },
+    ) => {
+      const lines = payload.lines.filter((line) => (Number(line.amount) || 0) > 0)
+      return apiRequest(`/quotations/${quotationId}/dealer-office-other-expenses`, {
+        method: "POST",
+        body: {
+          dealerId: payload.dealerId,
+          lines,
+          total: lines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0),
+          submittedByLabel: payload.submittedByLabel,
+          proofUrl: payload.proofUrl,
+          proofName: payload.proofName,
+        },
+        suppressErrorLog: true,
+      })
+    },
+
+    verifyDealerOfficeOtherExpenses: async (
+      quotationId: string,
+      payload: { decision: "approved" | "rejected"; remarks?: string },
+    ) => {
+      return apiRequest(`/quotations/${quotationId}/dealer-office-other-expenses/verify`, {
         method: "POST",
         body: payload,
         suppressErrorLog: true,

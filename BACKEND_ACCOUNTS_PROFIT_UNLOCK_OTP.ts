@@ -46,6 +46,11 @@
  *
  * Auth: account-management | admin | superadmin
  *
+ * UPDATE Dec 11 2026 — ₹0 is always visible (no OTP). Amounts > ₹0 stay locked.
+ *   SPA rule only. Still return numeric cost of site + profit on every Accounts row,
+ *   including 0. Do not omit, null, or mask 0. Do not add a lock flag or new route.
+ *   OTP purpose accounts_profit_unlock is unchanged and is only needed when a value is > 0.
+ *
  * REQUIRED §DC · HANDOFF §98
  * Related: BACKEND_APPROVAL_OTP.ts · BACKEND_FILE_LOGIN_UNLOCK_OTP.ts
  * =============================================================================

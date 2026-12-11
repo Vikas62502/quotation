@@ -5177,6 +5177,7 @@ inventorybackend is already patched — **redeploy** if live still rejects HDGI 
 3. Recipients + phones same as approve OTP (Kamlesh / Sunil / HR).
 4. 4-digit OTP, 30 min TTL, never return OTP digits.
 5. No new route for single vs all — SPA chooses which amounts to reveal after verify.
+6. **Dec 11:** ₹0 Cost of site and Profit are shown without OTP. Amounts **> ₹0** stay locked until the same verify. Accounts list/detail must keep echoing numeric cost of site and profit, including `0`. Do not omit, null, or mask zeros. No new route.
 
 **Copy-paste:** `BACKEND_ACCOUNTS_PROFIT_UNLOCK_OTP.ts` · REQUIRED **§DC** · related `BACKEND_APPROVAL_OTP.ts` / `BACKEND_FILE_LOGIN_UNLOCK_OTP.ts`
 
@@ -5237,3 +5238,40 @@ inventorybackend is already patched — **redeploy** if live still rejects HDGI 
 **Accept:** Assign Leads with Nikhil Singh (`dealer_<uuid>`) creates the batch; CSV with Contact No. inserts rows; 1 active lead per dealer.
 
 **Copy-paste:** `BACKEND_HR_ASSIGN_LEADS_CSV.ts` · REQUIRED **§DF** · related `BACKEND_ASSIGN_UNASSIGNED.ts` · `BACKEND_MANAGE_DEALERS.md`
+
+---
+
+## 102. Dealer Office Other expense + expense proof link (**§DG**) — Dec 11 2026
+
+**Frontend (shipped):** There is **no** dealer Other expense nav tab. Dealer Office uses **Add expenses** on Quotations (and Payments). Each click of **Add expense** is one row: description, amount, and that row’s own image or PDF. That set goes to Accounts → **Other expense** and, after approval, is **added to that file’s profit**. Other dealers do not get the button. Visitor, Installation, Metering, and Final confirmation use the same one-row-per-expense shape, still on Accounts → **Expenses** and cost of site. Accounts opens each line’s proof. FE: `components/site-addition-expense-lines.tsx`, `components/site-addition-expense-submit-dialog.tsx`, `app/dashboard/account-management/page.tsx`.
+
+**Backend (must):**
+
+1. `GET /dealers/me/dealer-office` — dealer JWT. `200 { data: { dealerOffice, officeInside, isDealerOffice } }` all the same boolean. True only for `office_inside` + this `dealer_id`. Prefer 200 + false. This only controls the quotation button.
+2. `POST /quotations/:id/documents/upload` once **per expense row**, `field=expenseProof`. Put the file on S3 (`cbpl-bajaj-node`, ap-south-1, same bucket as other quotation documents). Return `publicUrl` as a browser-openable https link. Accounts approval shows that exact link.
+3. `POST /quotations/:id/dealer-office-other-expenses` — `{ dealerId, lines: [{ description, amount, proofUrl, proofName }], total, submittedByLabel, proofUrl, proofName }`. `lines[]` is the source of truth (one item per row). Top-level `proofUrl` is only the first line. A line with amount and no `proofUrl` → `400 OTHER_EXPENSE_PROOF`. Not office-inside → `403 DEALER_OFFICE_ONLY`. Do not write site-addition or `siteCost`.
+4. `POST /quotations/:id/dealer-office-other-expenses/verify` — Accounts/admin `{ decision: "approved"|"rejected", remarks? }`.
+5. Echo every line’s `proofUrl` inside `dealerOfficeOtherExpenses.lines`, plus `dealerOfficeOtherExpenseTotal` (approved only, else 0).
+6. Office-inside profit only: `(site cost > 0 ? subtotal − site cost : 0) + approved total`. Same add on vendor profit.
+7. Site-addition (`visitor` / `installation` / `metering` / `final_confirmation`) stores `proofUrl` and `proofName` **on each line** of the stage, and echoes that array. `extraExpensesJson` uses the same line shape. Those rows stay on Accounts → Expenses and cost of site.
+
+**Accept:** Two expenses stay two rows, each with its own public proof link. Dealer Office approval increases profit and does not move cost of site. Visitor, Installation, Metering, and Final confirmation proofs open from Accounts → Expenses.
+
+**Copy-paste:** `BACKEND_DEALER_OFFICE_OTHER_EXPENSES.ts` · REQUIRED **§DG** · related `BACKEND_SUBVENDORS.ts` · `BACKEND_SITE_ADDITION_EXPENSES.ts` (do not mix these tables)
+
+---
+
+## 103. Earthing wire brand + size stay as chosen (**§DH**) — Dec 11 2026
+
+**Frontend (shipped):** Earthing wire on the quotation product form defaults to brand **JMP** and size **As per Set**. The user can select Polycab, Havells, KEI, Finolex, or any other brand, and 2mm, 4mm, 6mm, or any other size. After they change it, that choice is what the form sends and what the proposal prints. FE: `components/product-selection-form.tsx`, `lib/quotation-api-payload.ts`.
+
+**Backend (must):**
+
+1. `PATCH /quotations/:id/products` body `{ products }` must persist `earthingWireBrand` and `earthingWireSize`. The same keys also arrive as `earthing_wire_brand` and `earthing_wire_size`. Accept either name. Also accept them on quotation create and `PUT`/`PATCH /quotations/:id`.
+2. Store the string as sent. No cable-catalog enum. `Polycab` and `2mm` are valid. Do not rewrite `JMP` to `Polycab`, and do not put a chosen size back to `As per Set`.
+3. If the client omits them, store brand `JMP` and size `As per Set`.
+4. `GET /quotations/:id` and the admin list echo both camelCase and snake_case with the stored strings. A saved Polycab + 2mm quotation must not reload as JMP + As per Set.
+
+**Accept:** Change brand to Polycab and size to 2mm, save, refresh. GET still returns Polycab and 2mm. An untouched quotation is JMP + As per Set.
+
+**Copy-paste:** `BACKEND_EARTHING_WIRE.md` · REQUIRED **§DH**

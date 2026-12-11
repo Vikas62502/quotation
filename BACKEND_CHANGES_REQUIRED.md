@@ -7881,6 +7881,7 @@ Honor `includeMedia=false` / `includeVisits=false`, lean list projection, always
 | Auth | `account-management` \| `admin` \| `superadmin` |
 | Unlock all vs single row | **SPA only** after the same verify — no extra BE route / no per-row OTP id |
 | Idle lock | SPA-only (1 min) — **no** backend lock route |
+| ₹0 vs above ₹0 (Dec 11) | **SPA only.** ₹0 Cost of site / Profit is shown with no OTP. Values **> ₹0** stay locked until the same verify. Keep returning real numbers, including `0`. Do not omit, null, or mask `0`. No lock flag and no new route. |
 
 **Copy-paste:** `BACKEND_ACCOUNTS_PROFIT_UNLOCK_OTP.ts` · related `BACKEND_APPROVAL_OTP.ts` / `BACKEND_FILE_LOGIN_UNLOCK_OTP.ts`
 
@@ -7944,6 +7945,48 @@ Honor `includeMedia=false` / `includeVisits=false`, lean list projection, always
 | **I** | Manage dealers pool replace uses the same resolve |
 
 **Copy-paste:** `BACKEND_HR_ASSIGN_LEADS_CSV.ts` · related `BACKEND_ASSIGN_UNASSIGNED.ts` · `BACKEND_MANAGE_DEALERS.md`
+
+---
+
+## §DG — Dealer Office Other expense + proof link — Dec 11 2026
+
+**Status: frontend shipped** — HANDOFF **§102** · `BACKEND_DEALER_OFFICE_OTHER_EXPENSES.ts`
+
+No dealer nav tab. Each **Add expense** row has its own proof. Dealer Office rows go to Accounts → Other expense (added to profit). Other stages go to Accounts → Expenses (cost of site).
+
+| # | Deliverable |
+|---|-------------|
+| **A** | `GET /dealers/me/dealer-office` → `{ data: { dealerOffice, officeInside, isDealerOffice } }` same boolean. 200 + false when not office-inside |
+| **B** | True only when `subvendors.kind = office_inside` and `dealer_id` is this dealer |
+| **C** | `POST /quotations/:id/documents/upload` field `expenseProof`, **once per row**. Save the file on S3 and return `publicUrl` (public object or CDN https). Accounts approval shows that link |
+| **D** | `lines[]` is one object per row: `{ description, amount, proofUrl, proofName }`. Top-level `proofUrl` is the first line only |
+| **E** | Own quotation only. Else `403 OTHER_EXPENSE_FORBIDDEN`. Not office-inside → `403 DEALER_OFFICE_ONLY`. Any line missing its own proof → `400 OTHER_EXPENSE_PROOF` |
+| **F** | One quotation record. Unchanged lines keep verification. Any line change returns to `pending` |
+| **G** | `POST /quotations/:id/dealer-office-other-expenses/verify` Accounts/admin `{ decision: approved\|rejected, remarks? }` |
+| **H** | Echo every line’s `proofUrl` inside `dealerOfficeOtherExpenses.lines`, plus `dealerOfficeOtherExpenseTotal` (approved only; else 0) |
+| **I** | Office-inside profit = `(site cost > 0 ? subtotal − site cost : 0) + approved total`. Same add on vendor profit |
+| **J** | Do not write `siteCost`, ledger `others`, PI, or `site_addition_expenses` for this submit |
+| **K** | Site-addition stage lines each echo `proofUrl` / `proofName`. `extraExpensesJson` uses the same per-line shape |
+
+**Copy-paste:** `BACKEND_DEALER_OFFICE_OTHER_EXPENSES.ts` · related `BACKEND_SUBVENDORS.ts` · `BACKEND_SITE_ADDITION_EXPENSES.ts`
+
+---
+
+## §DH — Earthing wire brand + size stay as chosen — Dec 11 2026
+
+**Status: frontend shipped** — HANDOFF **§103** · `BACKEND_EARTHING_WIRE.md`
+
+Default is brand **JMP** and size **As per Set**. Polycab, 2mm, 4mm, or any custom string must be stored and echoed unchanged.
+
+| # | Deliverable |
+|---|-------------|
+| **A** | `PATCH /quotations/:id/products` persists `products.earthingWireBrand` and `products.earthingWireSize`. Also accept `earthing_wire_brand` / `earthing_wire_size` on that route and on create / PUT / PATCH quotation |
+| **B** | Free text. No cable-catalog enum. `Polycab` and `2mm` return `200` |
+| **C** | Persist the exact string. Do not map `JMP` → `Polycab` or `2mm` → `As per Set` |
+| **D** | Omitted fields default to brand `JMP` and size `As per Set` |
+| **E** | GET quotation and the admin list echo both camelCase and snake_case. Refresh of Polycab + 2mm must not come back as JMP + As per Set |
+
+**Copy-paste:** `BACKEND_EARTHING_WIRE.md`
 
 ---
 

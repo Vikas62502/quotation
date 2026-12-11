@@ -1,10 +1,14 @@
 /**
  * Project Estimated Cost — system “set” templates from Chairbord PI / quotation PDFs
- * (Buyer’s Ref like 3KW 1PH, 5KW 3PH). Selecting a set prefills BOM rows; unit prices
- * prefer Admin Price set when a match exists, else the PDF rate below.
+ * (Buyer’s Ref like 3KW 1PH, 5KW 3PH). Selecting a set prefills every BOM row needed
+ * for that size, with the PI quantity and rate already filled.
  *
- * Rates/qty for structure + accessories + cables calibrated from PI Quotation
- * (e.g. Quotation No. 236 — Buyer’s Ref 5KW 1PH).
+ * Line items follow the uploaded PI quotations:
+ * - 3KW 1PH — Quotation 224 (Pankaj Kumar)
+ * - 5KW 1PH — Quotation 236 (Lila Devi)
+ * - 5KW 3PH — Quotation 231 (Hemsingh Panwar)
+ * - 6KW 3PH — Quotation 226 (Ram Avtar Bairwa)
+ * - 10KW 3PH — Quotation 227 (Manee Devi)
  */
 
 import type { PanelContentType, PanelSpec, StructureMeasurement } from "@/lib/catalog-component-pricing"
@@ -31,6 +35,8 @@ export const PROJECT_ESTIMATED_COST_SET_OPTIONS: EstimatedCostSetOption[] = [
   { id: "10kw-3ph", label: "10kW · 3-Phase", orderRef: "10KW 3PH" },
 ]
 
+export const DEFAULT_ESTIMATED_COST_SET_ID: EstimatedCostSetId = "3kw-1ph"
+
 export type EstimatedPanelLine = {
   contentType: PanelContentType
   spec: PanelSpec
@@ -39,6 +45,7 @@ export type EstimatedPanelLine = {
   unitRate: number
   qty: number
   label?: string
+  brand?: string
 }
 
 export type EstimatedInverterLine = {
@@ -47,6 +54,7 @@ export type EstimatedInverterLine = {
   singleString: string
   price: number
   label?: string
+  brand?: string
 }
 
 export type EstimatedStructureLine = {
@@ -63,6 +71,7 @@ export type EstimatedCableLine = {
   perMeterPrice: number
   meters: number
   label?: string
+  brand?: string
 }
 
 export type EstimatedMeterLine = {
@@ -70,6 +79,7 @@ export type EstimatedMeterLine = {
   price: number
   qty: number
   label?: string
+  brand?: string
 }
 
 export type EstimatedAccessoryLine = {
@@ -95,369 +105,377 @@ export type EstimatedCostSetTemplate = {
   others: EstimatedOtherLine[]
 }
 
-/** Unit rates from PI Quotation 236 (5KW 1PH). */
-const PI_STRUCTURE_RATES = {
-  t72: 2327.26,
-  t60: 1571.42,
-  t40: 1239.83,
-  platePerKg: 65,
-  btb: 15,
-  boltPerKg: 110,
-  nutPerKg: 95,
-  lok: 325,
-} as const
+function piece(
+  product: string,
+  qty: number,
+  perPiecePrice: number,
+): EstimatedStructureLine {
+  return {
+    product,
+    measurement: "piece",
+    weightKg: 0,
+    perKgPrice: 0,
+    perPiecePrice,
+    qty,
+  }
+}
 
-/**
- * Structure BOM — rates from uploaded PI; quantities scale by system size.
- * `exact5kw1ph` mirrors Quotation 236 line items.
- */
-function structureBom(scale: "small" | "mid" | "large" | "exact5kw1ph"): EstimatedStructureLine[] {
-  const q =
-    scale === "exact5kw1ph"
-      ? { t72: 2.5, t60: 3, t40: 4, plateKg: 11.4, btb: 24, boltKg: 1.62, nutKg: 5.22, lok: 1 }
-      : scale === "small"
-        ? { t72: 2, t60: 2.5, t40: 3, plateKg: 8, btb: 16, boltKg: 1.2, nutKg: 3.5, lok: 1 }
-        : scale === "mid"
-          ? { t72: 2.5, t60: 3, t40: 4, plateKg: 11.4, btb: 24, boltKg: 1.62, nutKg: 5.22, lok: 1 }
-          : { t72: 5, t60: 6, t40: 8, plateKg: 20, btb: 40, boltKg: 3, nutKg: 10, lok: 2 }
+function kg(product: string, qtyKg: number, perKgPrice: number): EstimatedStructureLine {
+  return {
+    product,
+    measurement: "kg",
+    weightKg: 1,
+    perKgPrice,
+    perPiecePrice: 0,
+    qty: qtyKg,
+  }
+}
 
-  const r = PI_STRUCTURE_RATES
+function structureLines(opts: {
+  firstTube: { product: string; qty: number; rate: number }
+  tube60: number
+  tube40: number
+  plateKg: number
+  btb: number
+  boltKg: number
+  nutKg: number
+  lokRate?: number
+}): EstimatedStructureLine[] {
   return [
-    {
-      product: "G.P. TUBES 72*72",
-      measurement: "piece",
-      weightKg: 0,
-      perKgPrice: 0,
-      perPiecePrice: r.t72,
-      qty: q.t72,
-    },
-    {
-      product: "G.P. TUBES 60*40",
-      measurement: "piece",
-      weightKg: 0,
-      perKgPrice: 0,
-      perPiecePrice: r.t60,
-      qty: q.t60,
-    },
-    {
-      product: "G.P. TUBES 40*40",
-      measurement: "piece",
-      weightKg: 0,
-      perKgPrice: 0,
-      perPiecePrice: r.t40,
-      qty: q.t40,
-    },
-    {
-      product: "H R PLATE",
-      measurement: "kg",
-      weightKg: 1,
-      perKgPrice: r.platePerKg,
-      perPiecePrice: 0,
-      qty: q.plateKg,
-    },
-    {
-      product: "BTB 12*125 (FASTENER)",
-      measurement: "piece",
-      weightKg: 0,
-      perKgPrice: 0,
-      perPiecePrice: r.btb,
-      qty: q.btb,
-    },
-    {
-      product: "GI L BOLT",
-      measurement: "kg",
-      weightKg: 1,
-      perKgPrice: r.boltPerKg,
-      perPiecePrice: 0,
-      qty: q.boltKg,
-    },
-    {
-      product: "NUT BOLT / GI BNW",
-      measurement: "kg",
-      weightKg: 1,
-      perKgPrice: r.nutPerKg,
-      perPiecePrice: 0,
-      qty: q.nutKg,
-    },
-    {
-      product: "LOKFIX S",
-      measurement: "piece",
-      weightKg: 0,
-      perKgPrice: 0,
-      perPiecePrice: r.lok,
-      qty: q.lok,
-    },
+    piece(opts.firstTube.product, opts.firstTube.qty, opts.firstTube.rate),
+    piece("G.P. TUBES 60*40*2.0MM(18)", opts.tube60, 1571.42),
+    piece("G.P. TUBES 40*40*2.0MM(14)", opts.tube40, 1239.83),
+    kg("H R PLATE / BASE PLATE", opts.plateKg, 65),
+    piece("BTB 12*125 (FASTENER)", opts.btb, 15),
+    kg("GI L BOLT (J HOOK)", opts.boltKg, 110),
+    kg("NUT BOLT/GI BNW", opts.nutKg, 95),
+    piece("LOKFIX S: 0.5 LTR (Fastener Chemical)", 1, opts.lokRate ?? 325),
   ]
 }
 
-/** Accessories / meter / others from PI Quotation 236 (1PH) and scaled variants. */
-function earthingAndMisc(
-  phase: "1-Phase" | "3-Phase",
-  otherSetRate: number,
-  opts?: { exact5kw1ph?: boolean },
-): {
-  accessories: EstimatedAccessoryLine[]
-  others: EstimatedOtherLine[]
-  meters: EstimatedMeterLine[]
-} {
-  const exact = Boolean(opts?.exact5kw1ph)
-  const acdb =
-    phase === "1-Phase"
-      ? { product: "ACDB 1PHASE 2 POLE", price: 875, qty: 1 }
-      : { product: "ACDB 3PHASE 4 POLE", price: 2200, qty: 1 }
-  const dcdb = {
-    product: "DCDB 1 IN 1OUT 600VOLT SPD 25AMP FUSE",
-    price: 850,
-    qty: 1,
-  }
-
-  return {
-    meters: [
-      {
-        phases: phase,
-        price: phase === "1-Phase" ? 1800 : 2910,
-        qty: 1,
-        label: phase === "1-Phase" ? "SOLAR METER 1 PHASE" : "SOLAR METER 3 PHASE",
-      },
-    ],
-    accessories: [
-      { product: "EARTHING ROD 1 MTR", price: 185, qty: exact || phase === "1-Phase" ? 3 : 3 },
-      { product: "14MM X 1MTR LA THREAD", price: 255, qty: exact ? 1 : phase === "1-Phase" ? 1 : 3 },
-      {
-        product: "EARTHING BACK FILL COMPOUND",
-        price: 115,
-        qty: exact ? 1 : phase === "1-Phase" ? 1 : 3,
-      },
-      acdb,
-      dcdb,
-      { product: "CABLE TIE", price: 115, qty: 1 },
-      // PI: INLINE PIPE/DRIP PIPE 16MM — ₹7 / MTR
-      { product: "INLINE PIPE", price: 7, qty: exact ? 15 : phase === "1-Phase" ? 15 : 20 },
-      { product: "PVC CABLE CHANNEL", price: 80, qty: 1 },
-      { product: "PVC SADDLE", price: 75, qty: 1 },
-      { product: "SOLAR CONNECTOR MC4", price: 19, qty: exact ? 4 : phase === "1-Phase" ? 4 : 8 },
-    ],
-    others: [{ product: "Other Item's", price: otherSetRate, qty: 1 }],
-  }
+function cable(
+  label: string,
+  mmThickness: number,
+  meters: number,
+  perMeterPrice: number,
+  brand: string,
+): EstimatedCableLine {
+  return { label, mmThickness, meters, perMeterPrice, brand }
 }
 
-function cableLines(
-  phase: "1-Phase" | "3-Phase",
-  variant: "exact5kw1ph" | "scaled" = "scaled",
-  metersScale = 1,
-): EstimatedCableLine[] {
-  if (phase === "1-Phase" && variant === "exact5kw1ph") {
-    // Quotation 236 cable lines
-    return [
-      { mmThickness: 4, perMeterPrice: 51, meters: 15, label: "DC CABLE 1CX4 SQMM" },
-      { mmThickness: 6, perMeterPrice: 73, meters: 5, label: "2C*6 SQMM AI ARMD CABLE" },
-      { mmThickness: 2.5, perMeterPrice: 36.5, meters: 20, label: "1C*2.5 SQMM COPPER FLEXIBLE" },
-    ]
+function accessories(opts: {
+  phase: "1-Phase" | "3-Phase"
+  rodPrice: number
+  rodQty?: number
+  backFillQty: number
+  inlineMeters: number
+  saddleQty: number
+  mc4Qty: number
+  dcdbPrice: number
+  meterBox?: { product: string; price: number }
+}): EstimatedAccessoryLine[] {
+  const rows: EstimatedAccessoryLine[] = [
+    { product: "EARTHING ROD 1 MTR CBR", price: opts.rodPrice, qty: opts.rodQty ?? 3 },
+    { product: "14MM X 1MTR LA THREAD", price: 255, qty: 1 },
+    { product: "EARTHING BACK FILL COMPOUND BAG 25KG", price: 115, qty: opts.backFillQty },
+    opts.phase === "1-Phase"
+      ? { product: "ACDB 1PHASE 2 POLE (HAVELLS)", price: 875, qty: 1 }
+      : { product: "ACDB 3PHASE 4 POLE JMP", price: 2200, qty: 1 },
+    {
+      product: "DCDB 1 IN 1OUT 600VOLT SPD 25AMP FUSE",
+      price: opts.dcdbPrice,
+      qty: 1,
+    },
+    { product: "CABLE TIE", price: 115, qty: 1 },
+    { product: "INLINE PIPE/DRIP PIPE 16MM", price: 7, qty: opts.inlineMeters },
+    { product: "PVC CABLE CHANNEL 45x45", price: 80, qty: 1 },
+    { product: "PVC SADDLE 16 MM", price: 75, qty: opts.saddleQty },
+    { product: "SOLAR CONNECTROC MC4 (LQ-1)", price: 19, qty: opts.mc4Qty },
+  ]
+  if (opts.meterBox) {
+    rows.push({ product: opts.meterBox.product, price: opts.meterBox.price, qty: 1 })
   }
-  if (phase === "1-Phase") {
-    return [
-      {
-        mmThickness: 4,
-        perMeterPrice: 51,
-        meters: Math.round(15 * metersScale),
-        label: "DC CABLE 1CX4 SQMM",
-      },
-      {
-        mmThickness: 6,
-        perMeterPrice: 73,
-        meters: Math.round(5 * metersScale),
-        label: "2C*6 SQMM AI ARMD CABLE",
-      },
-      {
-        mmThickness: 2.5,
-        perMeterPrice: 36.5,
-        meters: Math.round(20 * metersScale),
-        label: "1C*2.5 SQMM COPPER FLEXIBLE",
-      },
-    ]
-  }
+  return rows
+}
+
+function meter(phase: "1-Phase" | "3-Phase"): EstimatedMeterLine[] {
   return [
     {
-      mmThickness: 4,
-      perMeterPrice: 51,
-      meters: Math.round(20 * metersScale),
-      label: "DC CABLE 1CX4 SQMM",
-    },
-    {
-      mmThickness: 10,
-      perMeterPrice: 94,
-      meters: Math.round(15 * metersScale),
-      label: "4C*10 SQMM AI ARMD CABLE",
-    },
-    {
-      mmThickness: 4,
-      perMeterPrice: 45,
-      meters: Math.round(10 * metersScale),
-      label: "1C*4 SQMM FLEXIBLE",
+      phases: phase,
+      price: phase === "1-Phase" ? 1800 : 2910,
+      qty: 1,
+      label: phase === "1-Phase" ? "SOLAR METER 1 PHASE" : "SOLAR METER 3 PHASE",
     },
   ]
 }
 
 export const PROJECT_ESTIMATED_COST_SETS: Record<EstimatedCostSetId, EstimatedCostSetTemplate> = {
-  "3kw-1ph": (() => {
-    const misc = earthingAndMisc("1-Phase", 9500)
-    return {
-      id: "3kw-1ph",
-      panels: [
-        {
-          contentType: "dcr",
-          spec: "Topcon",
-          watt: 610,
-          unitRate: 15030,
-          qty: 5,
-          label: "SOLAR PANEL 610 WATT (DCR)",
-        },
-      ],
-      inverters: [
-        {
-          kw: 3.6,
-          phases: "1-Phase",
-          singleString: "Single string",
-          price: 22000,
-          label: "3.6KWP-GTI-1PH",
-        },
-      ],
-      structures: structureBom("small"),
-      cables: cableLines("1-Phase", "scaled", 0.8),
-      meters: misc.meters,
-      accessories: misc.accessories,
-      others: misc.others,
-    }
-  })(),
-  /** Exact match to PI Quotation 236 — Buyer’s Ref 5KW 1PH */
-  "5kw-1ph": (() => {
-    const misc = earthingAndMisc("1-Phase", 13000, { exact5kw1ph: true })
-    return {
-      id: "5kw-1ph",
-      panels: [
-        {
-          contentType: "dcr",
-          spec: "Topcon",
-          watt: 555,
-          unitRate: 12265.5,
-          qty: 9,
-          label: "SOLAR PANEL 555 WATT (DCR)",
-        },
-      ],
-      inverters: [
-        {
-          kw: 5.4,
-          phases: "1-Phase",
-          singleString: "Single string",
-          price: 22435,
-          label: "5.4KWP-GTI-1PH 1MPPT",
-        },
-      ],
-      structures: structureBom("exact5kw1ph"),
-      cables: cableLines("1-Phase", "exact5kw1ph"),
-      meters: misc.meters,
-      accessories: misc.accessories,
-      others: misc.others,
-    }
-  })(),
-  "5kw-3ph": (() => {
-    const misc = earthingAndMisc("3-Phase", 14000)
-    return {
-      id: "5kw-3ph",
-      panels: [
-        {
-          contentType: "dcr",
-          spec: "Topcon",
-          watt: 615,
-          unitRate: 15100,
-          qty: 9,
-          label: "SOLAR PANEL 615W (DCR)",
-        },
-      ],
-      inverters: [
-        {
-          kw: 5,
-          phases: "3-Phase",
-          singleString: "Single string",
-          price: 32000,
-          label: "5KWP-GTI-3PH",
-        },
-      ],
-      structures: structureBom("mid"),
-      cables: cableLines("3-Phase", "scaled", 1),
-      meters: misc.meters,
-      accessories: misc.accessories,
-      others: misc.others,
-    }
-  })(),
-  "6kw-3ph": (() => {
-    const misc = earthingAndMisc("3-Phase", 14500)
-    return {
-      id: "6kw-3ph",
-      panels: [
-        {
-          contentType: "dcr",
-          spec: "Topcon",
-          watt: 615,
-          unitRate: 15100,
-          qty: 10,
-          label: "SOLAR PANEL 615W (DCR)",
-        },
-      ],
-      inverters: [
-        {
-          kw: 8,
-          phases: "3-Phase",
-          singleString: "Single string",
-          price: 38000,
-          label: "8KWP-GTI-3PH",
-        },
-      ],
-      structures: structureBom("mid"),
-      cables: cableLines("3-Phase", "scaled", 1.1),
-      meters: misc.meters,
-      accessories: misc.accessories,
-      others: misc.others,
-    }
-  })(),
-  "10kw-3ph": (() => {
-    const misc = earthingAndMisc("3-Phase", 22500)
-    return {
-      id: "10kw-3ph",
-      panels: [
-        {
-          contentType: "dcr",
-          spec: "Topcon",
-          watt: 610,
-          unitRate: 15030,
-          qty: 5,
-          label: "SOLAR PANEL 610 WATT (DCR)",
-        },
-        {
-          contentType: "nonDcr",
-          spec: "Topcon",
-          watt: 620,
-          unitRate: 8184,
-          qty: 11,
-          label: "SOLAR PANEL 620W (NDCR)",
-        },
-      ],
-      inverters: [
-        {
-          kw: 10,
-          phases: "3-Phase",
-          singleString: "Multi string",
-          price: 44731,
-          label: "10KWP-GTI-3PH-2MPPT",
-        },
-      ],
-      structures: structureBom("large"),
-      cables: cableLines("3-Phase", "scaled", 1.4),
-      meters: misc.meters,
-      accessories: misc.accessories,
-      others: misc.others,
-    }
-  })(),
+  "3kw-1ph": {
+    id: "3kw-1ph",
+    panels: [
+      {
+        contentType: "dcr",
+        spec: "Topcon",
+        watt: 610,
+        unitRate: 15030,
+        qty: 5,
+        label: "WAAREE SOLAR PANEL 610 WATT(DCR)",
+        brand: "Waaree",
+      },
+    ],
+    inverters: [
+      {
+        kw: 3.6,
+        phases: "1-Phase",
+        singleString: "Single string",
+        price: 15100,
+        label: "3.6KWP-GTI-1PH-POLYCAB",
+        brand: "Polycab",
+      },
+    ],
+    structures: structureLines({
+      firstTube: { product: "G.P. TUBES 72*72*2.0 MM(25)", qty: 2, rate: 2327.26 },
+      tube60: 1,
+      tube40: 3,
+      plateKg: 11.4,
+      btb: 24,
+      boltKg: 0.9,
+      nutKg: 2.84,
+    }),
+    cables: [
+      cable("1C*4 SQMM COPPER FLEXIBLE POLYCAB", 4, 60, 57, "Polycab"),
+      cable("2C*6 SQMM AI ARMAD CABLE POLYCAB", 6, 14, 73, "Polycab"),
+      cable("DC CABLE 1CX4 SQMM 50MM POLYCAB", 4, 18, 51, "Polycab"),
+    ],
+    meters: meter("1-Phase"),
+    accessories: accessories({
+      phase: "1-Phase",
+      rodPrice: 185,
+      backFillQty: 1,
+      inlineMeters: 25,
+      saddleQty: 1,
+      mc4Qty: 4,
+      dcdbPrice: 850,
+    }),
+    others: [{ product: "Other Item's", price: 9500, qty: 1 }],
+  },
+  "5kw-1ph": {
+    id: "5kw-1ph",
+    panels: [
+      {
+        contentType: "dcr",
+        spec: "Topcon",
+        watt: 555,
+        unitRate: 12265.5,
+        qty: 9,
+        label: "ADANI SOLAR PANEL 555 WATT(DCR)",
+        brand: "Adani",
+      },
+    ],
+    inverters: [
+      {
+        kw: 5.4,
+        phases: "1-Phase",
+        singleString: "Single string",
+        price: 22435,
+        label: "5.4KWP-GTI-1PH 1MPPT VSOLE",
+        brand: "Vsole",
+      },
+    ],
+    structures: structureLines({
+      firstTube: { product: "G.P. TUBES 72*72*2.0 MM(25)", qty: 2.5, rate: 2327.26 },
+      tube60: 3,
+      tube40: 4,
+      plateKg: 11.4,
+      btb: 24,
+      boltKg: 1.62,
+      nutKg: 5.22,
+    }),
+    cables: [
+      cable("1C*2.5 SQMM COPPER FLEXIBLE POLYCAB", 2.5, 20, 36.5, "Polycab"),
+      cable("2C*6 SQMM AI ARMAD CABLE POLYCAB", 6, 5, 73, "Polycab"),
+      cable("DC CABLE 1CX4 SQMM 50MM POLYCAB", 4, 15, 51, "Polycab"),
+    ],
+    meters: meter("1-Phase"),
+    accessories: accessories({
+      phase: "1-Phase",
+      rodPrice: 185,
+      backFillQty: 1,
+      inlineMeters: 15,
+      saddleQty: 1,
+      mc4Qty: 4,
+      dcdbPrice: 850,
+    }),
+    others: [{ product: "Other Item's", price: 13000, qty: 1 }],
+  },
+  "5kw-3ph": {
+    id: "5kw-3ph",
+    panels: [
+      {
+        contentType: "dcr",
+        spec: "Topcon",
+        watt: 720,
+        unitRate: 16740,
+        qty: 7,
+        label: "AVAADA SOLAR PANEL 720 WATT(DCR)",
+        brand: "Avaada",
+      },
+    ],
+    inverters: [
+      {
+        kw: 5,
+        phases: "3-Phase",
+        singleString: "Single string",
+        price: 38850,
+        label: "5KWP-GTI-3PH-1MPPT-VSOLE",
+        brand: "Vsole",
+      },
+    ],
+    structures: structureLines({
+      firstTube: { product: "G.P. TUBES 72*72*2.0 MM(25)", qty: 2, rate: 2327.26 },
+      tube60: 3,
+      tube40: 4,
+      plateKg: 11.4,
+      btb: 24,
+      boltKg: 1.26,
+      nutKg: 4.71,
+    }),
+    cables: [
+      cable("1C*4 SQMM FLEXIBLE JMP", 4, 65, 46, "JMP"),
+      cable("4C*10 SQMM AI ARMD CABLE JMP", 10, 7, 94, "JMP"),
+      cable("DC CABLE 1CX4 SQMM 50MM POLYCAB", 4, 20, 51, "Polycab"),
+    ],
+    meters: meter("3-Phase"),
+    accessories: accessories({
+      phase: "3-Phase",
+      rodPrice: 185,
+      backFillQty: 1,
+      inlineMeters: 30,
+      saddleQty: 2,
+      mc4Qty: 2,
+      dcdbPrice: 1450,
+      meterBox: { product: "INDO METER BOX 3PH", price: 650 },
+    }),
+    others: [{ product: "Other Item's", price: 14000, qty: 1 }],
+  },
+  "6kw-3ph": {
+    id: "6kw-3ph",
+    panels: [
+      {
+        contentType: "dcr",
+        spec: "Topcon",
+        watt: 615,
+        unitRate: 14944.5,
+        qty: 5,
+        label: "WAAREE SOLAR PANEL 615W(DCR)",
+        brand: "Waaree",
+      },
+      {
+        contentType: "nonDcr",
+        spec: "Topcon",
+        watt: 620,
+        unitRate: 8184,
+        qty: 5,
+        label: "WAAREE SOLAR PANEL 620W(NDCR)",
+        brand: "Waaree",
+      },
+    ],
+    inverters: [
+      {
+        kw: 8,
+        phases: "3-Phase",
+        singleString: "Single string",
+        price: 43905,
+        label: "8KWP-GTI-3PH-1MPPT-POLYCAB",
+        brand: "Polycab",
+      },
+    ],
+    structures: structureLines({
+      firstTube: { product: "G.P. TUBES 72*72*2.0 MM(25)", qty: 2.5, rate: 2327.26 },
+      tube60: 3.5,
+      tube40: 5,
+      plateKg: 11.4,
+      btb: 24,
+      boltKg: 1.8,
+      nutKg: 5.22,
+    }),
+    cables: [
+      cable("1C*4 SQMM FLEXIBLE JMP", 4, 75, 46, "JMP"),
+      cable("4C*10 SQMM AI ARMD CABLE JMP", 10, 3, 94, "JMP"),
+      cable("DC CABLE 1CX4 SQMM 50MM POLYCAB", 4, 60, 51, "Polycab"),
+    ],
+    meters: meter("3-Phase"),
+    accessories: accessories({
+      phase: "3-Phase",
+      rodPrice: 335,
+      backFillQty: 2,
+      inlineMeters: 60,
+      saddleQty: 2,
+      mc4Qty: 4,
+      dcdbPrice: 1450,
+    }),
+    others: [{ product: "Other Item's", price: 14500, qty: 1 }],
+  },
+  "10kw-3ph": {
+    id: "10kw-3ph",
+    panels: [
+      {
+        contentType: "dcr",
+        spec: "Topcon",
+        watt: 610,
+        unitRate: 15030,
+        qty: 5,
+        label: "WAAREE SOLAR PANEL 610 WATT(DCR)",
+        brand: "Waaree",
+      },
+      {
+        contentType: "nonDcr",
+        spec: "Topcon",
+        watt: 620,
+        unitRate: 8184,
+        qty: 11,
+        label: "WAAREE SOLAR PANEL 620W(NDCR)",
+        brand: "Waaree",
+      },
+    ],
+    inverters: [
+      {
+        kw: 10,
+        phases: "3-Phase",
+        singleString: "Multi string",
+        price: 44731,
+        label: "10KWP-GTI-3PH-2MPPT-POLYCAB",
+        brand: "Polycab",
+      },
+    ],
+    structures: structureLines({
+      firstTube: { product: "G.P. TUBES 60*60*2.0MM(22)", qty: 1, rate: 1955 },
+      tube60: 4.5,
+      tube40: 8,
+      plateKg: 11.4,
+      btb: 78,
+      boltKg: 2.88,
+      nutKg: 9.21,
+      lokRate: 555,
+    }),
+    cables: [
+      cable("1C*4 SQMM FLEXIBLE JMP", 4, 25, 46, "JMP"),
+      cable("4C*10 SQMM AI ARMD CABLE POLYCAB", 10, 20, 94, "Polycab"),
+      cable("DC CABLE 1CX4 SQMM 50MM POLYCAB", 4, 28, 51, "Polycab"),
+    ],
+    meters: meter("3-Phase"),
+    accessories: accessories({
+      phase: "3-Phase",
+      rodPrice: 185,
+      backFillQty: 1,
+      inlineMeters: 22,
+      saddleQty: 2,
+      mc4Qty: 6,
+      dcdbPrice: 1450,
+      meterBox: { product: "INDO METER BOX 3PH", price: 650 },
+    }),
+    others: [{ product: "Other Item's", price: 22500, qty: 1 }],
+  },
 }
 
 export function getEstimatedCostSetTemplate(id: string): EstimatedCostSetTemplate | null {
@@ -465,4 +483,17 @@ export function getEstimatedCostSetTemplate(id: string): EstimatedCostSetTemplat
     return PROJECT_ESTIMATED_COST_SETS[id as EstimatedCostSetId]
   }
   return null
+}
+
+export function estimatedCostSetRowCount(id: EstimatedCostSetId): number {
+  const template = PROJECT_ESTIMATED_COST_SETS[id]
+  return (
+    template.panels.length +
+    template.inverters.length +
+    template.structures.length +
+    template.cables.length +
+    template.meters.length +
+    template.accessories.length +
+    template.others.length
+  )
 }

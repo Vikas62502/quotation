@@ -21,6 +21,9 @@ export type InstallationExpenseLine = {
   id: string
   description: string
   amount: string
+  proofFile?: File | null
+  proofName?: string
+  proofUrl?: string
 }
 
 export type InstallationInfoRow = {
@@ -521,30 +524,43 @@ export function InstallationCompletionPanel({
             {extraExpenses.length === 0 ? (
               <p className="text-[11px] text-muted-foreground">No extra expenses added.</p>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_9rem_2rem] gap-2 text-[11px] text-muted-foreground">
+                  <span>Description</span>
+                  <span>Amount (₹)</span>
+                  <span>Proof</span>
+                  <span />
+                </div>
                 {extraExpenses.map((line) => (
-                  <div key={line.id} className="grid grid-cols-1 sm:grid-cols-[1fr_120px_auto] gap-2 items-end">
-                    <div className="space-y-1">
-                      <Label className="text-[11px] text-muted-foreground">Description</Label>
-                      <Input
-                        className="h-9 text-sm"
-                        placeholder="e.g. Transport, extra cable"
-                        value={line.description}
-                        onChange={(e) => onExpenseChange(line.id, { description: e.target.value })}
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-[11px] text-muted-foreground">Amount (₹)</Label>
-                      <Input
-                        className="h-9 text-sm"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        placeholder="0"
-                        value={line.amount}
-                        onChange={(e) => onExpenseChange(line.id, { amount: e.target.value })}
-                      />
-                    </div>
+                  <div key={line.id} className="grid grid-cols-[minmax(0,1fr)_5.5rem_9rem_2rem] gap-2 items-center">
+                    <Input
+                      className="h-9 text-sm"
+                      placeholder="e.g. Transport, extra cable"
+                      value={line.description}
+                      readOnly={locked}
+                      onChange={(e) => onExpenseChange(line.id, { description: e.target.value })}
+                    />
+                    <Input
+                      className="h-9 text-sm"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="0"
+                      value={line.amount}
+                      readOnly={locked}
+                      onChange={(e) => onExpenseChange(line.id, { amount: e.target.value })}
+                    />
+                    <Input
+                      type="file"
+                      accept="image/*,.pdf,.heic,.heif,application/pdf"
+                      className="h-9 text-[11px] px-1"
+                      disabled={locked}
+                      title={line.proofFile?.name || line.proofName || "Upload image or PDF"}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null
+                        onExpenseChange(line.id, { proofFile: file, proofName: file?.name || line.proofName })
+                      }}
+                    />
                     <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0 text-muted-foreground" onClick={() => onRemoveExpense(line.id)}>
                       <Trash2 className="w-4 h-4" />
                     </Button>

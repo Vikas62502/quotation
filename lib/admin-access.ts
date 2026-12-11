@@ -30,6 +30,7 @@ export function isQuotationAdminAccess(opts: {
     .toLowerCase()
     .replace(/_/g, "-")
   if (role === "admin" || role === "super-admin" || role === "superadmin") return true
+  if (role === "installer" || role === "installation" || role === "metering" || role === "meter") return true
   if (String(opts.username || "").toLowerCase() === "admin") return true
   const access = (opts.access || []).map((k) =>
     String(k || "")
@@ -38,11 +39,13 @@ export function isQuotationAdminAccess(opts: {
       .replace(/[\s-]+/g, "_"),
   )
   if (access.includes("admin")) return true
-  // Admin-tab grants from Users → Dashboard access (reports + Banking)
+  // Admin-tab grants from Users → Dashboard access
   if (
     access.includes("visitor_reports") ||
     access.includes("calling_reports") ||
-    access.includes("banking")
+    access.includes("banking") ||
+    access.includes("installation") ||
+    access.includes("metering")
   ) {
     return true
   }

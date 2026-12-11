@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge"
 import { Search, Eye, FileText, Calendar, Download, FilePlus2, RotateCcw, History, LogIn, Receipt } from "lucide-react"
 import { SiteAdditionExpenseSubmitDialog } from "@/components/site-addition-expense-submit-dialog"
+import { useDealerOfficePerson } from "@/lib/dealer-office-other-expenses"
 import type { Quotation } from "@/lib/quotation-context"
 import { QuotationDetailsDialog } from "@/components/quotation-details-dialog"
 import { VisitManagementDialog } from "@/components/visit-management-dialog"
@@ -41,6 +42,7 @@ const ADMIN_USERNAME = "admin"
 
 export default function QuotationsPage() {
   const { isAuthenticated, dealer, authReady } = useAuth()
+  const dealerOffice = useDealerOfficePerson(dealer?.id)
   const router = useRouter()
   const { toast } = useToast()
   const [quotations, setQuotations] = useState<Quotation[]>([])
@@ -722,13 +724,13 @@ export default function QuotationsPage() {
       >
         <FileText className="w-4 h-4" />
       </Button>
-      {String(quotation.status || "").toLowerCase() === "approved" ? (
+      {String(quotation.status || "").toLowerCase() === "approved" && dealerOffice ? (
         <Button
           variant="ghost"
           size="icon"
           className="text-amber-700 hover:text-amber-800"
           onClick={() => setExpenseQuotation(quotation)}
-          title="Add expenses (sent to Accounts for verification)"
+          title="Personal expenses (Dealer Office — sent to Accounts → Other expense)"
         >
           <Receipt className="w-4 h-4" />
         </Button>
@@ -2248,6 +2250,7 @@ export default function QuotationsPage() {
             "Dealer"
           }
           submittedByRole="dealer"
+          asOtherExpense
         />
       ) : null}
     </div>

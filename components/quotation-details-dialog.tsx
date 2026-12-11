@@ -1920,6 +1920,7 @@ export function QuotationDetailsDialog({
           {products && (
             <ProductSelectionForm
               initialData={products}
+              quotationId={displayQuotation.id}
               onBack={() => setSystemConfigEditDialogOpen(false)}
               onSubmit={async (updatedProducts: ProductSelection) => {
                 setIsSavingSystemConfig(true)

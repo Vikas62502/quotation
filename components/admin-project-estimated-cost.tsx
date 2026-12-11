@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Calculator, Download, PackagePlus, RefreshCw, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -41,7 +41,9 @@ import {
 } from "@/lib/catalog-component-pricing"
 import { api } from "@/lib/api"
 import {
+  DEFAULT_ESTIMATED_COST_SET_ID,
   PROJECT_ESTIMATED_COST_SET_OPTIONS,
+  estimatedCostSetRowCount,
   getEstimatedCostSetTemplate,
   type EstimatedCostSetId,
 } from "@/lib/project-estimated-cost-sets"
@@ -67,6 +69,7 @@ function gstRateForCategory(category: string): number {
 type PanelRow = {
   id: string
   brand: string
+  product: string
   contentType: PanelContentType
   spec: PanelSpec
   watt: number
@@ -77,6 +80,7 @@ type PanelRow = {
 type InverterRow = {
   id: string
   brand: string
+  product: string
   kw: number
   phases: string
   singleString: string
@@ -97,6 +101,7 @@ type StructureRow = {
 type CableRow = {
   id: string
   brand: string
+  product: string
   mmThickness: number
   perMeterPrice: number
   meters: number
@@ -105,6 +110,7 @@ type CableRow = {
 type MeterRow = {
   id: string
   brand: string
+  product: string
   phases: string
   price: number
   qty: number
@@ -162,6 +168,20 @@ function brandNames(data: CatalogComponentPricingData, key: CatalogComponentKey)
   )
 }
 
+function matchBrandName(options: string[], wanted?: string): string {
+  const want = String(wanted || "").trim()
+  if (!want) return ""
+  const lower = want.toLowerCase()
+  return (
+    options.find((name) => name.toLowerCase() === lower) ||
+    options.find(
+      (name) =>
+        name.toLowerCase().includes(lower) || lower.includes(name.toLowerCase()),
+    ) ||
+    want
+  )
+}
+
 function allCategoryRows(
   data: CatalogComponentPricingData,
   key: CatalogComponentKey,
@@ -204,8 +224,20 @@ export function AdminProjectEstimatedCost() {
   const [pricing, setPricing] = useState<CatalogComponentPricingData>(() =>
     emptyCatalogComponentPricing(),
   )
-  const [openSections, setOpenSections] = useState<string[]>(["panel"])
-  const [selectedSetId, setSelectedSetId] = useState<EstimatedCostSetId | "">("")
+  const [openSections, setOpenSections] = useState<string[]>([
+    "panel",
+    "inverter",
+    "structure",
+    "cable",
+    "meter",
+    "accessories",
+    "other",
+  ])
+  const [selectedSetId, setSelectedSetId] = useState<EstimatedCostSetId | "">(
+    DEFAULT_ESTIMATED_COST_SET_ID,
+  )
+  const prefilledFromPricing = useRef(false)
+  const userEditedRows = useRef(false)
 
   const [panelRows, setPanelRows] = useState<PanelRow[]>([])
   const [inverterRows, setInverterRows] = useState<InverterRow[]>([])
@@ -248,8 +280,10 @@ export function AdminProjectEstimatedCost() {
     row.measurement === "piece"
       ? round2(row.perPiecePrice || 0)
       : round2((row.weightKg || 0) * (row.perKgPrice || 0))
-  const structureAmount = (row: StructureRow) =>
-    round2(Math.max(1, row.qty || 1) * structureUnit(row))
+  const structureAmount = (row: StructureRow) => {
+    const qty = Number(row.qty) || 0
+    return round2((qty > 0 ? qty : 1) * structureUnit(row))
+  }
   const cableAmount = (row: CableRow) =>
     round2(Math.max(0, row.meters || 0) * (row.perMeterPrice || 0))
   const meterAmount = (row: MeterRow) =>
@@ -266,7 +300,7 @@ export function AdminProjectEstimatedCost() {
       out.push({
         id: row.id,
         category: "Panel",
-        detail: `${row.brand || "—"} · ${PANEL_CONTENT_TYPE_LABELS[row.contentType]} · ${row.spec} · ${row.watt}W · ${inr(row.perWatt)}/W`,
+        detail: `${row.product || row.brand || "—"} · ${PANEL_CONTENT_TYPE_LABELS[row.contentType]} · ${row.spec} · ${row.watt}W · ${inr(row.perWatt)}/W`,
         qty: Math.max(1, row.qty || 1),
         unitPrice: unit,
         amount: panelAmount(row),
@@ -276,7 +310,7 @@ export function AdminProjectEstimatedCost() {
       out.push({
         id: row.id,
         category: "Inverter",
-        detail: `${row.brand || "—"} · ${row.kw} kW · ${row.phases} · ${row.singleString}`,
+        detail: `${row.product || row.brand || "—"} · ${row.kw} kW · ${row.phases} · ${row.singleString}`,
         qty: 1,
         unitPrice: round2(row.price || 0),
         amount: inverterAmount(row),
@@ -292,7 +326,7 @@ export function AdminProjectEstimatedCost() {
         id: row.id,
         category: "Structure",
         detail,
-        qty: Math.max(0, row.qty || 0) || 1,
+        qty: Number(row.qty) > 0 ? Number(row.qty) : 1,
         unitPrice: unit,
         amount: structureAmount(row),
       })
@@ -301,7 +335,7 @@ export function AdminProjectEstimatedCost() {
       out.push({
         id: row.id,
         category: "Cable",
-        detail: `${row.brand || "—"} · ${row.mmThickness} mm · ${inr(row.perMeterPrice)}/m`,
+        detail: `${row.product || row.brand || "—"} · ${row.mmThickness} mm · ${inr(row.perMeterPrice)}/m`,
         qty: Math.max(0, row.meters || 0),
         unitPrice: round2(row.perMeterPrice || 0),
         amount: cableAmount(row),
@@ -311,7 +345,7 @@ export function AdminProjectEstimatedCost() {
       out.push({
         id: row.id,
         category: "Meter",
-        detail: `${row.brand || "—"} · ${row.phases}`,
+        detail: `${row.product || row.brand || "—"} · ${row.phases}`,
         qty: Math.max(1, row.qty || 1),
         unitPrice: round2(row.price || 0),
         amount: meterAmount(row),
@@ -466,14 +500,15 @@ export function AdminProjectEstimatedCost() {
     }
   }
 
-  /** Prefill all sections from a PI-style system set (3KW 1PH, 5KW 3PH, …). */
+  /** Prefill every product row needed for a PI-style system set (3KW 1PH, 5KW 3PH, …). */
   const applyEstimatedCostSet = (setId: EstimatedCostSetId) => {
     const template = getEstimatedCostSetTemplate(setId)
     if (!template) return
 
     setPanelRows(
       template.panels.map((line) => {
-        const fromSet = fillPanelFromPriceSet("", line.contentType, line.spec)
+        const brand = matchBrandName(panelBrands, line.brand)
+        const fromSet = fillPanelFromPriceSet(brand, line.contentType, line.spec)
         const perWatt =
           fromSet > 0
             ? fromSet
@@ -482,7 +517,8 @@ export function AdminProjectEstimatedCost() {
               : 0
         return {
           id: newId(),
-          brand: line.label || "",
+          brand,
+          product: line.label || "",
           contentType: line.contentType,
           spec: line.spec,
           watt: line.watt,
@@ -494,10 +530,12 @@ export function AdminProjectEstimatedCost() {
 
     setInverterRows(
       template.inverters.map((line) => {
-        const fromSet = fillInverterPrice("", line.kw, line.phases, line.singleString)
+        const brand = matchBrandName(inverterBrands, line.brand)
+        const fromSet = fillInverterPrice(brand, line.kw, line.phases, line.singleString)
         return {
           id: newId(),
-          brand: line.label || "",
+          brand,
+          product: line.label || "",
           kw: line.kw,
           phases: line.phases,
           singleString: line.singleString,
@@ -511,17 +549,12 @@ export function AdminProjectEstimatedCost() {
         const filled = fillStructure("", line.product)
         const fromSetPiece = Number(filled?.perPiecePrice) || 0
         const fromSetKg = Number(filled?.perKgPrice) || 0
-        const filledUseful =
-          Boolean(filled) &&
-          ((filled!.measurement === "piece" && fromSetPiece > 0) ||
-            (filled!.measurement === "kg" && fromSetKg > 0))
         return {
           id: newId(),
           brand: "",
           product: line.product,
-          measurement: filledUseful ? filled!.measurement : line.measurement,
-          weightKg:
-            filledUseful && Number(filled!.weightKg) > 0 ? filled!.weightKg : line.weightKg,
+          measurement: line.measurement,
+          weightKg: line.weightKg,
           perKgPrice: fromSetKg > 0 ? fromSetKg : line.perKgPrice,
           perPiecePrice: fromSetPiece > 0 ? fromSetPiece : line.perPiecePrice,
           qty: line.qty,
@@ -531,13 +564,16 @@ export function AdminProjectEstimatedCost() {
 
     setCableRows(
       template.cables.map((line) => {
-        const filled = fillCable("", line.mmThickness)
+        const brand = matchBrandName(cableBrands, line.brand)
+        const filled = fillCable(brand, line.mmThickness)
+        const sameMm = Number(filled.mmThickness) === Number(line.mmThickness)
         return {
           id: newId(),
-          brand: line.label || "",
-          mmThickness: filled.mmThickness || line.mmThickness,
+          brand,
+          product: line.label || "",
+          mmThickness: line.mmThickness,
           perMeterPrice:
-            filled.perMeterPrice > 0 ? filled.perMeterPrice : line.perMeterPrice,
+            sameMm && filled.perMeterPrice > 0 ? filled.perMeterPrice : line.perMeterPrice,
           meters: line.meters,
         }
       }),
@@ -545,10 +581,12 @@ export function AdminProjectEstimatedCost() {
 
     setMeterRows(
       template.meters.map((line) => {
-        const fromSet = fillMeter("", line.phases)
+        const brand = matchBrandName(meterBrands, line.brand)
+        const fromSet = fillMeter(brand, line.phases)
         return {
           id: newId(),
-          brand: line.label || "",
+          brand,
+          product: line.label || "",
           phases: line.phases,
           price: fromSet > 0 ? fromSet : line.price,
           qty: line.qty,
@@ -563,7 +601,7 @@ export function AdminProjectEstimatedCost() {
         return {
           id: newId(),
           brand: "",
-          product: filled.product || line.product,
+          product: line.product,
           price: fromSet > 0 ? fromSet : line.price,
           qty: line.qty,
         }
@@ -589,10 +627,20 @@ export function AdminProjectEstimatedCost() {
       "other",
     ])
     setSelectedSetId(setId)
+    userEditedRows.current = false
   }
+
+  useEffect(() => {
+    if (userEditedRows.current) return
+    applyEstimatedCostSet(selectedSetId || DEFAULT_ESTIMATED_COST_SET_ID)
+    prefilledFromPricing.current = true
+    // Re-apply the selected set when Price set brands/rates arrive, unless the user has edited rows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pricing])
 
   /** Append a blank editable row (keeps any rows already loaded from a System set). */
   const addPanelRow = () => {
+    userEditedRows.current = true
     const contentType: PanelContentType = "dcr"
     const watt = 550
     const spec = defaultPanelSpec(watt)
@@ -601,6 +649,7 @@ export function AdminProjectEstimatedCost() {
       {
         id: newId(),
         brand: "",
+        product: "",
         contentType,
         spec,
         watt,
@@ -612,11 +661,13 @@ export function AdminProjectEstimatedCost() {
   }
 
   const addInverterRow = () => {
+    userEditedRows.current = true
     setInverterRows((prev) => [
       ...prev,
       {
         id: newId(),
         brand: "",
+        product: "",
         kw: 5,
         phases: "1-Phase",
         singleString: "Single string",
@@ -627,6 +678,7 @@ export function AdminProjectEstimatedCost() {
   }
 
   const addStructureRow = () => {
+    userEditedRows.current = true
     setStructureRows((prev) => [
       ...prev,
       {
@@ -644,11 +696,13 @@ export function AdminProjectEstimatedCost() {
   }
 
   const addCableRow = () => {
+    userEditedRows.current = true
     setCableRows((prev) => [
       ...prev,
       {
         id: newId(),
         brand: "",
+        product: "",
         mmThickness: 4,
         perMeterPrice: 0,
         meters: 0,
@@ -658,11 +712,13 @@ export function AdminProjectEstimatedCost() {
   }
 
   const addMeterRow = () => {
+    userEditedRows.current = true
     setMeterRows((prev) => [
       ...prev,
       {
         id: newId(),
         brand: "",
+        product: "",
         phases: "1-Phase",
         price: 0,
         qty: 1,
@@ -672,6 +728,7 @@ export function AdminProjectEstimatedCost() {
   }
 
   const addAccessoryRow = () => {
+    userEditedRows.current = true
     setAccessoryRows((prev) => [
       ...prev,
       {
@@ -686,6 +743,7 @@ export function AdminProjectEstimatedCost() {
   }
 
   const addOtherRow = () => {
+    userEditedRows.current = true
     setOtherRows((prev) => [...prev, { id: newId(), product: "", price: 0, qty: 1 }])
     setOpenSections((prev) => (prev.includes("other") ? prev : [...prev, "other"]))
   }
@@ -848,7 +906,8 @@ export function AdminProjectEstimatedCost() {
             Project Estimated Cost
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Choose a System set to load every product row needed for that size. Use{" "}
+            The 3kW set loads first, with every needed product row already filled and the set
+            quantity on each line. Choose another System set to load that size’s rows. Use{" "}
             <span className="font-medium text-foreground">Add row</span> in any section to append
             extra lines after the set. Panel &amp; Inverter GST 5%; Structure / Cable / Meter /
             Accessories 18%; Other: no GST.
@@ -907,7 +966,8 @@ export function AdminProjectEstimatedCost() {
           {selectedSetId ? (
             <p className="text-[11px] text-muted-foreground">
               Loaded{" "}
-              {PROJECT_ESTIMATED_COST_SET_OPTIONS.find((o) => o.id === selectedSetId)?.orderRef}.
+              {PROJECT_ESTIMATED_COST_SET_OPTIONS.find((o) => o.id === selectedSetId)?.orderRef}{" "}
+              with {estimatedCostSetRowCount(selectedSetId)} needed rows already filled.
               Click Add row in a section to add more products.
             </p>
           ) : (
@@ -918,7 +978,12 @@ export function AdminProjectEstimatedCost() {
         </div>
       </div>
 
-      <div className="space-y-4">
+      <div
+        className="space-y-4"
+        onPointerDownCapture={() => {
+          userEditedRows.current = true
+        }}
+      >
       <div className="rounded-xl border border-emerald-100 bg-white px-3 shadow-sm sm:px-4">
         <Accordion type="multiple" value={openSections} onValueChange={setOpenSections}>
           {/* Panel */}
@@ -941,6 +1006,20 @@ export function AdminProjectEstimatedCost() {
                       className="rounded-lg border border-border/60 bg-muted/20 p-2.5"
                     >
                       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-7">
+                        <Field label="Product">
+                          <Input
+                            className="h-9"
+                            value={row.product}
+                            onChange={(e) =>
+                              setPanelRows((prev) =>
+                                prev.map((r) =>
+                                  r.id === row.id ? { ...r, product: e.target.value } : r,
+                                ),
+                              )
+                            }
+                            placeholder="Product"
+                          />
+                        </Field>
                         <Field label="Brand">
                           <BrandSelect
                             value={row.brand}
@@ -1130,6 +1209,20 @@ export function AdminProjectEstimatedCost() {
                       className="rounded-lg border border-border/60 bg-muted/20 p-2.5"
                     >
                       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+                        <Field label="Product">
+                          <Input
+                            className="h-9"
+                            value={row.product}
+                            onChange={(e) =>
+                              setInverterRows((prev) =>
+                                prev.map((r) =>
+                                  r.id === row.id ? { ...r, product: e.target.value } : r,
+                                ),
+                              )
+                            }
+                            placeholder="Product"
+                          />
+                        </Field>
                         <Field label="Brand">
                           <BrandSelect
                             value={row.brand}
@@ -1539,6 +1632,20 @@ export function AdminProjectEstimatedCost() {
                       className="rounded-lg border border-border/60 bg-muted/20 p-2.5"
                     >
                       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                        <Field label="Product">
+                          <Input
+                            className="h-9"
+                            value={row.product}
+                            onChange={(e) =>
+                              setCableRows((prev) =>
+                                prev.map((r) =>
+                                  r.id === row.id ? { ...r, product: e.target.value } : r,
+                                ),
+                              )
+                            }
+                            placeholder="Product"
+                          />
+                        </Field>
                         <Field label="Brand">
                           <BrandSelect
                             value={row.brand}
@@ -1672,6 +1779,20 @@ export function AdminProjectEstimatedCost() {
                       className="rounded-lg border border-border/60 bg-muted/20 p-2.5"
                     >
                       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                        <Field label="Product">
+                          <Input
+                            className="h-9"
+                            value={row.product}
+                            onChange={(e) =>
+                              setMeterRows((prev) =>
+                                prev.map((r) =>
+                                  r.id === row.id ? { ...r, product: e.target.value } : r,
+                                ),
+                              )
+                            }
+                            placeholder="Product"
+                          />
+                        </Field>
                         <Field label="Brand">
                           <BrandSelect
                             value={row.brand}
@@ -2084,22 +2205,30 @@ function BrandSelect({
   onChange: (v: string) => void
   options: string[]
 }) {
+  const items =
+    value && !options.some((name) => name === value) ? [value, ...options] : options
+  if (items.length === 0) {
+    return (
+      <Input
+        className="h-9"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Brand"
+      />
+    )
+  }
   return (
-    <Select
-      value={value || undefined}
-      onValueChange={onChange}
-      disabled={options.length === 0}
-    >
+    <Select value={value || undefined} onValueChange={onChange}>
       <SelectTrigger className="h-9">
-        <SelectValue placeholder={options.length ? "Select brand" : "No brands in Price set"} />
-        </SelectTrigger>
+        <SelectValue placeholder="Select brand" />
+      </SelectTrigger>
       <SelectContent>
-        {options.map((name) => (
+        {items.map((name) => (
           <SelectItem key={name} value={name}>
             {name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }

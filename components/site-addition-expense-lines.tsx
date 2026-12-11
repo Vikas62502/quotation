@@ -11,6 +11,9 @@ export type SiteAdditionDraftLine = {
   id: string
   description: string
   amount: string
+  proofFile?: File | null
+  proofName?: string
+  proofUrl?: string
 }
 
 type Props = {
@@ -19,6 +22,9 @@ type Props = {
   onChange: (lines: SiteAdditionDraftLine[]) => void
   disabled?: boolean
   className?: string
+  /** Overrides the default “cost of site” copy. */
+  heading?: string
+  hint?: string
 }
 
 export function newSiteAdditionDraftLine(): SiteAdditionDraftLine {
@@ -36,17 +42,19 @@ export function SiteAdditionExpenseLinesEditor({
   onChange,
   disabled,
   className,
+  heading,
+  hint,
 }: Props) {
   return (
     <div className={`space-y-2 rounded-md border border-border/60 p-3 ${className || ""}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <Label className="text-xs font-medium">
-            Extra expenses — {SITE_ADDITION_STAGE_LABELS[stage]}
+            {heading || `Extra expenses — ${SITE_ADDITION_STAGE_LABELS[stage]}`}
           </Label>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            Sent to Accounts → Expenses for verification. Added to the cost of site only after Accounts
-            approves.
+            {hint ||
+              "Sent to Accounts → Expenses for verification. Added to the cost of site only after Accounts approves."}
           </p>
         </div>
         <Button
@@ -64,47 +72,64 @@ export function SiteAdditionExpenseLinesEditor({
       {lines.length === 0 ? (
         <p className="text-[11px] text-muted-foreground">No extra expenses added.</p>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-1.5">
+          <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_9rem_2rem] gap-2 text-[11px] text-muted-foreground">
+            <span>Description</span>
+            <span>Amount (₹)</span>
+            <span>Proof</span>
+            <span />
+          </div>
           {lines.map((line) => (
             <div
               key={line.id}
-              className="grid grid-cols-1 sm:grid-cols-[1fr_120px_auto] gap-2 items-end"
+              className="grid grid-cols-[minmax(0,1fr)_5.5rem_9rem_2rem] gap-2 items-center"
             >
-              <div className="space-y-1">
-                <Label className="text-[11px] text-muted-foreground">Description</Label>
-                <Input
-                  className="h-9 text-sm"
-                  placeholder="e.g. Extra cable, transport"
-                  value={line.description}
-                  disabled={disabled}
-                  onChange={(e) =>
-                    onChange(
-                      lines.map((row) =>
-                        row.id === line.id ? { ...row, description: e.target.value } : row,
-                      ),
-                    )
-                  }
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-[11px] text-muted-foreground">Amount (₹)</Label>
-                <Input
-                  className="h-9 text-sm"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="0"
-                  value={line.amount}
-                  disabled={disabled}
-                  onChange={(e) =>
-                    onChange(
-                      lines.map((row) =>
-                        row.id === line.id ? { ...row, amount: e.target.value } : row,
-                      ),
-                    )
-                  }
-                />
-              </div>
+              <Input
+                className="h-9 text-sm"
+                placeholder="e.g. Extra cable, transport"
+                value={line.description}
+                disabled={disabled}
+                onChange={(e) =>
+                  onChange(
+                    lines.map((row) =>
+                      row.id === line.id ? { ...row, description: e.target.value } : row,
+                    ),
+                  )
+                }
+              />
+              <Input
+                className="h-9 text-sm"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="0"
+                value={line.amount}
+                disabled={disabled}
+                onChange={(e) =>
+                  onChange(
+                    lines.map((row) =>
+                      row.id === line.id ? { ...row, amount: e.target.value } : row,
+                    ),
+                  )
+                }
+              />
+              <Input
+                type="file"
+                accept="image/*,.pdf,.heic,.heif,application/pdf"
+                className="h-9 text-[11px] px-1"
+                disabled={disabled}
+                title={line.proofFile?.name || line.proofName || "Upload image or PDF"}
+                onChange={(e) => {
+                  const file = e.target.files?.[0] || null
+                  onChange(
+                    lines.map((row) =>
+                      row.id === line.id
+                        ? { ...row, proofFile: file, proofName: file?.name || row.proofName }
+                        : row,
+                    ),
+                  )
+                }}
+              />
               <Button
                 type="button"
                 variant="ghost"

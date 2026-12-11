@@ -36,8 +36,9 @@ function LoginForm() {
       return
     }
     if (role === "hr") router.push("/dashboard/hr")
-    else if (role === "installer" || role === "installation-team") router.push("/dashboard/installer")
-    else if (role === "metering") router.push("/dashboard/metering")
+    else if (role === "installation-team") router.push("/dashboard/installer")
+    else if (role === "installer") router.push("/dashboard/admin?tab=installation")
+    else if (role === "metering") router.push("/dashboard/admin?tab=metering")
     else if (role === "baldev") router.push("/dashboard/baldev")
     else if (role === "visitor") router.push("/visitor/dashboard")
     else if (role === "admin" || role === "super-admin") router.push("/dashboard/admin")

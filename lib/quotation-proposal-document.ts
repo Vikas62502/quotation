@@ -623,10 +623,7 @@ export function buildSpecRows(products: ProductSelection | ProductsLike): SpecRo
       brandModel: (() => {
         const brand = String(p.earthingWireBrand || p.earthing_wire_brand || "").trim()
         const wire = String(p.earthingWireSize || p.earthing_wire_size || "").trim()
-        const brandLabel =
-          !brand || isAsPerTheSetLabel(brand) || /^jmp$/i.test(brand)
-            ? "Polycab"
-            : brand
+        const brandLabel = !brand || isAsPerTheSetLabel(brand) ? "JMP" : brand
         if (!wire || isAsPerTheSetLabel(wire)) {
           return `${brandLabel} Green Earthing Wire`
         }

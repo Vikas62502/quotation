@@ -77,7 +77,7 @@ import {
 } from "@/lib/installation-team-management"
 import { getInstallationTeamIdForQuotation, type InstallationTeamRecord } from "@/lib/installation-teams"
 import { AccessSwitchBar } from "@/components/access-switch-bar"
-import { canOpenSection, getAccessOptions, getPostLoginPath } from "@/lib/user-access"
+import { getAccessOptions } from "@/lib/user-access"
 import { useInstallationSubmitOtp } from "@/components/metering/metering-step-otp"
 import { toOtpAssignee } from "@/lib/metering-assignable-directory"
 import { getStepOtpVerifications } from "@/lib/step-otp-verifications"
@@ -88,6 +88,7 @@ import {
   isInstallationImageFieldMultiple,
 } from "@/lib/installation-image-fields"
 import { upsertApprovedSiteAdditionExpenses } from "@/lib/site-addition-expenses"
+import { attachExpenseLineProofs } from "@/lib/expense-proof"
 
 type InstallerQuotation = {
   id: string
@@ -154,7 +155,14 @@ const CM_PER_FT = 30.48
 const newExpenseLineId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `exp-${Date.now()}-${Math.random().toString(16).slice(2)}`
 
-type ExtraExpenseLine = { id: string; description: string; amount: string }
+type ExtraExpenseLine = {
+  id: string
+  description: string
+  amount: string
+  proofFile?: File | null
+  proofName?: string
+  proofUrl?: string
+}
 
 /** Product-shaped fields sometimes returned on the quotation root or QuotationProduct row instead of `products`. */
 const INSTALLER_PRODUCT_ROOT_KEYS = [
@@ -306,14 +314,11 @@ export default function InstallerDashboardPage() {
       router.push("/login")
       return
     }
-    if (
-      role !== "installer" &&
-      role !== "installation-team" &&
-      !canOpenSection(access, role, "installation")
-    ) {
-      router.push(getPostLoginPath(access.length ? access : []))
+    if (role !== "installation-team") {
+      router.replace("/dashboard/admin?tab=installation")
+      return
     }
-  }, [isAuthenticated, role, access, router])
+  }, [isAuthenticated, role, router])
 
   useEffect(() => {
     const stored = localStorage.getItem("installerWorkflowMap")
@@ -1107,6 +1112,37 @@ export default function InstallerDashboardPage() {
     const piUploads = piUploadByQuotation[quotation.id] || []
     const rawExpenseLines = extraExpenseLinesByQuotation[quotation.id] || []
     const expenseLines = rawExpenseLines.filter((l) => l.description.trim() !== "" || l.amount.trim() !== "")
+    const pricedExpenses = expenseLines.filter((line) => Number(line.amount) > 0)
+    if (pricedExpenses.some((line) => !line.proofFile && !line.proofUrl)) {
+      toast({
+        title: "Add a proof for each expense",
+        description: "Each expense row needs its own image or PDF.",
+        variant: "destructive",
+      })
+      return
+    }
+    let preparedExpenses: Array<{ description: string; amount: number; proofUrl: string; proofName?: string }> = []
+    if (pricedExpenses.length > 0) {
+      try {
+        preparedExpenses = await attachExpenseLineProofs(
+          quotation.id,
+          pricedExpenses.map((line) => ({
+            description: line.description.trim() || "Expense",
+            amount: Math.round(Number(line.amount) || 0),
+            proofFile: line.proofFile,
+            proofUrl: line.proofUrl,
+            proofName: line.proofName || line.proofFile?.name,
+          })),
+        )
+      } catch (error) {
+        toast({
+          title: "Proof upload failed",
+          description: error instanceof Error ? error.message : "Could not upload the proof.",
+          variant: "destructive",
+        })
+        return
+      }
+    }
 
     if (uploadingAssetKey?.startsWith(`${quotation.id}:`)) {
       toast({
@@ -1239,16 +1275,13 @@ export default function InstallerDashboardPage() {
         if (existingPiUrls.length > 0) {
           formData.append("existingPiUploadUrlsJson", JSON.stringify(existingPiUrls))
         }
-        if (expenseLines.length > 0) {
-          const payload = expenseLines.map(({ description, amount }) => ({
-            description: description.trim(),
-            amount: parseFloat(amount),
-          }))
-          formData.append("extraExpensesJson", JSON.stringify(payload))
+        if (preparedExpenses.length > 0) {
+          formData.append("extraExpensesJson", JSON.stringify(preparedExpenses))
           formData.append(
             "extraExpensesTotal",
-            String(payload.reduce((s, row) => s + (Number.isFinite(row.amount) ? row.amount : 0), 0)),
+            String(preparedExpenses.reduce((s, row) => s + (Number(row.amount) || 0), 0)),
           )
+          if (preparedExpenses[0]?.proofUrl) formData.append("expenseProofUrl", preparedExpenses[0].proofUrl)
         }
         formData.append("siteLength", backCm)
         formData.append("siteWidth", midCmRaw === "" ? "" : midCmRaw)
@@ -1389,7 +1422,7 @@ export default function InstallerDashboardPage() {
         upsertApprovedSiteAdditionExpenses({
           quotationId: quotation.id,
           stage: "installation",
-          lines: expenseLines,
+          lines: preparedExpenses,
           customerName: formatPersonName(
             quotation.customer?.firstName,
             quotation.customer?.lastName,
@@ -1398,6 +1431,8 @@ export default function InstallerDashboardPage() {
           customerMobile: quotation.customer?.mobile || "",
           dealerName: dealer.name,
           sourceStatus: isPartial ? "installer_partial_approved" : "installer_approved",
+          proofUrl: preparedExpenses[0]?.proofUrl,
+          proofName: preparedExpenses[0]?.proofName,
           clearIfEmpty: true,
         })
         setWorkflowMap((prev) => ({

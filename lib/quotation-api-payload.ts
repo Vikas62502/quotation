@@ -18,6 +18,7 @@ import {
 } from "@/lib/quotation-pdf-display"
 import { mergeQuotationProductSources } from "@/lib/merge-quotation-products"
 import { applyLocalQuotationPdfFlags, writeLocalQuotationPdfFlags } from "@/lib/quotation-pdf-flags-local"
+import { applyLocalQuotationEarthing, writeLocalQuotationEarthing } from "@/lib/quotation-earthing-local"
 
 /** PDF-only flags — strip before catalog validation until backend ignores them (§X). */
 export function stripPdfDisplayFlags(products: ProductSelection): ProductSelection {
@@ -491,7 +492,10 @@ export function mergeQuotationProductsForDisplay(raw: unknown): ProductSelection
   const withPdfFlags = preservePdfDisplayFlagsFromPrior(priorDisplay, withRenew)
   // Restore package display first, then local flags last so unchecked range survives reopen.
   const restored = restoreDcrPackageDisplayForForm(withPdfFlags)
-  return applyLocalQuotationPdfFlags(quotationId || undefined, restored)
+  return applyLocalQuotationEarthing(
+    quotationId || undefined,
+    applyLocalQuotationPdfFlags(quotationId || undefined, restored),
+  )
 }
 
 /**
@@ -728,17 +732,21 @@ export function toCatalogCompatibleProducts(products: ProductSelection): Product
     }
   }
 
+  const earthingWireSize = isAsPerTheSetLabel(next.earthingWireSize)
+    ? "As per Set"
+    : next.earthingWireSize
+  const earthingWireBrand = isAsPerTheSetLabel(next.earthingWireBrand)
+    ? "As per Set"
+    : next.earthingWireBrand
   next = {
     ...next,
     acCableSize: normalizeAsPerSetCableSize(next.acCableSize) ?? next.acCableSize,
     dcCableSize: normalizeAsPerSetCableSize(next.dcCableSize) ?? next.dcCableSize,
-    earthingWireSize: isAsPerTheSetLabel(next.earthingWireSize)
-      ? "As per Set"
-      : next.earthingWireSize,
-    earthingWireBrand: isAsPerTheSetLabel(next.earthingWireBrand)
-      ? "As per Set"
-      : next.earthingWireBrand,
-  }
+    earthingWireSize,
+    earthingWireBrand,
+    earthing_wire_size: earthingWireSize,
+    earthing_wire_brand: earthingWireBrand,
+  } as ProductSelection
 
   if (isTataDcrPackageSet(next)) {
     const systemKw = parseNominalSystemKw(next.structureSize, next.inverterSize)
@@ -1011,6 +1019,7 @@ export async function persistQuotationProducts<T>(
       const result = await updateFn(payload)
       if (options?.quotationId) {
         writeLocalQuotationPdfFlags(options.quotationId, products)
+        writeLocalQuotationEarthing(options.quotationId, products)
       }
       return result
     } catch (error) {

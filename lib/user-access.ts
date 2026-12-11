@@ -52,13 +52,13 @@ export const USER_ACCESS_OPTIONS: UserAccessOption[] = [
     key: "installation",
     label: "Installation",
     description: "Installer workflow and installation teams",
-    href: "/dashboard/installer",
+    href: "/dashboard/admin?tab=installation",
   },
   {
     key: "metering",
     label: "Metering",
     description: "Meter process (pending → WCC → install → final step)",
-    href: "/dashboard/metering",
+    href: "/dashboard/admin?tab=metering",
   },
   {
     key: "final_confirmation",

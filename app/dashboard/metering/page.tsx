@@ -9,7 +9,7 @@ import { SolarLogo } from "@/components/solar-logo"
 import { LogOut, Gauge } from "lucide-react"
 import { MeteringWorkflowPanel } from "@/components/metering/metering-workflow-panel"
 import { AccessSwitchBar } from "@/components/access-switch-bar"
-import { canOpenSection, getAccessOptions, getPostLoginPath } from "@/lib/user-access"
+import { getAccessOptions, getPostLoginPath } from "@/lib/user-access"
 import { isWorkflowModuleReadOnly } from "@/lib/module-field-permissions"
 
 export default function MeteringDashboardPage() {
@@ -46,10 +46,8 @@ export default function MeteringDashboardPage() {
       router.push("/login")
       return
     }
-    if (role !== "metering" && !canOpenSection(access, role, "metering")) {
-      router.push(getPostLoginPath(access.length ? access : []))
-    }
-  }, [isAuthenticated, role, access, router])
+    router.replace("/dashboard/admin?tab=metering")
+  }, [isAuthenticated, router])
 
   return (
     <div className="admin-portal-canvas">

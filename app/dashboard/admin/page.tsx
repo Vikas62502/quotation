@@ -201,6 +201,7 @@ import {
   getSiteAdditionRecord,
   upsertApprovedSiteAdditionExpenses,
 } from "@/lib/site-addition-expenses"
+import { attachExpenseLineProofs } from "@/lib/expense-proof"
 import {
   SiteAdditionExpenseLinesEditor,
   newSiteAdditionDraftLine,
@@ -380,6 +381,7 @@ import {
   mergeInstallationMediaSources,
   mergeInstallerQueueOntoAdminRow,
 } from "@/lib/operational-install-queue"
+import { loadOperationalInstallationRows } from "@/lib/load-operational-installation-rows"
 import { normalizeMediaUrl, pickMediaUrlFromValue, toPublicOpenHref } from "@/lib/media-url"
 import { InstallationPublicPhoto } from "@/components/installation-public-photo"
 import {
@@ -863,7 +865,14 @@ const isAdminImageFieldRequired = (field: (typeof ADMIN_INSTALLATION_IMAGE_FIELD
   (field as AdminImageFieldConfig).required !== false
 const isAdminImageFieldMultiple = (field: (typeof ADMIN_INSTALLATION_IMAGE_FIELDS)[number]) =>
   (field as AdminImageFieldConfig).multiple === true
-type AdminExtraExpenseLine = { id: string; description: string; amount: string }
+type AdminExtraExpenseLine = {
+  id: string
+  description: string
+  amount: string
+  proofFile?: File | null
+  proofName?: string
+  proofUrl?: string
+}
 const newAdminExpenseLineId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `exp-${Date.now()}-${Math.random().toString(16).slice(2)}`
 
@@ -1776,7 +1785,16 @@ function createEmptyDocumentsForm(): Record<string, any> {
   }
 }
 
-function limitedAdminAccessView(tab: string): { key: UserAccessKey; title: string } {
+function limitedAdminAccessView(
+  tab: string,
+  operational: string,
+): { key: UserAccessKey; title: string } {
+  if (tab === "quotations" && operational === "installation") {
+    return { key: "installation", title: "Installation" }
+  }
+  if (tab === "quotations" && operational === "metering") {
+    return { key: "metering", title: "Metering" }
+  }
   if (tab === "visitor-reports") return { key: "visitor_reports", title: "Visitor Reports" }
   if (tab === "banking") return { key: "banking", title: "Banking" }
   return { key: "calling_reports", title: "Calling Reports" }
@@ -2985,7 +3003,7 @@ export default function AdminPanelPage() {
     void loadData(requestId, { mode: "full" })
   }, [activeTab, isAuthenticated, router, dealer, role, access])
 
-  // Deep-link / switcher: keep activeTab in sync with ?tab= (Banking / Visitor / Calling Reports)
+  // Deep-link / switcher: keep activeTab in sync with ?tab=
   useEffect(() => {
     if (
       reportTabFromUrl === "calling-reports" ||
@@ -2993,6 +3011,11 @@ export default function AdminPanelPage() {
       reportTabFromUrl === "banking"
     ) {
       setActiveTab(reportTabFromUrl)
+      return
+    }
+    if (reportTabFromUrl === "installation" || reportTabFromUrl === "metering") {
+      setActiveTab("quotations")
+      setOperationalTab(reportTabFromUrl)
     }
   }, [reportTabFromUrl])
 
@@ -3002,16 +3025,33 @@ export default function AdminPanelPage() {
     if (access.includes("calling_reports")) allowed.push("calling-reports")
     if (access.includes("visitor_reports")) allowed.push("visitor-reports")
     if (access.includes("banking")) allowed.push("banking")
+    if (access.includes("installation") || access.includes("metering") || role === "installer" || role === "metering") {
+      allowed.push("quotations")
+    }
     if (allowed.length === 0) return
-    // Prefer URL tab so Visitor Reports is not overwritten by Calling Reports default
+    if (reportTabFromUrl === "installation" || reportTabFromUrl === "metering") {
+      if (activeTab !== "quotations") setActiveTab("quotations")
+      if (operationalTab !== reportTabFromUrl) setOperationalTab(reportTabFromUrl)
+      return
+    }
     if (reportTabFromUrl && allowed.includes(reportTabFromUrl)) {
       if (activeTab !== reportTabFromUrl) setActiveTab(reportTabFromUrl)
       return
     }
     if (!allowed.includes(activeTab)) {
+      if (access.includes("installation") || role === "installer") {
+        setActiveTab("quotations")
+        setOperationalTab("installation")
+        return
+      }
+      if (access.includes("metering") || role === "metering") {
+        setActiveTab("quotations")
+        setOperationalTab("metering")
+        return
+      }
       setActiveTab(allowed[0])
     }
-  }, [reportsOnlyAccess, access, activeTab, reportTabFromUrl])
+  }, [reportsOnlyAccess, access, activeTab, reportTabFromUrl, operationalTab, role])
 
   useEffect(() => {
     if (!isAuthenticated || !useApi) return
@@ -3479,46 +3519,46 @@ export default function AdminPanelPage() {
 
         const paintQuotationPreview = (rows: unknown[], totalHint: number | null) => {
           if (isStale() || rows.length === 0) return
-          const earlyRelease = syncInstallerReleaseMapFromRows([
+            const earlyRelease = syncInstallerReleaseMapFromRows([
             ...rows,
-            ...paymentSentRows,
-            ...Object.values(installerQueueById),
-          ])
+              ...paymentSentRows,
+              ...Object.values(installerQueueById),
+            ])
           const previewRows = rows.map((row) => {
-            const flat = stampInstallerReleaseFromMap(
-              flattenQuotationListRow(row),
-              earlyRelease,
-            ) as Record<string, unknown>
-            const customerData = (flat.customer || {}) as Record<string, unknown>
-            return {
-              ...flat,
-              id: String(flat.id || ""),
-              customer: {
-                firstName: String(customerData.firstName || ""),
-                lastName: String(customerData.lastName || ""),
-                mobile: String(customerData.mobile || ""),
-                email: String(customerData.email || ""),
-                address: (customerData.address as any) || {
-                  street: "",
-                  city: "",
-                  state: "",
-                  pincode: "",
+              const flat = stampInstallerReleaseFromMap(
+                flattenQuotationListRow(row),
+                earlyRelease,
+              ) as Record<string, unknown>
+              const customerData = (flat.customer || {}) as Record<string, unknown>
+              return {
+                ...flat,
+                id: String(flat.id || ""),
+                customer: {
+                  firstName: String(customerData.firstName || ""),
+                  lastName: String(customerData.lastName || ""),
+                  mobile: String(customerData.mobile || ""),
+                  email: String(customerData.email || ""),
+                  address: (customerData.address as any) || {
+                    street: "",
+                    city: "",
+                    state: "",
+                    pincode: "",
+                  },
                 },
-              },
-              products: mergeQuotationProductSources(flat),
-              subtotal: Number((flat as any).pricing?.subtotal ?? flat.subtotal ?? flat.totalAmount ?? 0) || 0,
-              totalAmount: Number((flat as any).pricing?.totalAmount ?? flat.totalAmount ?? 0) || 0,
-              finalAmount: Number((flat as any).pricing?.finalAmount ?? flat.finalAmount ?? 0) || 0,
-              status: ((flat.status as QuotationStatus) || "pending") as QuotationStatus,
-              createdAt: String(flat.createdAt || flat.created_at || ""),
-              updatedAt: String(flat.updatedAt || flat.updated_at || ""),
-              validUntil: (flat as any).validUntil || (flat as any).valid_until,
-              dealerId: (flat as any).dealer?.id || (flat as any).dealerId,
-              dealer: (flat as any).dealer || null,
-              installationStatus: (flat as any).installationStatus ?? (flat as any).installation_status,
-              installation_status: (flat as any).installation_status ?? (flat as any).installationStatus,
-            } as Quotation
-          })
+                products: mergeQuotationProductSources(flat),
+                subtotal: Number((flat as any).pricing?.subtotal ?? flat.subtotal ?? flat.totalAmount ?? 0) || 0,
+                totalAmount: Number((flat as any).pricing?.totalAmount ?? flat.totalAmount ?? 0) || 0,
+                finalAmount: Number((flat as any).pricing?.finalAmount ?? flat.finalAmount ?? 0) || 0,
+                status: ((flat.status as QuotationStatus) || "pending") as QuotationStatus,
+                createdAt: String(flat.createdAt || flat.created_at || ""),
+                updatedAt: String(flat.updatedAt || flat.updated_at || ""),
+                validUntil: (flat as any).validUntil || (flat as any).valid_until,
+                dealerId: (flat as any).dealer?.id || (flat as any).dealerId,
+                dealer: (flat as any).dealer || null,
+                installationStatus: (flat as any).installationStatus ?? (flat as any).installation_status,
+                installation_status: (flat as any).installation_status ?? (flat as any).installationStatus,
+              } as Quotation
+            })
           startTransition(() => {
             if (isStale()) return
             setQuotations((prev) => {
@@ -3585,7 +3625,53 @@ export default function AdminPanelPage() {
           ) {
             return
           }
-          throw quotationsError
+          const canUseOpsQueue =
+            !isFullAdmin &&
+            (access.includes("installation") ||
+              access.includes("metering") ||
+              role === "installer" ||
+              role === "metering")
+          if (!canUseOpsQueue) throw quotationsError
+          try {
+            const loaded = await loadOperationalInstallationRows({
+              fetchAdminQuotationList: false,
+              getQuotationById: (id) => api.quotations.getById(id, { suppressErrorLog: true }),
+            })
+            const byId = new Map<string, Record<string, unknown>>()
+            for (const row of loaded.rows) {
+              const id = String(row.id || "").trim()
+              if (id) byId.set(id, row)
+            }
+            if (access.includes("metering") || role === "metering") {
+              const statuses = ["processing", "approved", "meter_installation_pending", "mco"] as const
+              const chunks = await Promise.all(
+                statuses.map(async (status) => {
+                  try {
+                    return extractQuotationListFromApiResponse(
+                      await api.metering.getQueue(
+                        { status, page: 1, limit: 1000 },
+                        { suppressErrorLog: true },
+                      ),
+                    )
+                  } catch {
+                    return [] as unknown[]
+                  }
+                }),
+              )
+              for (const row of chunks.flat()) {
+                const flat = flattenWrappedQuotationRow(row) as Record<string, unknown>
+                const id = String(flat.id || "").trim()
+                if (!id) continue
+                byId.set(id, { ...(byId.get(id) || {}), ...flat })
+              }
+            }
+            adminQuotationRows = Array.from(byId.values())
+            installerQueueApprovedIdSet = loaded.installerQueueApprovedIds
+            paginatedQuotationsTotal = adminQuotationRows.length
+            paintQuotationPreview(adminQuotationRows, paginatedQuotationsTotal)
+          } catch {
+            throw quotationsError
+          }
         }
         let resolvedQuotationsTotal = paginatedQuotationsTotal
         if (Number.isFinite(statsTotalHint) && (statsTotalHint as number) >= 0) {
@@ -4959,15 +5045,15 @@ export default function AdminPanelPage() {
     return dealersForStats.map((d) => {
       const dealerApprovedQuotations = uniqueQuotationsByCustomer(
         quotations.filter(
-          (q) =>
-            q.dealerId === d.id &&
-            matchesOverviewTopDealersApprovalDate(
-              q,
-              topDealersDateFilter,
-              topDealersCustomFromDate,
-              topDealersCustomToDate,
+        (q) =>
+          q.dealerId === d.id &&
+          matchesOverviewTopDealersApprovalDate(
+            q,
+            topDealersDateFilter,
+            topDealersCustomFromDate,
+            topDealersCustomToDate,
             ),
-        ),
+          ),
       )
       const dealerRevenue = dealerApprovedQuotations.reduce((sum, q) => sum + getQuotationDisplayAmount(q), 0)
       const totalKw = dealerApprovedQuotations.reduce(
@@ -4999,16 +5085,16 @@ export default function AdminPanelPage() {
   const overviewPeriodApprovedQuotations = useMemo(
     () =>
       uniqueQuotationsByCustomer(
-        quotations.filter(
-          (q) =>
-            String(q.status || "").toLowerCase() === "approved" &&
-            matchesOverviewTopDealersApprovalDate(
-              q,
-              topDealersDateFilter,
-              topDealersCustomFromDate,
-              topDealersCustomToDate,
-            ) &&
-            (topDealersDealerFilter === "all" || q.dealerId === topDealersDealerFilter),
+      quotations.filter(
+        (q) =>
+          String(q.status || "").toLowerCase() === "approved" &&
+          matchesOverviewTopDealersApprovalDate(
+            q,
+            topDealersDateFilter,
+            topDealersCustomFromDate,
+            topDealersCustomToDate,
+          ) &&
+          (topDealersDealerFilter === "all" || q.dealerId === topDealersDealerFilter),
         ),
       ),
     [
@@ -5124,8 +5210,8 @@ export default function AdminPanelPage() {
   const thisMonthAllQuotations = overviewListReady
     ? uniqueQuotationsByCustomer(
         quotations.filter((q) => {
-          const created = new Date(q.createdAt)
-          return !Number.isNaN(created.getTime()) && isInCurrentCalendarMonth(created)
+        const created = new Date(q.createdAt)
+        return !Number.isNaN(created.getTime()) && isInCurrentCalendarMonth(created)
         }),
       )
     : []
@@ -5133,8 +5219,8 @@ export default function AdminPanelPage() {
     ? uniqueQuotationsByCustomer(
         quotations.filter((q) => {
           if (String(q.status || "").toLowerCase() !== "approved") return false
-          const approvedDate = getQuotationApprovalDate(q)
-          return approvedDate ? isInCurrentCalendarMonth(approvedDate) : false
+        const approvedDate = getQuotationApprovalDate(q)
+        return approvedDate ? isInCurrentCalendarMonth(approvedDate) : false
         }),
       )
     : []
@@ -7380,10 +7466,41 @@ export default function AdminPanelPage() {
           ...meterDocPatch,
         } as unknown as Quotation
         await setAdminMeteringStage(patched, "approved", { skipConfirm: true })
+        const meteringPriced = adminMeteringExtraExpenses.filter((line) => Number(line.amount) > 0)
+        let meteringPrepared: Array<{ description: string; amount: number; proofUrl: string; proofName?: string }> = []
+        if (meteringPriced.length > 0) {
+          if (meteringPriced.some((line) => !line.proofFile && !line.proofUrl)) {
+            toast({
+              title: "Add a proof for each expense",
+              description: "Each metering expense row needs its own image or PDF.",
+              variant: "destructive",
+            })
+          } else {
+            try {
+              meteringPrepared = await attachExpenseLineProofs(
+                id,
+                meteringPriced.map((line) => ({
+                  description: line.description.trim() || "Expense",
+                  amount: Math.round(Number(line.amount) || 0),
+                  proofFile: line.proofFile,
+                  proofUrl: line.proofUrl,
+                  proofName: line.proofName || line.proofFile?.name,
+                })),
+              )
+            } catch (error) {
+              toast({
+                title: "Proof upload failed",
+                description: error instanceof Error ? error.message : "Could not upload the proof.",
+                variant: "destructive",
+              })
+            }
+          }
+        }
+        if (meteringPriced.length === 0 || meteringPrepared.length > 0) {
         upsertApprovedSiteAdditionExpenses({
           quotationId: id,
           stage: "metering",
-          lines: adminMeteringExtraExpenses,
+          lines: meteringPrepared,
           customerName: formatPersonName(
             patched.customer?.firstName,
             patched.customer?.lastName,
@@ -7392,8 +7509,11 @@ export default function AdminPanelPage() {
           customerMobile: patched.customer?.mobile || "",
           dealerName: getDealerName(patched.dealerId),
           sourceStatus: "metering_approved",
+          proofUrl: meteringPrepared[0]?.proofUrl,
+          proofName: meteringPrepared[0]?.proofName,
           clearIfEmpty: true,
         })
+        }
       } else {
         void loadData(++adminLoadRequestRef.current)
       }
@@ -7474,10 +7594,42 @@ export default function AdminPanelPage() {
     try {
       setAdminBaldevSavingId(quotation.id)
       await updateOperationalStage(quotation.id, "baldev_approved")
+      const finalLines = adminFinalExtraExpensesByQuotation[quotation.id] || []
+      const finalPriced = finalLines.filter((line) => Number(line.amount) > 0)
+      let finalPrepared: Array<{ description: string; amount: number; proofUrl: string; proofName?: string }> = []
+      if (finalPriced.length > 0) {
+        if (finalPriced.some((line) => !line.proofFile && !line.proofUrl)) {
+          toast({
+            title: "Add a proof for each expense",
+            description: "Each final confirmation expense row needs its own image or PDF.",
+            variant: "destructive",
+          })
+        } else {
+          try {
+            finalPrepared = await attachExpenseLineProofs(
+              quotation.id,
+              finalPriced.map((line) => ({
+                description: line.description.trim() || "Expense",
+                amount: Math.round(Number(line.amount) || 0),
+                proofFile: line.proofFile,
+                proofUrl: line.proofUrl,
+                proofName: line.proofName || line.proofFile?.name,
+              })),
+            )
+          } catch (error) {
+            toast({
+              title: "Proof upload failed",
+              description: error instanceof Error ? error.message : "Could not upload the proof.",
+              variant: "destructive",
+            })
+          }
+        }
+      }
+      if (finalPriced.length === 0 || finalPrepared.length > 0) {
       upsertApprovedSiteAdditionExpenses({
         quotationId: quotation.id,
         stage: "final_confirmation",
-        lines: adminFinalExtraExpensesByQuotation[quotation.id] || [],
+        lines: finalPrepared,
         customerName: formatPersonName(
           quotation.customer?.firstName,
           quotation.customer?.lastName,
@@ -7486,8 +7638,11 @@ export default function AdminPanelPage() {
         customerMobile: quotation.customer?.mobile || "",
         dealerName: getDealerName(quotation.dealerId),
         sourceStatus: "baldev_approved",
+        proofUrl: finalPrepared[0]?.proofUrl,
+        proofName: finalPrepared[0]?.proofName,
         clearIfEmpty: true,
       })
+      }
     } finally {
       setAdminBaldevSavingId(null)
     }
@@ -8199,15 +8354,15 @@ export default function AdminPanelPage() {
 
             if (blockedFromPending) {
               console.error("Send to metering failed:", error)
-              toast({
-                title: "Send to metering failed",
-                description:
+                toast({
+                  title: "Send to metering failed",
+                  description:
                   error instanceof ApiError
                     ? error.message
                     : "Could not send to Metering. Installation status is separate — ask backend to set metering_status only.",
-                variant: "destructive",
-              })
-              return
+                  variant: "destructive",
+                })
+                return
             } else {
               console.error("Send to metering failed:", error)
               toast({
@@ -8304,11 +8459,11 @@ export default function AdminPanelPage() {
         if (ok) {
           await loadData()
           markAdminMeteringRetrieved(quotation.id)
-          clearAdminMeteringHandoff(quotation.id)
+      clearAdminMeteringHandoff(quotation.id)
           clearAdminMeteringProgress(quotation.id)
-          setQuotations((prev) =>
-            prev.map((q) => (q.id === quotation.id ? patchQuotationRetrieveFromMeteringLocal(q) : q)),
-          )
+      setQuotations((prev) =>
+        prev.map((q) => (q.id === quotation.id ? patchQuotationRetrieveFromMeteringLocal(q) : q)),
+      )
         }
       } else {
         const updated = quotations.map((q) =>
@@ -8422,7 +8577,7 @@ export default function AdminPanelPage() {
       if (useApi) {
         try {
           await api.admin.quotations.revertInstallationToPending(id)
-        } catch {
+          } catch {
           // Installation revert is independent of metering_status. Keep the row
           // on Pending Installation even if the server still has pending_metering.
         }
@@ -8626,12 +8781,12 @@ export default function AdminPanelPage() {
     if (!isPartial) {
       const hasAnyImage = Object.values(adminInstallMediaByField).some((slots) => (slots?.length ?? 0) > 0)
       if (!hasAnyImage) {
-        toast({
+      toast({
           title: "Image required",
           description: "Upload at least one installation photo to mark as Approved.",
-          variant: "destructive",
-        })
-        return
+        variant: "destructive",
+      })
+      return
       }
     } else {
       const hasAnyImage =
@@ -8681,6 +8836,37 @@ export default function AdminPanelPage() {
     }
 
     const expenseLines = adminInstallExtraExpenses.filter((l) => l.description.trim() !== "" || l.amount.trim() !== "")
+    const pricedInstall = expenseLines.filter((line) => Number(line.amount) > 0)
+    if (pricedInstall.some((line) => !line.proofFile && !line.proofUrl)) {
+      toast({
+        title: "Add a proof for each expense",
+        description: "Each expense row needs its own image or PDF.",
+        variant: "destructive",
+      })
+      return
+    }
+    let preparedInstallExpenses: Array<{ description: string; amount: number; proofUrl: string; proofName?: string }> = []
+    if (pricedInstall.length > 0) {
+      try {
+        preparedInstallExpenses = await attachExpenseLineProofs(
+          adminInstallQuotation.id,
+          pricedInstall.map((line) => ({
+            description: line.description.trim() || "Expense",
+            amount: Math.round(Number(line.amount) || 0),
+            proofFile: line.proofFile,
+            proofUrl: line.proofUrl,
+            proofName: line.proofName || line.proofFile?.name,
+          })),
+        )
+      } catch (error) {
+        toast({
+          title: "Proof upload failed",
+          description: error instanceof Error ? error.message : "Could not upload the proof.",
+          variant: "destructive",
+        })
+        return
+      }
+    }
     if (expenseLines.some((l) => !l.amount.trim() || Number.isNaN(parseFloat(l.amount)) || parseFloat(l.amount) < 0)) {
       toast({
         title: "Extra expenses",
@@ -8802,16 +8988,15 @@ export default function AdminPanelPage() {
       if (existingPiUrls.length > 0) {
         formData.append("existingPiUploadUrlsJson", JSON.stringify(existingPiUrls))
       }
-      if (expenseLines.length > 0) {
-        const payload = expenseLines.map(({ description, amount }) => ({
-          description: description.trim(),
-          amount: parseFloat(amount),
-        }))
-        formData.append("extraExpensesJson", JSON.stringify(payload))
+      if (preparedInstallExpenses.length > 0) {
+        formData.append("extraExpensesJson", JSON.stringify(preparedInstallExpenses))
         formData.append(
           "extraExpensesTotal",
-          String(payload.reduce((s, row) => s + (Number.isFinite(row.amount) ? row.amount : 0), 0)),
+          String(preparedInstallExpenses.reduce((s, row) => s + (Number(row.amount) || 0), 0)),
         )
+        if (preparedInstallExpenses[0]?.proofUrl) {
+          formData.append("expenseProofUrl", preparedInstallExpenses[0].proofUrl)
+        }
       }
       formData.append("siteLength", backCm)
       formData.append("siteWidth", midCmRaw === "" ? "" : midCmRaw)
@@ -8926,7 +9111,7 @@ export default function AdminPanelPage() {
         upsertApprovedSiteAdditionExpenses({
           quotationId: uploadedId,
           stage: "installation",
-          lines: expenseLines,
+          lines: preparedInstallExpenses,
           customerName: formatPersonName(
             adminInstallQuotation.customer?.firstName,
             adminInstallQuotation.customer?.lastName,
@@ -8935,6 +9120,8 @@ export default function AdminPanelPage() {
           customerMobile: adminInstallQuotation.customer?.mobile || "",
           dealerName: getDealerName(adminInstallQuotation.dealerId),
           sourceStatus: targetStatus,
+          proofUrl: preparedInstallExpenses[0]?.proofUrl,
+          proofName: preparedInstallExpenses[0]?.proofName,
           clearIfEmpty: true,
         })
         setOperationalTab("installation")
@@ -9054,44 +9241,44 @@ export default function AdminPanelPage() {
 
     setIsApprovingQuotation(true)
     try {
-      if (needsBank) {
-        const bankName = approvalBankName.trim()
-        const ifscRaw = approvalBankIfsc.trim().toUpperCase().replace(/\s/g, "")
-        if (!bankName) {
-          toast({
-            title: "Bank name required",
-            description: "Enter the customer’s bank for loan or cash + loan approval.",
-            variant: "destructive",
-          })
-          return
-        }
-        if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscRaw)) {
-          toast({
-            title: "Invalid IFSC",
-            description: "Use 11 characters: 4 letters, 0, then 6 letters or digits (e.g. SBIN0001234).",
-            variant: "destructive",
-          })
-          return
-        }
-        await updateQuotationStatus(approvingQuotationId, "approved", {
-          paymentType: approvalPaymentType,
-          bankName,
-          bankIfsc: ifscRaw,
-          ...subsidyPayload,
-          loanAmount,
-          cashAmount,
-          proposal,
-          statusApprovedAt: approvedAtIso,
-          approvalOtpRecipient,
+    if (needsBank) {
+      const bankName = approvalBankName.trim()
+      const ifscRaw = approvalBankIfsc.trim().toUpperCase().replace(/\s/g, "")
+      if (!bankName) {
+        toast({
+          title: "Bank name required",
+          description: "Enter the customer’s bank for loan or cash + loan approval.",
+          variant: "destructive",
         })
-      } else {
-        await updateQuotationStatus(approvingQuotationId, "approved", {
-          paymentType: approvalPaymentType,
-          ...subsidyPayload,
+        return
+      }
+      if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscRaw)) {
+        toast({
+          title: "Invalid IFSC",
+          description: "Use 11 characters: 4 letters, 0, then 6 letters or digits (e.g. SBIN0001234).",
+          variant: "destructive",
+        })
+        return
+      }
+      await updateQuotationStatus(approvingQuotationId, "approved", {
+        paymentType: approvalPaymentType,
+        bankName,
+        bankIfsc: ifscRaw,
+        ...subsidyPayload,
           loanAmount,
           cashAmount,
           proposal,
-          statusApprovedAt: approvedAtIso,
+        statusApprovedAt: approvedAtIso,
+          approvalOtpRecipient,
+      })
+    } else {
+      await updateQuotationStatus(approvingQuotationId, "approved", {
+        paymentType: approvalPaymentType,
+        ...subsidyPayload,
+          loanAmount,
+          cashAmount,
+          proposal,
+        statusApprovedAt: approvedAtIso,
           approvalOtpRecipient,
         })
       }
@@ -9131,13 +9318,13 @@ export default function AdminPanelPage() {
           }
         }),
       )
-      setApprovalDialogOpen(false)
-      setApprovingQuotationId(null)
-      setApprovalBankName("")
-      setApprovalBankIfsc("")
-      setApprovalSubsidyCheque("")
-      setApprovalLoanAmount("")
-      setApprovalCashAmount("")
+    setApprovalDialogOpen(false)
+    setApprovingQuotationId(null)
+    setApprovalBankName("")
+    setApprovalBankIfsc("")
+    setApprovalSubsidyCheque("")
+    setApprovalLoanAmount("")
+    setApprovalCashAmount("")
       setApprovalProposalAmount("")
       resetApprovalOtpState()
     } finally {
@@ -9264,40 +9451,40 @@ export default function AdminPanelPage() {
   }
 
   const clearFileLoginStatus = async (quotation: Quotation) => {
-    setOptimisticFileLoginSelect((prev) => {
-      const next = { ...prev }
-      delete next[quotation.id]
-      return next
-    })
-    try {
-      if (useApi) {
-        await api.admin.quotations.updateFileLogin(quotation.id, { reset: true })
-        await loadData()
-      } else {
-        const updated = quotations.map((q) =>
-          q.id === quotation.id
-            ? {
-                ...q,
-                fileLoginStatus: undefined,
-                filePaymentType: undefined,
-                fileBankName: undefined,
-                fileBankIfsc: undefined,
-                fileSubsidyChequeDetails: undefined,
-                fileLoginAt: undefined,
-                fileLoginDealerEditAccess: false,
-              }
-            : q,
-        )
-        setQuotations(updated)
-        localStorage.setItem("quotations", JSON.stringify(updated))
-      }
-    } catch (error) {
-      console.error(error)
-      toast({
-        title: "Could not clear file login",
-        description: error instanceof ApiError ? error.message : "Try again or update the backend endpoint.",
-        variant: "destructive",
+      setOptimisticFileLoginSelect((prev) => {
+        const next = { ...prev }
+        delete next[quotation.id]
+        return next
       })
+      try {
+        if (useApi) {
+          await api.admin.quotations.updateFileLogin(quotation.id, { reset: true })
+          await loadData()
+        } else {
+          const updated = quotations.map((q) =>
+            q.id === quotation.id
+              ? {
+                  ...q,
+                  fileLoginStatus: undefined,
+                  filePaymentType: undefined,
+                  fileBankName: undefined,
+                  fileBankIfsc: undefined,
+                  fileSubsidyChequeDetails: undefined,
+                  fileLoginAt: undefined,
+                fileLoginDealerEditAccess: false,
+                }
+              : q,
+          )
+          setQuotations(updated)
+          localStorage.setItem("quotations", JSON.stringify(updated))
+        }
+      } catch (error) {
+        console.error(error)
+        toast({
+          title: "Could not clear file login",
+          description: error instanceof ApiError ? error.message : "Try again or update the backend endpoint.",
+          variant: "destructive",
+        })
       throw error
     }
   }
@@ -9517,8 +9704,8 @@ export default function AdminPanelPage() {
         setIsSavingFileLogin(false)
         return
       }
-      const bankName = fileLoginBankName.trim()
-      const ifscRaw = fileLoginBankIfsc.trim().toUpperCase().replace(/\s/g, "")
+        const bankName = fileLoginBankName.trim()
+        const ifscRaw = fileLoginBankIfsc.trim().toUpperCase().replace(/\s/g, "")
       if (useApi) {
         await api.admin.quotations.updateFileLogin(fileLoginQuotationId, {
           fileLoginStatus: fileLoginStatusChoice,
@@ -9879,8 +10066,8 @@ export default function AdminPanelPage() {
       {reportsOnlyAccess ? (
         <>
           <AccessSwitchBar
-            current={limitedAdminAccessView(activeTab).key}
-            title={limitedAdminAccessView(activeTab).title}
+            current={limitedAdminAccessView(activeTab, operationalTab).key}
+            title={limitedAdminAccessView(activeTab, operationalTab).title}
           />
           {getAccessOptions(access).length <= 1 ? (
             <header className="border-b border-border bg-card">
@@ -9920,11 +10107,15 @@ export default function AdminPanelPage() {
             </div>
             <div className="min-w-0">
               <h1 className="text-xl sm:text-2xl font-semibold text-foreground">
-                {limitedAdminAccessView(activeTab).title}
+                {limitedAdminAccessView(activeTab, operationalTab).title}
               </h1>
               <p className="text-sm text-muted-foreground mt-1">
-                Welcome, {dealer?.firstName || "User"}.{" "}
-                {activeTab === "banking"
+                Welcome, {dealer?.firstName || accountManager?.firstName || "User"}.{" "}
+                {activeTab === "quotations" && operationalTab === "installation"
+                  ? "Same Installation screen as Admin."
+                  : activeTab === "quotations" && operationalTab === "metering"
+                    ? "Same Metering screen as Admin."
+                  : activeTab === "banking"
                   ? "Banking files assigned to you — same layout as Admin Banking."
                   : "View-only reports assigned to you — same layout as your other dashboards."}
               </p>
@@ -10175,7 +10366,7 @@ export default function AdminPanelPage() {
                 cardClassName="border-violet-200/80 bg-gradient-to-b from-white to-violet-50/70"
                 iconClassName="bg-violet-100 border-violet-200 text-violet-700"
               />
-            </div>
+                  </div>
 
             <Card className="border-orange-200/70 bg-gradient-to-b from-white to-orange-50/20 shadow-sm overflow-hidden">
               <CardHeader className="space-y-3 pb-3">
@@ -10183,13 +10374,13 @@ export default function AdminPanelPage() {
                   <div className="min-w-0 flex items-start gap-2.5">
                     <div className="w-8 h-8 rounded-full bg-orange-100 border border-orange-200 flex items-center justify-center shrink-0 mt-0.5">
                       <TrendingUp className="w-4 h-4 text-orange-700" />
-                    </div>
+                  </div>
                     <div className="min-w-0">
                       <CardTitle className="text-base">Dealers by Revenue</CardTitle>
                       <CardDescription className="mt-0.5">
                         Ranked by unique customers approved in the selected period (approval date, not created date).
                       </CardDescription>
-                    </div>
+                  </div>
                   </div>
                   <div className="flex flex-wrap gap-2 shrink-0">
                     <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-1.5">
@@ -10197,19 +10388,19 @@ export default function AdminPanelPage() {
                       <p className="text-sm font-semibold text-emerald-900 tabular-nums">
                         {isOverviewInitialLoading ? "—" : formatOverviewRevenueInr(filteredOverviewTotalRevenue)}
                       </p>
-                    </div>
+                  </div>
                     <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-1.5">
                       <p className="text-[10px] text-amber-800/80 leading-tight">Filtered capacity</p>
                       <p className="text-sm font-semibold text-amber-900 tabular-nums">
                         {isOverviewInitialLoading ? "—" : formatOverviewKw(filteredOverviewTotalKw)}
                       </p>
-                    </div>
+            </div>
                     <div className="rounded-lg border border-sky-200 bg-sky-50/70 px-3 py-1.5">
                       <p className="text-[10px] text-sky-800/80 leading-tight">Unique customers</p>
                       <p className="text-sm font-semibold text-sky-900 tabular-nums">
                         {isOverviewInitialLoading ? "—" : overviewPeriodApprovedQuotations.length}
-                      </p>
-                    </div>
+                  </p>
+                </div>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -10282,16 +10473,16 @@ export default function AdminPanelPage() {
                         onMetricChange={setTopDealersMetric}
                       />
                     </div>
-                    {dealerStats.length === 0 ? (
-                      <p className="text-sm text-muted-foreground text-center py-6">
-                        No active dealers match the selected filter.
-                      </p>
-                    ) : dealersWithPeriodActivity.length === 0 ? (
-                      <p className="text-sm text-muted-foreground text-center py-6 border border-dashed rounded-lg">
-                        No approved quotations in this period for the selected dealers.
-                      </p>
-                    ) : (
-                      <div>
+                {dealerStats.length === 0 ? (
+                  <p className="text-sm text-muted-foreground text-center py-6">
+                    No active dealers match the selected filter.
+                  </p>
+                ) : dealersWithPeriodActivity.length === 0 ? (
+                  <p className="text-sm text-muted-foreground text-center py-6 border border-dashed rounded-lg">
+                    No approved quotations in this period for the selected dealers.
+                  </p>
+                ) : (
+                  <div>
                     <p className="text-xs font-medium text-muted-foreground mb-2">
                       Dealer breakdown · sorted by{" "}
                       {topDealersMetric === "capacity"
@@ -10339,10 +10530,10 @@ export default function AdminPanelPage() {
                               </div>
                               <div className="min-w-0">
                                 <p className="font-semibold truncate">
-                                  {stat.dealer.firstName} {stat.dealer.lastName}
-                                </p>
+                                {stat.dealer.firstName} {stat.dealer.lastName}
+                              </p>
                                 <p className="text-[11px] text-muted-foreground truncate">{stat.dealer.email}</p>
-                              </div>
+                            </div>
                             </div>
                             <div className="text-right shrink-0">
                               <p className="font-semibold tabular-nums text-emerald-800">
@@ -10420,10 +10611,10 @@ export default function AdminPanelPage() {
               <CardHeader className="pb-3">
                 <div className="flex flex-col xl:flex-row xl:items-start xl:justify-between gap-3">
                   <div className="min-w-0">
-                    <CardTitle>Employee Calling Actions</CardTitle>
+                <CardTitle>Employee Calling Actions</CardTitle>
                     <CardDescription className="mt-0.5">
                       Social Media and calling data together. Search a customer or dealer; open Filter for date, employee, source, and connection.
-                    </CardDescription>
+                </CardDescription>
                   </div>
                   <div className="flex flex-col sm:flex-row gap-2 w-full xl:w-auto xl:justify-end shrink-0">
                     <div className="relative w-full sm:w-72">
@@ -10475,7 +10666,7 @@ export default function AdminPanelPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                     <div className="space-y-1.5">
                       <Label className="text-xs text-muted-foreground">Date range</Label>
-                      <Select
+                  <Select
                         value={draftCallingRange}
                         onValueChange={(value: "daily" | "weekly" | "monthly" | "last_month" | "custom" | "all") => {
                           setDraftCallingRange(value)
@@ -10489,17 +10680,17 @@ export default function AdminPanelPage() {
                         }}
                       >
                         <SelectTrigger className="h-9 bg-white">
-                          <SelectValue placeholder="Select report range" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="daily">Daily</SelectItem>
-                          <SelectItem value="weekly">Weekly</SelectItem>
-                          <SelectItem value="monthly">Monthly</SelectItem>
-                          <SelectItem value="last_month">Last Month</SelectItem>
-                          <SelectItem value="custom">Custom date range</SelectItem>
-                          <SelectItem value="all">All Time</SelectItem>
-                        </SelectContent>
-                      </Select>
+                      <SelectValue placeholder="Select report range" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="daily">Daily</SelectItem>
+                      <SelectItem value="weekly">Weekly</SelectItem>
+                      <SelectItem value="monthly">Monthly</SelectItem>
+                      <SelectItem value="last_month">Last Month</SelectItem>
+                      <SelectItem value="custom">Custom date range</SelectItem>
+                      <SelectItem value="all">All Time</SelectItem>
+                    </SelectContent>
+                  </Select>
                     </div>
                     <div className="space-y-1.5">
                       <Label className="text-xs text-muted-foreground">Employee</Label>
@@ -10508,20 +10699,20 @@ export default function AdminPanelPage() {
                         onValueChange={setDraftCallingActionDealerFilter}
                       >
                         <SelectTrigger className="h-9 bg-white">
-                          <SelectValue placeholder="Filter by employee" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">
-                            {isFullAdmin ? "All Employees" : "All assigned employees"}
-                          </SelectItem>
-                          {callingReportsDealers.map((d) => (
-                            <SelectItem key={d.id} value={d.id}>
-                              {d.firstName} {d.lastName}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
+                      <SelectValue placeholder="Filter by employee" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">
+                        {isFullAdmin ? "All Employees" : "All assigned employees"}
+                      </SelectItem>
+                      {callingReportsDealers.map((d) => (
+                        <SelectItem key={d.id} value={d.id}>
+                          {d.firstName} {d.lastName}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
                     <div className="space-y-1.5">
                       <Label className="text-xs text-muted-foreground">Source</Label>
                       <Select
@@ -10559,25 +10750,25 @@ export default function AdminPanelPage() {
                     {draftCallingRange === "custom" ? (
                       <>
                         <div className="space-y-1.5">
-                          <Label className="text-xs text-muted-foreground">From</Label>
-                          <Input
-                            type="date"
+                      <Label className="text-xs text-muted-foreground">From</Label>
+                      <Input
+                        type="date"
                             className="h-9 bg-white"
                             value={draftCallingCustomFromDate}
                             onChange={(e) => setDraftCallingCustomFromDate(e.target.value)}
-                          />
-                        </div>
+                      />
+                    </div>
                         <div className="space-y-1.5">
-                          <Label className="text-xs text-muted-foreground">To</Label>
-                          <Input
-                            type="date"
+                      <Label className="text-xs text-muted-foreground">To</Label>
+                      <Input
+                        type="date"
                             className="h-9 bg-white"
                             value={draftCallingCustomToDate}
                             onChange={(e) => setDraftCallingCustomToDate(e.target.value)}
-                          />
-                        </div>
+                      />
+                    </div>
                       </>
-                    ) : null}
+                ) : null}
                   </div>
                   <div className="flex justify-end gap-2 pt-2">
                     <Button type="button" variant="outline" onClick={resetCallingReportFilters}>
@@ -10595,8 +10786,8 @@ export default function AdminPanelPage() {
                   <div className="rounded-lg border border-rose-200/80 bg-gradient-to-b from-white to-rose-50/70 px-3 py-2 min-h-[4.25rem] shadow-sm">
                     <p className="text-[11px] text-muted-foreground leading-tight">Total Calls</p>
                     <p className="mt-0.5 text-xl font-semibold tabular-nums">
-                      {isCallingReportsInitialLoading ? "—" : filteredCallingActions.length}
-                    </p>
+                        {isCallingReportsInitialLoading ? "—" : filteredCallingActions.length}
+                      </p>
                     {isCallingReportsInitialLoading ? null : (
                       <p className="mt-0.5 text-[10px] text-muted-foreground leading-tight">
                         {callingReportSourceHint(callingReportSourceSplit.socialTotal, callingReportSourceSplit.normalTotal)}
@@ -10606,8 +10797,8 @@ export default function AdminPanelPage() {
                   <div className="rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 min-h-[4.25rem]">
                     <p className="text-[11px] text-muted-foreground leading-tight">Not Connected</p>
                     <p className="mt-0.5 text-xl font-semibold tabular-nums">
-                      {isCallingReportsInitialLoading ? "—" : connectionSummary.notConnected}
-                    </p>
+                        {isCallingReportsInitialLoading ? "—" : connectionSummary.notConnected}
+                      </p>
                     {isCallingReportsInitialLoading ? null : (
                       <p className="mt-0.5 text-[10px] text-muted-foreground leading-tight">
                         {callingReportSourceHint(
@@ -10620,8 +10811,8 @@ export default function AdminPanelPage() {
                   <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 px-3 py-2 min-h-[4.25rem]">
                     <p className="text-[11px] text-muted-foreground leading-tight">Connected</p>
                     <p className="mt-0.5 text-xl font-semibold tabular-nums">
-                      {isCallingReportsInitialLoading ? "—" : connectionSummary.connected}
-                    </p>
+                        {isCallingReportsInitialLoading ? "—" : connectionSummary.connected}
+                      </p>
                     {isCallingReportsInitialLoading ? null : (
                       <p className="mt-0.5 text-[10px] text-muted-foreground leading-tight">
                         {callingReportSourceHint(
@@ -10630,12 +10821,12 @@ export default function AdminPanelPage() {
                         )}
                       </p>
                     )}
-                  </div>
+                </div>
                   <div className="rounded-lg border border-rose-200 bg-rose-50/40 px-3 py-2 min-h-[4.25rem]">
                     <p className="text-[11px] text-muted-foreground leading-tight">Not Interested</p>
                     <p className="mt-0.5 text-xl font-semibold tabular-nums">
-                      {isCallingReportsInitialLoading ? "—" : connectedOutcomeSummary.notInterested}
-                    </p>
+                        {isCallingReportsInitialLoading ? "—" : connectedOutcomeSummary.notInterested}
+                      </p>
                     {isCallingReportsInitialLoading ? null : (
                       <p className="mt-0.5 text-[10px] text-muted-foreground leading-tight">
                         {callingReportSourceHint(
@@ -10648,8 +10839,8 @@ export default function AdminPanelPage() {
                   <div className="rounded-lg border border-emerald-200 bg-emerald-50/30 px-3 py-2 min-h-[4.25rem]">
                     <p className="text-[11px] text-muted-foreground leading-tight">Interested</p>
                     <p className="mt-0.5 text-xl font-semibold tabular-nums">
-                      {isCallingReportsInitialLoading ? "—" : connectedOutcomeSummary.interested}
-                    </p>
+                        {isCallingReportsInitialLoading ? "—" : connectedOutcomeSummary.interested}
+                      </p>
                     {isCallingReportsInitialLoading ? null : (
                       <p className="mt-0.5 text-[10px] text-muted-foreground leading-tight">
                         {callingReportSourceHint(
@@ -10662,8 +10853,8 @@ export default function AdminPanelPage() {
                   <div className="rounded-lg border border-blue-200 bg-blue-50/40 px-3 py-2 min-h-[4.25rem]">
                     <p className="text-[11px] text-muted-foreground leading-tight">Follow Up</p>
                     <p className="mt-0.5 text-xl font-semibold tabular-nums">
-                      {isCallingReportsInitialLoading ? "—" : connectedOutcomeSummary.followUp}
-                    </p>
+                        {isCallingReportsInitialLoading ? "—" : connectedOutcomeSummary.followUp}
+                      </p>
                     {isCallingReportsInitialLoading ? null : (
                       <p className="mt-0.5 text-[10px] text-muted-foreground leading-tight">
                         {callingReportSourceHint(
@@ -10672,7 +10863,7 @@ export default function AdminPanelPage() {
                         )}
                       </p>
                     )}
-                  </div>
+                </div>
                 </div>
 
                 {isCallingReportsInitialLoading ? (
@@ -10717,13 +10908,13 @@ export default function AdminPanelPage() {
                             </Badge>
                           )}
                           <Badge variant="outline" className={cn("shrink-0 h-5 px-1.5 text-[10px]", getCallingConnectionBadgeClass(connectionKind))}>
-                            {CALLING_CONNECTION_LABELS[connectionKind]}
-                          </Badge>
-                          {connectionKind === "connected" ? (
-                            <Badge variant="outline" className={cn("shrink-0 h-5 px-1.5 text-[10px]", getCallingActionSummaryBadgeClass(summaryBucket))}>
-                              {CALLING_SUMMARY_BUCKET_LABELS[summaryBucket]}
+                              {CALLING_CONNECTION_LABELS[connectionKind]}
                             </Badge>
-                          ) : null}
+                            {connectionKind === "connected" ? (
+                            <Badge variant="outline" className={cn("shrink-0 h-5 px-1.5 text-[10px]", getCallingActionSummaryBadgeClass(summaryBucket))}>
+                                {CALLING_SUMMARY_BUCKET_LABELS[summaryBucket]}
+                              </Badge>
+                            ) : null}
                           {item.fromApprovedQuotation ? (
                             <Badge
                               variant="outline"
@@ -10733,11 +10924,11 @@ export default function AdminPanelPage() {
                             </Badge>
                           ) : null}
                           <span className="ml-auto text-[11px] text-muted-foreground whitespace-nowrap">
-                            {item.actionAt
-                              ? parseCallingActionAt(item.actionAt)?.toLocaleString("en-IN") || item.actionAt
-                              : "N/A"}
-                          </span>
-                        </div>
+                              {item.actionAt
+                                ? parseCallingActionAt(item.actionAt)?.toLocaleString("en-IN") || item.actionAt
+                                : "N/A"}
+                            </span>
+                          </div>
                         <p className="text-[11px] text-muted-foreground truncate">
                           {[
                             item.customerMobile || null,
@@ -11200,16 +11391,16 @@ export default function AdminPanelPage() {
                             key: "outside_all" as const,
                             label: `All Outside (${outsideOfficeCount})`,
                             tone: "violet" as const,
-                          },
-                        ] as const
+                        },
+                      ] as const
                       ).map((item) => {
                         const isActive = operationalProgressTab === item.key
                         const tone = item.tone
                         return (
-                        <Button
-                          key={item.key}
-                          type="button"
-                          size="sm"
+                      <Button
+                        key={item.key}
+                        type="button"
+                        size="sm"
                           variant="ghost"
                           className={cn(
                             "h-8 border",
@@ -11218,10 +11409,10 @@ export default function AdminPanelPage() {
                             !isActive && tone === "orange" && "border-transparent text-orange-800 hover:bg-orange-50",
                             !isActive && tone === "violet" && "border-transparent text-violet-800 hover:bg-violet-50",
                           )}
-                          onClick={() => setOperationalProgressTab(item.key)}
-                        >
-                          {item.label}
-                        </Button>
+                        onClick={() => setOperationalProgressTab(item.key)}
+                      >
+                        {item.label}
+                      </Button>
                         )
                       })}
                     </div>
@@ -12879,6 +13070,8 @@ export default function AdminPanelPage() {
                                             ...newSiteAdditionDraftLine(),
                                             description: line.description,
                                             amount: String(line.amount),
+                                            proofUrl: line.proofUrl,
+                                            proofName: line.proofName,
                                           }))
                                         }
                                         onChange={(next) =>
@@ -14379,8 +14572,8 @@ export default function AdminPanelPage() {
                           .join(", ")
 
                         return (
-                          <div
-                            key={customer.mobile}
+                        <div
+                          key={customer.mobile}
                             className={cn(
                               "relative overflow-hidden rounded-2xl border p-3 sm:p-4 shadow-sm transition-all hover:-translate-y-0.5 active:scale-[0.99]",
                               accent.card,
@@ -14411,19 +14604,19 @@ export default function AdminPanelPage() {
                                   </div>
                                   <div className="min-w-0">
                                     <h3 className="font-semibold text-slate-900 truncate leading-tight">
-                                      {customer.firstName} {customer.lastName}
-                                    </h3>
+                                {customer.firstName} {customer.lastName}
+                              </h3>
                                     <p className="text-sm text-slate-600 tabular-nums">{customer.mobile}</p>
-                                  </div>
+                            </div>
                                 </div>
                                 <Badge
                                   variant="outline"
                                   className={cn("h-6 shrink-0 gap-1 text-[10px] font-medium", accent.quote)}
                                 >
-                                  <FileText className="w-3 h-3" />
-                                  {customer.quotationCount}
+                              <FileText className="w-3 h-3" />
+                              {customer.quotationCount}
                                 </Badge>
-                              </div>
+                            </div>
 
                               {customer.email ? (
                                 <p className="text-xs text-slate-500 truncate mb-2">{customer.email}</p>
@@ -14436,8 +14629,8 @@ export default function AdminPanelPage() {
                                   </p>
                                   <p className={cn("text-xs font-medium truncate", accent.dealerText)}>
                                     {customer.dealers.join(", ")}
-                                  </p>
-                                </div>
+                              </p>
+                            </div>
                               ) : null}
 
                               {(customer.address?.street || cityLine) ? (
@@ -14453,8 +14646,8 @@ export default function AdminPanelPage() {
                                       <div className="mb-0.5 break-words">{customer.address.street}</div>
                                     ) : null}
                                     {cityLine ? <div>{cityLine}</div> : null}
-                                  </div>
-                                </div>
+                              </div>
+                            </div>
                               ) : null}
 
                               <div
@@ -14463,70 +14656,70 @@ export default function AdminPanelPage() {
                               >
                                 <div className="flex items-center justify-between gap-2">
                                   <span className={cn("text-[10px] uppercase tracking-wide", accent.spentLabel)}>
-                                    Total Spent
-                                  </span>
+                              Total Spent
+                            </span>
                                   <span className={cn("text-sm font-semibold tabular-nums", accent.spentAmount)}>
                                     ₹{Math.abs(customer.totalAmount || 0).toLocaleString()}
                                   </span>
-                                </div>
+                          </div>
                                 {customer.lastQuotation &&
                                 customer.lastQuotation !== "" &&
                                 !isNaN(new Date(customer.lastQuotation).getTime()) ? (
                                   <p className={cn("mt-1 text-[11px] flex items-center gap-1 opacity-80", accent.spentLabel)}>
                                     <Calendar className="w-3 h-3" />
-                                    Last: {new Date(customer.lastQuotation).toLocaleDateString()}
-                                  </p>
+                              Last: {new Date(customer.lastQuotation).toLocaleDateString()}
+                            </p>
                                 ) : null}
                               </div>
 
-                              <Button
-                                variant="outline"
-                                size="sm"
+                            <Button
+                              variant="outline"
+                              size="sm"
                                 className={cn("h-10 sm:h-9 w-full border shadow-sm", accent.edit)}
                                 style={{ background: accent.editBg }}
-                                onClick={async () => {
-                                  // Load full customer details if we have an ID
-                                  if (customer.id && useApi) {
-                                    try {
-                                      const response = await api.customers.getById(customer.id)
-                                      const fullCustomer = response.customer || response.data || response
-                                      setEditingCustomer({
-                                        ...customer,
-                                        ...fullCustomer,
-                                        address: {
-                                          street: fullCustomer.address?.street || customer.address?.street || "",
-                                          city: fullCustomer.address?.city || customer.address?.city || "",
-                                          state: fullCustomer.address?.state || customer.address?.state || "",
-                                          pincode: fullCustomer.address?.pincode || customer.address?.pincode || "",
-                                        },
-                                      })
-                                    } catch (error) {
-                                      console.error("Error loading customer details:", error)
-                                      setEditingCustomer(customer)
-                                    }
-                                  } else {
+                              onClick={async () => {
+                                // Load full customer details if we have an ID
+                                if (customer.id && useApi) {
+                                  try {
+                                    const response = await api.customers.getById(customer.id)
+                                    const fullCustomer = response.customer || response.data || response
+                                    setEditingCustomer({
+                                      ...customer,
+                                      ...fullCustomer,
+                                      address: {
+                                        street: fullCustomer.address?.street || customer.address?.street || "",
+                                        city: fullCustomer.address?.city || customer.address?.city || "",
+                                        state: fullCustomer.address?.state || customer.address?.state || "",
+                                        pincode: fullCustomer.address?.pincode || customer.address?.pincode || "",
+                                      },
+                                    })
+                                  } catch (error) {
+                                    console.error("Error loading customer details:", error)
                                     setEditingCustomer(customer)
                                   }
-                                  setCustomerEditForm({
-                                    firstName: customer.firstName || "",
-                                    lastName: customer.lastName || "",
-                                    mobile: customer.mobile || "",
-                                    email: customer.email || "",
-                                    address: {
-                                      street: customer.address?.street || "",
-                                      city: customer.address?.city || "",
-                                      state: customer.address?.state || "",
-                                      pincode: customer.address?.pincode || "",
-                                    },
-                                  })
-                                  setCustomerEditDialogOpen(true)
-                                }}
-                              >
-                                <Edit className="w-3 h-3 mr-1" />
-                                Edit
-                              </Button>
-                            </div>
+                                } else {
+                                  setEditingCustomer(customer)
+                                }
+                                setCustomerEditForm({
+                                  firstName: customer.firstName || "",
+                                  lastName: customer.lastName || "",
+                                  mobile: customer.mobile || "",
+                                  email: customer.email || "",
+                                  address: {
+                                    street: customer.address?.street || "",
+                                    city: customer.address?.city || "",
+                                    state: customer.address?.state || "",
+                                    pincode: customer.address?.pincode || "",
+                                  },
+                                })
+                                setCustomerEditDialogOpen(true)
+                              }}
+                            >
+                              <Edit className="w-3 h-3 mr-1" />
+                              Edit
+                            </Button>
                           </div>
+                        </div>
                         )
                       })}
                     </div>
@@ -15118,7 +15311,7 @@ export default function AdminPanelPage() {
               </TabsList>
               <TabsContent value="products" className="space-y-6 mt-0">
                 <div className={cn(ADMIN_PASTEL.emerald, "p-4 sm:p-5")}>
-                  <AdminProductManagement />
+                <AdminProductManagement />
                 </div>
               </TabsContent>
               <TabsContent value="price_set" className="space-y-6 mt-0">
@@ -15128,7 +15321,7 @@ export default function AdminPanelPage() {
               </TabsContent>
               <TabsContent value="pricing" className="space-y-6 mt-0">
                 <div className={cn(ADMIN_PASTEL.sky, "p-4 sm:p-5")}>
-                  <AdminPricingTablesManagement />
+                <AdminPricingTablesManagement />
                 </div>
               </TabsContent>
             </Tabs>
@@ -19969,12 +20162,12 @@ export default function AdminPanelPage() {
                           )
                         : "")
                     return (
-                      <p>
-                        <span className="font-medium text-foreground">Last approved: </span>
+                    <p>
+                      <span className="font-medium text-foreground">Last approved: </span>
                         {new Date(lastAt).toLocaleString()}
                         {who ? (
                           <span className="text-muted-foreground"> · by {who}</span>
-                        ) : null}
+                  ) : null}
                       </p>
                     )
                   })()}
@@ -19988,14 +20181,14 @@ export default function AdminPanelPage() {
                           ? approvalOtpRecipientLabel(entry.by || entry.otpRecipient || "")
                           : "")
                       return (
-                        <li
-                          key={`${entry.at}-${entry.status}-${idx}`}
-                          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 rounded-md border border-border/60 px-3 py-2"
-                        >
+                      <li
+                        key={`${entry.at}-${entry.status}-${idx}`}
+                        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 rounded-md border border-border/60 px-3 py-2"
+                      >
                           <div className="min-w-0 space-y-0.5">
-                            <Badge variant="outline" className="w-fit capitalize">
-                              {entry.status}
-                            </Badge>
+                        <Badge variant="outline" className="w-fit capitalize">
+                          {entry.status}
+                        </Badge>
                             {who ? (
                               <p className="text-xs text-foreground">
                                 Verified OTP · <span className="font-medium">{who}</span>
@@ -20005,10 +20198,10 @@ export default function AdminPanelPage() {
                               </p>
                             ) : null}
                           </div>
-                          <span className="text-xs text-muted-foreground whitespace-nowrap">
-                            {entry.at ? new Date(entry.at).toLocaleString() : "—"}
-                          </span>
-                        </li>
+                        <span className="text-xs text-muted-foreground whitespace-nowrap">
+                          {entry.at ? new Date(entry.at).toLocaleString() : "—"}
+                        </span>
+                      </li>
                       )
                     })}
                   </ul>

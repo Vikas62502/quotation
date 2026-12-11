@@ -70,6 +70,7 @@ import {
   type PdfPanelRangeKey,
 } from "@/lib/quotation-pdf-display"
 import { restoreDcrPackageDisplayForForm, backfillPanelQuantityForPdfRange } from "@/lib/quotation-api-payload"
+import { writeLocalQuotationEarthing } from "@/lib/quotation-earthing-local"
 import { cn } from "@/lib/utils"
 
 const DEFAULT_QUOTATION_SYSTEM_TYPE = "dcr" as const
@@ -90,18 +91,25 @@ function isTataPanelSelection(p: ProductSelection): boolean {
 const EARTHING_WIRE_PRESET_SIZES = ["2mm", "4mm", "6mm"] as const
 const EARTHING_WIRE_PRESET_BRANDS = ["JMP", "Polycab", "Havells", "KEI", "Finolex"] as const
 
+function compactEarthingLabel(value: string): string {
+  return value.replace(/\s+/g, "").toLowerCase()
+}
+
+function matchEarthingPreset(value: string, presets: readonly string[]): string | undefined {
+  const compact = compactEarthingLabel(value)
+  return presets.find((preset) => compactEarthingLabel(preset) === compact)
+}
+
 function resolveEarthingSizeSelectValue(size: string | undefined): string {
   const trimmed = String(size || "").trim()
   if (!trimmed || isAsPerTheSetLabel(trimmed)) return EARTHING_AS_PER_SET_OPTION
-  if ((EARTHING_WIRE_PRESET_SIZES as readonly string[]).includes(trimmed)) return trimmed
-  return EARTHING_SIZE_CUSTOM_VALUE
+  return matchEarthingPreset(trimmed, EARTHING_WIRE_PRESET_SIZES) || EARTHING_SIZE_CUSTOM_VALUE
 }
 
 function resolveEarthingBrandSelectValue(brand: string | undefined): string {
   const trimmed = String(brand || "").trim()
   if (!trimmed || isAsPerTheSetLabel(trimmed)) return EARTHING_AS_PER_SET_OPTION
-  if ((EARTHING_WIRE_PRESET_BRANDS as readonly string[]).includes(trimmed)) return trimmed
-  return EARTHING_BRAND_CUSTOM_VALUE
+  return matchEarthingPreset(trimmed, EARTHING_WIRE_PRESET_BRANDS) || EARTHING_BRAND_CUSTOM_VALUE
 }
 
 function earthingSizeFromSelectValue(selectValue: string, previous?: string): string {
@@ -291,9 +299,10 @@ interface Props {
   onSubmit: (products: ProductSelection) => void
   onBack: () => void
   initialData?: ProductSelection
+  quotationId?: string
 }
 
-export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
+export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationId }: Props) {
   const { catalog } = useProductCatalog()
   const { pricingTables, isLoading: isLoadingPricing, error: pricingError } = usePricingTables()
   const [error, setError] = useState("")
@@ -421,11 +430,15 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
       initialData.pdfCommercialSet,
       initialData.allow3480W,
       initialData.allowNonDcr3480W,
+      initialData.earthingWireBrand,
+      initialData.earthingWireSize,
     ].join("|")
   }, [initialData])
 
   /** Parent earthing fingerprint — only apply server earthing when this changes. */
   const appliedEarthingKeyRef = useRef<string | null>(null)
+  /** Once the user picks a brand or size, later package fills must not put JMP / As per Set back. */
+  const earthingTouchedRef = useRef(false)
 
   useEffect(() => {
     if (!initialData) return
@@ -444,11 +457,20 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
       String(restored.earthingWireSize ?? "").trim(),
       String(restored.earthingWireBrand ?? "").trim(),
     ].join("|")
+    const [incomingSize, incomingBrand] = incomingEarthingKey.split("|")
+    const alreadyTouchedEarthing = earthingTouchedRef.current
+    if (
+      (incomingBrand && incomingBrand !== "JMP" && !isAsPerTheSetLabel(incomingBrand)) ||
+      (incomingSize && !isAsPerTheSetLabel(incomingSize))
+    ) {
+      earthingTouchedRef.current = true
+    }
     setFormData((prev) => {
-      // Keep local 2mm → As per Set (etc.) when parent re-syncs other fields but earthing is unchanged.
+      // Keep Polycab / 2mm / custom after the user changes them, even if the parent snapshot is still JMP.
       const keepLocalEarthing =
-        appliedEarthingKeyRef.current != null &&
-        appliedEarthingKeyRef.current === incomingEarthingKey
+        alreadyTouchedEarthing ||
+        (appliedEarthingKeyRef.current != null &&
+          appliedEarthingKeyRef.current === incomingEarthingKey)
       // Parent snapshot often still has GI while the dealer already picked HDGI/Mono.
       const keepLocalStructure =
         isUserPinnedStructureType(prev.structureType) &&
@@ -703,6 +725,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
   }
 
   const updateFormData = <K extends keyof ProductSelection>(field: K, value: ProductSelection[K]) => {
+    if (field === "earthingWireBrand" || field === "earthingWireSize") {
+      earthingTouchedRef.current = true
+    }
     setFormData((prev) => {
       const next = {
         ...prev,
@@ -734,9 +759,33 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
           }
         }
       }
+      if (
+        quotationId &&
+        (field === "earthingWireBrand" || field === "earthingWireSize") &&
+        (String(next.earthingWireBrand || "").trim() || String(next.earthingWireSize || "").trim())
+      ) {
+        writeLocalQuotationEarthing(quotationId, next)
+      }
       return next
     })
     setError("")
+  }
+
+  const earthingAfterPackageFill = (
+    prev: ProductSelection,
+    packageSize?: string,
+    packageBrand?: string,
+  ) => {
+    if (earthingTouchedRef.current) {
+      return {
+        earthingWireSize: prev.earthingWireSize || EARTHING_AS_PER_SET_OPTION,
+        earthingWireBrand: prev.earthingWireBrand || "JMP",
+      }
+    }
+    return {
+      earthingWireSize: packageSize || prev.earthingWireSize || EARTHING_AS_PER_SET_OPTION,
+      earthingWireBrand: packageBrand || prev.earthingWireBrand || "JMP",
+    }
   }
 
   const parseNominalKwFromContext = (products: ProductSelection): number => {
@@ -1097,14 +1146,11 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
           nonDcrPanelQuantity: nonDcrQuantity,
           acdb: acdbForPhase,
           dcdb: dcdbForPhase,
-          earthingWireSize:
-            systemConfig.earthingWireSize ||
-            preFilledData.earthingWireSize ||
-            EARTHING_AS_PER_SET_OPTION,
-          earthingWireBrand:
-            systemConfig.earthingWireBrand ||
-            preFilledData.earthingWireBrand ||
-            "JMP",
+          ...earthingAfterPackageFill(
+            prev,
+            systemConfig.earthingWireSize || preFilledData.earthingWireSize,
+            systemConfig.earthingWireBrand || preFilledData.earthingWireBrand,
+          ),
           // BOTH systems require central subsidy (default: 78000) — except commercial (always 0)
           centralSubsidy: prev.pdfCommercialSet
             ? 0
@@ -1164,8 +1210,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
         inverterSize: config.inverterSize,
         acdb: panelBrand === "Tata" ? DCR_AS_PER_THE_SET : defaultAcdb,
         dcdb: panelBrand === "Tata" ? DCR_AS_PER_THE_SET : defaultDcdb,
-        earthingWireSize: prev.earthingWireSize || EARTHING_AS_PER_SET_OPTION,
-        earthingWireBrand: prev.earthingWireBrand || "JMP",
+        ...earthingAfterPackageFill(prev),
         // DCR systems require central subsidy (mandatory: 78000) — except commercial (always 0)
         centralSubsidy: prev.pdfCommercialSet
           ? 0
@@ -1223,14 +1268,11 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
           panelSize: panelSizeToSet,
           acdb: acdbForPhase,
           dcdb: dcdbForPhase,
-          earthingWireSize:
-            systemConfig.earthingWireSize ||
-            preFilledData.earthingWireSize ||
-            EARTHING_AS_PER_SET_OPTION,
-          earthingWireBrand:
-            systemConfig.earthingWireBrand ||
-            preFilledData.earthingWireBrand ||
-            "JMP",
+          ...earthingAfterPackageFill(
+            prev,
+            systemConfig.earthingWireSize || preFilledData.earthingWireSize,
+            systemConfig.earthingWireBrand || preFilledData.earthingWireBrand,
+          ),
           // NON-DCR systems should always have 0 subsidies
           centralSubsidy: 0,
           stateSubsidy: 0,
@@ -1288,8 +1330,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
         inverterSize: config.inverterSize,
         acdb: panelBrand.trim().toLowerCase() === "tata" ? DCR_AS_PER_THE_SET : defaultAcdb,
         dcdb: panelBrand.trim().toLowerCase() === "tata" ? DCR_AS_PER_THE_SET : defaultDcdb,
-        earthingWireSize: prev.earthingWireSize || EARTHING_AS_PER_SET_OPTION,
-        earthingWireBrand: prev.earthingWireBrand || "JMP",
+        ...earthingAfterPackageFill(prev),
         // NON-DCR systems should always have 0 subsidies
         centralSubsidy: 0,
         stateSubsidy: 0,
@@ -1392,14 +1433,11 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
           panelQuantity: panelQuantityToSet,
           acdb: acdbForPhase,
           dcdb: dcdbForPhase,
-          earthingWireSize:
-            systemConfig.earthingWireSize ||
-            preFilledData.earthingWireSize ||
-            EARTHING_AS_PER_SET_OPTION,
-          earthingWireBrand:
-            systemConfig.earthingWireBrand ||
-            preFilledData.earthingWireBrand ||
-            "JMP",
+          ...earthingAfterPackageFill(
+            prev,
+            systemConfig.earthingWireSize || preFilledData.earthingWireSize,
+            systemConfig.earthingWireBrand || preFilledData.earthingWireBrand,
+          ),
           // Set subsidies from config (DCR default 78000) — commercial set always 0
           centralSubsidy: prev.pdfCommercialSet
             ? 0
@@ -1467,8 +1505,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
         structureSize: config.systemSize,
         acdb: isTataPackage ? DCR_AS_PER_THE_SET : cromptonAcdb,
         dcdb: isTataPackage ? DCR_AS_PER_THE_SET : cromptonDcdb,
-        earthingWireSize: prev.earthingWireSize || EARTHING_AS_PER_SET_OPTION,
-        earthingWireBrand: prev.earthingWireBrand || "JMP",
+        ...earthingAfterPackageFill(prev),
         systemPrice: config.price,
         centralSubsidy: prev.pdfCommercialSet
           ? 0
@@ -2297,6 +2334,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
                         <SelectItem value={EARTHING_BRAND_CUSTOM_VALUE}>Custom…</SelectItem>
                       </SelectContent>
                     </Select>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Default is JMP. Choose Polycab or any other brand.
+                    </p>
                   </div>
                   {resolveEarthingBrandSelectValue(formData.earthingWireBrand) === EARTHING_BRAND_CUSTOM_VALUE ? (
                     <div>
@@ -2336,7 +2376,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
                       </SelectContent>
                     </Select>
                     <p className="text-xs text-muted-foreground mt-1">
-                      Package default is As per Set; choose 2mm / 4mm / 6mm or enter custom.
+                      Default is As per Set. Choose 2mm, 4mm, 6mm, or enter any size.
                     </p>
                   </div>
                   {resolveEarthingSizeSelectValue(formData.earthingWireSize) === EARTHING_SIZE_CUSTOM_VALUE ? (
@@ -2946,6 +2986,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
                         <SelectItem value={EARTHING_BRAND_CUSTOM_VALUE}>Custom…</SelectItem>
                       </SelectContent>
                     </Select>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Default is JMP. Choose Polycab or any other brand.
+                    </p>
                   </div>
                   {resolveEarthingBrandSelectValue(formData.earthingWireBrand) === EARTHING_BRAND_CUSTOM_VALUE ? (
                     <div>
@@ -2985,7 +3028,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData }: Props) {
                       </SelectContent>
                     </Select>
                     <p className="text-xs text-muted-foreground mt-1">
-                      Package default is As per Set; choose 2mm / 4mm / 6mm or enter custom.
+                      Default is As per Set. Choose 2mm, 4mm, 6mm, or enter any size.
                     </p>
                   </div>
                   {resolveEarthingSizeSelectValue(formData.earthingWireSize) === EARTHING_SIZE_CUSTOM_VALUE ? (

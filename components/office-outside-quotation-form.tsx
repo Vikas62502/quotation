@@ -182,6 +182,7 @@ export function OfficeOutsideQuotationForm({ record, onCancel, onSaved }: Props)
           onSubmit={handleProductSubmit}
           onBack={() => setStep(1)}
           initialData={products || undefined}
+          quotationId={record?.id}
         />
       ) : null}
 

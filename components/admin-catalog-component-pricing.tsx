@@ -589,23 +589,23 @@ export function AdminCatalogComponentPricing() {
 
         if (catalog) {
           // Panel / Inverter / Cable / Meter / Accessories price set no longer uses brand.
-          const panelSizes = Array.from(
-            new Set(
+        const panelSizes = Array.from(
+          new Set(
               fromApi.categories.panel.brands.flatMap((b) =>
                 b.rows.map((r) => String(r.spec || "").trim()).filter(Boolean),
-              ),
             ),
-          )
-          const nextCatalog = {
-            ...catalog,
-            panels: {
+          ),
+        )
+        const nextCatalog = {
+          ...catalog,
+          panels: {
               ...catalog.panels,
-              sizes: panelSizes.length ? panelSizes : catalog.panels.sizes,
-            },
-          }
-          try {
-            await api.adminProducts.updateProducts(nextCatalog)
-          } catch {
+            sizes: panelSizes.length ? panelSizes : catalog.panels.sizes,
+          },
+        }
+        try {
+          await api.adminProducts.updateProducts(nextCatalog)
+        } catch {
             /* Price set already persisted */
           }
         }
@@ -811,11 +811,11 @@ export function AdminCatalogComponentPricing() {
                             </TableCell>
                             <TableCell className="text-right">
                               <Button
-                                type="button"
+                      type="button"
                                 variant="ghost"
                                 size="icon"
                                 className="h-8 w-8 text-red-600 hover:bg-red-50"
-                                onClick={() =>
+                      onClick={() =>
                                   setPending({
                                     kind: "delete-row",
                                     category: "panel",
@@ -833,7 +833,7 @@ export function AdminCatalogComponentPricing() {
                       )}
                     </TableBody>
                   </Table>
-                </div>
+              </div>
               </div>
             ) : category === "inverter" ? (
               <div className="space-y-3 rounded-xl border border-emerald-100 bg-white p-3 shadow-sm sm:p-4">
@@ -848,7 +848,7 @@ export function AdminCatalogComponentPricing() {
                     <Button type="button" size="sm" variant="secondary" onClick={addRow}>
                       <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
                       Add row
-                    </Button>
+              </Button>
                   </div>
                 </div>
 
@@ -952,13 +952,13 @@ export function AdminCatalogComponentPricing() {
                               />
                             </TableCell>
                             <TableCell className="text-right">
-                              <Button
-                                type="button"
+                <Button
+                  type="button"
                                 variant="ghost"
                                 size="icon"
                                 className="h-8 w-8 text-red-600 hover:bg-red-50"
-                                onClick={() =>
-                                  setPending({
+                  onClick={() =>
+                    setPending({
                                     kind: "delete-row",
                                     category: "inverter",
                                     brandIndex: row.brandIndex,
@@ -968,14 +968,14 @@ export function AdminCatalogComponentPricing() {
                                 title="Delete row"
                               >
                                 <Trash2 className="h-4 w-4" />
-                              </Button>
+                </Button>
                             </TableCell>
                           </TableRow>
                         ))
                       )}
                     </TableBody>
                   </Table>
-                </div>
+            </div>
               </div>
             ) : category === "structure" ? (
               <div className="space-y-3 rounded-xl border border-emerald-100 bg-white p-3 shadow-sm sm:p-4">
@@ -987,10 +987,10 @@ export function AdminCatalogComponentPricing() {
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Button type="button" size="sm" variant="secondary" onClick={addRow}>
-                      <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
-                      Add row
-                    </Button>
+                  <Button type="button" size="sm" variant="secondary" onClick={addRow}>
+                    <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
+                    Add row
+                  </Button>
                   </div>
                 </div>
 
@@ -1026,8 +1026,8 @@ export function AdminCatalogComponentPricing() {
                           const calcPiecePrice =
                             Math.round(weight * perKg * 100) / 100
                           return (
-                            <TableRow key={row.id}>
-                              <TableCell>
+                          <TableRow key={row.id}>
+                                <TableCell>
                                 <Input
                                   value={row.product ?? ""}
                                   onChange={(e) => {
@@ -1114,8 +1114,8 @@ export function AdminCatalogComponentPricing() {
                                     placeholder="Weight kg"
                                   />
                                 )}
-                              </TableCell>
-                              <TableCell>
+                                </TableCell>
+                                <TableCell>
                                 {isPiece ? (
                                   <span className="px-1 text-xs text-muted-foreground">
                                     Not needed
@@ -1143,8 +1143,8 @@ export function AdminCatalogComponentPricing() {
                                     placeholder="Per kg"
                                   />
                                 )}
-                              </TableCell>
-                              <TableCell>
+                                </TableCell>
+                                <TableCell>
                                 {isPiece ? (
                                   <Input
                                     type="number"
@@ -1177,7 +1177,7 @@ export function AdminCatalogComponentPricing() {
                                     title="Weight × Per kg"
                                   />
                                 )}
-                              </TableCell>
+                                </TableCell>
                               <TableCell className="text-right">
                                 <Button
                                   type="button"
@@ -1244,13 +1244,13 @@ export function AdminCatalogComponentPricing() {
                       ) : (
                         flatCableRows.map((row) => (
                           <TableRow key={row.id}>
-                            <TableCell>
-                              <Input
+                                <TableCell>
+                                  <Input
                                 type="number"
                                 min={0}
                                 step="0.1"
                                 value={row.mmThickness ?? ""}
-                                onChange={(e) => {
+                                    onChange={(e) => {
                                   const mmThickness = parseNum(e.target.value)
                                   updateBrandRows("cable", row.brandIndex, (rows) =>
                                     rows.map((r, i) =>
@@ -1265,32 +1265,32 @@ export function AdminCatalogComponentPricing() {
                                   )
                                 }}
                                 placeholder="4"
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <Input
-                                type="number"
-                                min={0}
-                                step="0.01"
+                                  />
+                                </TableCell>
+                                <TableCell>
+                                  <Input
+                                    type="number"
+                                    min={0}
+                                    step="0.01"
                                 value={row.perMeterPrice ?? ""}
-                                onChange={(e) => {
+                                    onChange={(e) => {
                                   const perMeterPrice = parseNum(e.target.value)
                                   updateBrandRows("cable", row.brandIndex, (rows) =>
-                                    rows.map((r, i) =>
+                                        rows.map((r, i) =>
                                       i === row.rowIndex
-                                        ? {
-                                            ...r,
+                                            ? {
+                                                ...r,
                                             perMeterPrice,
                                             unitPrice: perMeterPrice,
                                             price: perMeterPrice,
-                                          }
-                                        : r,
-                                    ),
-                                  )
-                                }}
-                                placeholder="0"
-                              />
-                            </TableCell>
+                                              }
+                                            : r,
+                                        ),
+                                      )
+                                    }}
+                                    placeholder="0"
+                                  />
+                                </TableCell>
                             <TableCell className="text-right">
                               <Button
                                 type="button"
@@ -1378,17 +1378,17 @@ export function AdminCatalogComponentPricing() {
                                   ))}
                                 </SelectContent>
                               </Select>
-                            </TableCell>
-                            <TableCell>
-                              <Input
-                                type="number"
-                                min={0}
-                                step="0.01"
+                                </TableCell>
+                                <TableCell>
+                                  <Input
+                                    type="number"
+                                    min={0}
+                                    step="0.01"
                                 value={row.perPiecePrice ?? ""}
-                                onChange={(e) => {
+                                    onChange={(e) => {
                                   const perPiecePrice = parseNum(e.target.value)
                                   updateBrandRows("meter", row.brandIndex, (rows) =>
-                                    rows.map((r, i) =>
+                                        rows.map((r, i) =>
                                       i === row.rowIndex
                                         ? {
                                             ...r,
@@ -1396,12 +1396,12 @@ export function AdminCatalogComponentPricing() {
                                             price: perPiecePrice,
                                           }
                                         : r,
-                                    ),
-                                  )
-                                }}
-                                placeholder="0"
-                              />
-                            </TableCell>
+                                        ),
+                                      )
+                                    }}
+                                    placeholder="0"
+                                  />
+                                </TableCell>
                             <TableCell className="text-right">
                               <Button
                                 type="button"
@@ -1617,19 +1617,19 @@ export function AdminCatalogComponentPricing() {
               ) : (
                 <div className="space-y-2">
                   <Label htmlFor="new-brand-name">New brand name</Label>
-                  <Input
-                    id="new-brand-name"
-                    value={brandNameInput}
-                    onChange={(e) => setBrandNameInput(e.target.value)}
+              <Input
+                id="new-brand-name"
+                value={brandNameInput}
+                onChange={(e) => setBrandNameInput(e.target.value)}
                     placeholder="e.g. My Solar Brand"
-                    autoFocus
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault()
-                        confirmPending()
-                      }
-                    }}
-                  />
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault()
+                    confirmPending()
+                  }
+                }}
+              />
                   <Button
                     type="button"
                     variant="ghost"
