@@ -116,6 +116,7 @@ import {
 } from "@/lib/site-addition-expenses"
 import {
   approvedDealerOfficeOtherExpenseTotal,
+  isDealerOfficeDealer,
   listDealerOfficeOtherExpenses,
   verifyDealerOfficeOtherExpense,
   type DealerOfficeOtherExpenseRecord,
@@ -189,10 +190,10 @@ import {
 import { extractPiUploadUrls } from "@/lib/installation-public-images"
 import { toPublicOpenHref } from "@/lib/media-url"
 import {
-  APPROVAL_OTP_RECIPIENTS,
+  ACCOUNTS_PROFIT_OTP_RECIPIENTS,
   DEFAULT_APPROVAL_OTP_RECIPIENT,
-  approvalOtpRecipientLabel,
-  type ApprovalOtpRecipientKey,
+  type AccountsProfitOtpRecipientKey,
+  accountsProfitOtpRecipientLabel,
 } from "@/lib/approval-otp-recipients"
 import {
   ACCOUNTS_PROFIT_UNLOCK_IDLE_MS,
@@ -286,6 +287,7 @@ const PAYMENT_PLANS_KEY = "quotationPaymentPlans"
 const SUBSIDY_CHEQUES_KEY = "quotationSubsidyCheques"
 /** Durable Cost of site until GET approved list echoes `site_cost` from DB. */
 const SITE_COST_KEY = "quotationSiteCosts"
+const BANK_FEES_KEY = "quotationBankFees"
 /** Durable final-settlement until GET echoes finalSettlementApplied from PostgreSQL. */
 const FINAL_SETTLEMENT_KEY = "quotationFinalSettlements"
 
@@ -857,6 +859,33 @@ function getPaymentEffectiveCap(payment: CustomerPayment): number {
     0,
     getPaymentOriginalSubtotal(payment) - getPaymentDiscountAmount(payment) - getPaymentBankFees(payment),
   )
+}
+
+/**
+ * Status the payment API will accept. It rejects `completed` while any gross
+ * unpaid amount remains (the bank-fee gap counts until pricing discount exists).
+ * Phase amounts use this gross cap so rows are not all marked completed early.
+ */
+function getServerPaymentClose(
+  payment: CustomerPayment,
+  paid: number,
+): {
+  paymentStatus: NonNullable<CustomerPayment["paymentStatus"]>
+  remaining: number
+  phaseCap: number
+} {
+  const phaseCap = Math.max(
+    0,
+    Math.round(getPaymentOriginalSubtotal(payment) - getPaymentDiscountAmount(payment)),
+  )
+  const remaining = Math.max(0, phaseCap - Math.max(0, Math.round(paid)))
+  const paymentStatus =
+    remaining <= 0 && (paid > 0 || getPaymentDiscountAmount(payment) > 0)
+      ? "completed"
+      : paid > 0
+        ? "partial"
+        : "pending"
+  return { paymentStatus, remaining, phaseCap }
 }
 
 function isLoanSidePaymentMode(mode?: string | null): boolean {
@@ -1466,6 +1495,32 @@ function persistSiteCostForQuotation(quotationId: string, siteCost: number) {
   localStorage.setItem(SITE_COST_KEY, JSON.stringify(map))
 }
 
+function getStoredBankFeesMap(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(BANK_FEES_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== "object") return {}
+    const out: Record<string, number> = {}
+    for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
+      const n = Math.max(0, Math.round(Number(value) || 0))
+      if (id && n > 0) out[id] = n
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+function persistBankFeesForQuotation(quotationId: string, bankFees: number) {
+  if (!quotationId) return
+  const map = getStoredBankFeesMap()
+  const amount = Math.max(0, Math.round(Number(bankFees) || 0))
+  if (amount > 0) map[quotationId] = amount
+  else delete map[quotationId]
+  localStorage.setItem(BANK_FEES_KEY, JSON.stringify(map))
+}
+
 /** Read site cost from flat / nested API quotation payloads. */
 function pickSiteCostFromQuotation(q: Record<string, unknown>): number {
   const pricing = (q.pricing || {}) as Record<string, unknown>
@@ -1519,7 +1574,9 @@ function getNormalVendorRowSiteCost(
   payment: CustomerPayment,
   amounts: SubvendorLedgerAmounts,
 ): number {
-  if (amounts.pi != null || amounts.others != null) return normalVendorSiteCost(amounts)
+  if (amounts.pi != null || amounts.others != null || amounts.accountExpenses != null) {
+    return normalVendorSiteCost(amounts)
+  }
   return Math.max(0, Math.round(Number(payment.siteCost) || 0))
 }
 
@@ -2133,6 +2190,7 @@ function officeOutsideRecordToCustomerPayment(
         ? pickFirstFiniteNumber(
             (row as { bankFees?: number; bank_fees?: number }).bankFees,
             (row as { bankFees?: number; bank_fees?: number }).bank_fees,
+            getStoredBankFeesMap()[row.id],
           ) || undefined
         : undefined,
     siteCost: siteCostRaw > 0 ? siteCostRaw : undefined,
@@ -2454,7 +2512,7 @@ export default function AccountManagementPage() {
   /** Actions (Manage / Send to installer) — Admin only. */
   const showAccountsActions = isAccountsAdminViewer
 
-  /** Cost of site / Profit unlock (OTP → Kamlesh / Sunil / HR). Idle 1 min → re-lock. */
+  /** Cost of site / Profit unlock (OTP → Kamlesh / Sunil / Mohan Sir). Idle 1 min → re-lock. */
   const [accountsProfitUnlocked, setAccountsProfitUnlocked] = useState(false)
   /** Per-row unlocks (quotation / OO ids) when not using Unlock all. */
   const [accountsProfitUnlockedIds, setAccountsProfitUnlockedIds] = useState<Record<string, true>>(
@@ -2464,7 +2522,7 @@ export default function AccountManagementPage() {
   const [accountsProfitUnlockTarget, setAccountsProfitUnlockTarget] = useState<"all" | string>("all")
   const [accountsProfitUnlockOpen, setAccountsProfitUnlockOpen] = useState(false)
   const [accountsProfitOtpRecipient, setAccountsProfitOtpRecipient] =
-    useState<ApprovalOtpRecipientKey>(DEFAULT_APPROVAL_OTP_RECIPIENT)
+    useState<AccountsProfitOtpRecipientKey>(DEFAULT_APPROVAL_OTP_RECIPIENT)
   const [accountsProfitOtpCode, setAccountsProfitOtpCode] = useState("")
   const [accountsProfitOtpSent, setAccountsProfitOtpSent] = useState(false)
   const [accountsProfitOtpVerified, setAccountsProfitOtpVerified] = useState(false)
@@ -2531,6 +2589,8 @@ export default function AccountManagementPage() {
         await api.approvalOtp.send({
           quotationId: ACCOUNTS_PROFIT_UNLOCK_SCOPE_ID,
           recipient: accountsProfitOtpRecipient,
+          mobileNumber: ACCOUNTS_PROFIT_OTP_RECIPIENTS.find((r) => r.key === accountsProfitOtpRecipient)
+            ?.mobileNumber,
           purpose: ACCOUNTS_PROFIT_UNLOCK_PURPOSE,
         })
       } else {
@@ -2547,7 +2607,7 @@ export default function AccountManagementPage() {
       setAccountsProfitOtpSent(true)
       setAccountsProfitOtpVerified(false)
       setAccountsProfitOtpCode("")
-      const recipient = APPROVAL_OTP_RECIPIENTS.find((r) => r.key === accountsProfitOtpRecipient)
+      const recipient = ACCOUNTS_PROFIT_OTP_RECIPIENTS.find((r) => r.key === accountsProfitOtpRecipient)
       toast({
         title: "OTP sent",
         description: recipient
@@ -2570,7 +2630,7 @@ export default function AccountManagementPage() {
     if (!accountsProfitOtpSent) {
       toast({
         title: "Send OTP first",
-        description: "Choose Kamlesh / Sunil / HR and send the OTP, then verify.",
+        description: "Choose Kamlesh / Sunil / Mohan Sir and send the OTP, then verify.",
         variant: "destructive",
       })
       return
@@ -2610,14 +2670,14 @@ export default function AccountManagementPage() {
         setAccountsProfitUnlockedIds({})
         toast({
           title: "Unlocked all",
-          description: `Cost of site & Profit unlocked for all rows · ${approvalOtpRecipientLabel(accountsProfitOtpRecipient)}. Locks after 1 min idle.`,
+          description: `Cost of site & Profit unlocked for all rows · ${accountsProfitOtpRecipientLabel(accountsProfitOtpRecipient)}. Locks after 1 min idle.`,
         })
       } else {
         const rowId = String(accountsProfitUnlockTarget || "").trim()
         setAccountsProfitUnlockedIds((prev) => (rowId ? { ...prev, [rowId]: true } : prev))
         toast({
           title: "Row unlocked",
-          description: `Cost of site & Profit unlocked for this customer · ${approvalOtpRecipientLabel(accountsProfitOtpRecipient)}. Locks after 1 min idle.`,
+          description: `Cost of site & Profit unlocked for this customer · ${accountsProfitOtpRecipientLabel(accountsProfitOtpRecipient)}. Locks after 1 min idle.`,
         })
       }
       setAccountsProfitUnlockOpen(false)
@@ -2914,7 +2974,17 @@ export default function AccountManagementPage() {
               loanAmount: pickFirstFiniteNumber(flat.loanAmount, flat.loan_amount) || undefined,
               cashAmount: pickFirstFiniteNumber(flat.cashAmount, flat.cash_amount) || undefined,
               proposal: pickFirstFiniteNumber(flat.proposal, flat.proposalAmount, flat.proposal_amount) || undefined,
-              bankFees: pickFirstFiniteNumber(flat.bankFees, flat.bank_fees, flat.bankFee, flat.bank_fee) || undefined,
+              bankFees:
+                pickFirstFiniteNumber(
+                  flat.bankFees,
+                  flat.bank_fees,
+                  flat.bankFee,
+                  flat.bank_fee,
+                  (flat.paymentDetails as Record<string, unknown> | undefined)?.bankFees,
+                  (flat.paymentDetails as Record<string, unknown> | undefined)?.bank_fees,
+                  (flat.payment_details as Record<string, unknown> | undefined)?.bankFees,
+                  (flat.payment_details as Record<string, unknown> | undefined)?.bank_fees,
+                ) || undefined,
               installments: Array.isArray(phasesFromApi) ? phasesFromApi : [],
               paymentPhases: Array.isArray(phasesFromApi) ? phasesFromApi : [],
               validUntil: flat.validUntil as string | undefined,
@@ -3557,11 +3627,16 @@ export default function AccountManagementPage() {
               q.bankFees,
               (q as { bank_fees?: number }).bank_fees,
             )
+            const stored = getStoredBankFeesMap()[q.id || ""] || 0
             const session = bankFeesSessionRef.current[q.id || ""] || 0
             if (fromApi > 0) {
-              if (q.id) delete bankFeesSessionRef.current[q.id]
+              if (q.id) {
+                delete bankFeesSessionRef.current[q.id]
+                persistBankFeesForQuotation(q.id, fromApi)
+              }
               return Math.round(fromApi)
             }
+            if (stored > 0) return Math.round(stored)
             if (session > 0) return Math.round(session)
             return undefined
           })(),
@@ -3613,11 +3688,14 @@ export default function AccountManagementPage() {
         [...payments, ...officeOutsidePayments].map((row) => {
           if (!paymentAllowsBankFees(row)) return { ...row, bankFees: undefined }
           const fromApi = Math.max(0, Math.round(Number(row.bankFees) || 0))
+          const stored = getStoredBankFeesMap()[row.quotationId] || 0
           const session = bankFeesSessionRef.current[row.quotationId] || 0
           if (fromApi > 0) {
             delete bankFeesSessionRef.current[row.quotationId]
+            persistBankFeesForQuotation(row.quotationId, fromApi)
             return { ...row, bankFees: fromApi }
           }
+          if (stored > 0) return { ...row, bankFees: stored }
           if (session > 0) return { ...row, bankFees: session }
           return row
         }),
@@ -4056,6 +4134,7 @@ export default function AccountManagementPage() {
     }
     const remaining = getDisplayRemaining(nextPayment)
     const paymentStatus = getEffectivePaymentStatus(nextPayment)
+    const serverClose = getServerPaymentClose(nextPayment, getTotalPaidPhases(nextPayment.phases))
 
     setCustomerPayments((prev) =>
       prev.map((p) =>
@@ -4094,9 +4173,9 @@ export default function AccountManagementPage() {
       bankFees,
       bank_fees: bankFees,
       replaceInstallments: false,
-      remaining,
-      remainingAmount: remaining,
-      paymentStatus,
+      remaining: serverClose.remaining,
+      remainingAmount: serverClose.remaining,
+      paymentStatus: serverClose.paymentStatus,
     }
     try {
       if (isOfficeOutsidePayment(payment)) {
@@ -4115,9 +4194,9 @@ export default function AccountManagementPage() {
         )
       } else {
         await api.quotations.updateBankFees(quotationId, bankFees, {
-          remaining,
-          remainingAmount: remaining,
-          paymentStatus,
+          remaining: serverClose.remaining,
+          remainingAmount: serverClose.remaining,
+          paymentStatus: serverClose.paymentStatus,
         })
         setQuotations((prev) =>
           prev.map((q) =>
@@ -4134,6 +4213,7 @@ export default function AccountManagementPage() {
           ),
         )
       }
+      persistBankFeesForQuotation(quotationId, bankFees)
       toast({
         title: "Bank fees saved",
         description:
@@ -5150,22 +5230,25 @@ export default function AccountManagementPage() {
     const stored = portal ? mergeRajeshPortalIntoLedger(storedBase, portal) : storedBase
     if (!usesOfficeInsideStyleLedger(payment)) {
       const pi = stored.pi ?? 0
-      const others =
-        stored.others != null
-          ? stored.others
-          : pi <= 0
-            ? Math.max(0, Math.round(Number(payment.siteCost) || 0))
-            : 0
+      const accountExpenses =
+        stored.accountExpenses != null
+          ? stored.accountExpenses
+          : stored.others != null
+            ? stored.others
+            : pi <= 0
+              ? Math.max(0, Math.round(Number(payment.siteCost) || 0))
+              : 0
       setSubvendorLedgerDrafts(
         draftsFromLedgerAmounts({
           ...stored,
           pi,
-          others,
-          costOfSite: normalVendorSiteCost({ pi, others }),
+          others: 0,
+          accountExpenses,
+          costOfSite: normalVendorSiteCost({ pi, others: 0, accountExpenses }),
         }),
       )
-        return
-      }
+      return
+    }
     const proposalFallback = Math.round(Number(payment.subtotal) || 0)
     const fromQuotation = Math.round(Number(payment.quotation?.proposal) || 0)
     const proposal =
@@ -5205,6 +5288,7 @@ export default function AccountManagementPage() {
           pi: stored.pi ?? 0,
           gstCharges: stored.gstCharges ?? 0,
           others: stored.others ?? 0,
+          accountExpenses: stored.accountExpenses ?? 0,
         }),
       ),
     )
@@ -5293,8 +5377,17 @@ export default function AccountManagementPage() {
 
   const commitNormalVendorCharges = async (quotationId: string, drafts: Record<LedgerAmountField, string>) => {
     const amounts = amountsFromLedgerDrafts(drafts)
-    const siteCost = normalVendorSiteCost(amounts)
-    const patch = { pi: amounts.pi ?? 0, others: amounts.others ?? 0, costOfSite: siteCost }
+    const siteCost = normalVendorSiteCost({
+      pi: amounts.pi ?? 0,
+      others: 0,
+      accountExpenses: amounts.accountExpenses ?? 0,
+    })
+    const patch = {
+      pi: amounts.pi ?? 0,
+      others: 0,
+      accountExpenses: amounts.accountExpenses ?? 0,
+      costOfSite: siteCost,
+    }
     const next = upsertLedgerAmounts(quotationId, patch)
     setSubvendorLedgerMap(next)
     persistDerivedSiteCost(quotationId, siteCost)
@@ -5457,14 +5550,11 @@ export default function AccountManagementPage() {
       await commitNormalVendorCharges(activePayment.quotationId, subvendorLedgerDrafts)
     }
     const remainingAfter = Math.max(0, paymentCap - totalPaid)
-    const paymentStatus: CustomerPayment["paymentStatus"] =
-      remainingAfter <= 0 && (totalPaid > 0 || resolvedBankFees > 0)
-          ? "completed"
-        : totalPaid > 0
-          ? "partial"
-          : "pending"
+    const uiPaymentStatus = getEffectivePaymentStatus(paymentForCap)
+    const serverClose = getServerPaymentClose(paymentForCap, totalPaid)
+    const paymentStatus = serverClose.paymentStatus
     const coercedPhases = coercePhasesPaymentModes(activePayment.phases)
-    const phasesForApi = normalizePhaseAmountsForApi(coercedPhases, paymentCap)
+    const phasesForApi = normalizePhaseAmountsForApi(coercedPhases, serverClose.phaseCap)
     const paymentModeFromPhases =
       phasesForApi.map((p) => normalizePaymentMode(p.paymentMode)).find(Boolean) ||
       normalizePaymentMode(activePayment.paymentMode) ||
@@ -5479,8 +5569,8 @@ export default function AccountManagementPage() {
       site_cost: resolvedSiteCost,
       bankFees: resolvedBankFees,
       bank_fees: resolvedBankFees,
-      remaining: remainingAfter,
-      remainingAmount: remainingAfter,
+      remaining: serverClose.remaining,
+      remainingAmount: serverClose.remaining,
       ...(activePayment.subsidyCheques?.length
         ? { subsidyCheques: activePayment.subsidyCheques }
         : {}),
@@ -5534,8 +5624,43 @@ export default function AccountManagementPage() {
       }),
     }
 
+    const savePaymentDetails = async (body: typeof payload) => {
+      const send = (next: typeof payload) =>
+        isOfficeOutsidePayment(activePayment)
+          ? api.admin.officeOutside.paymentDetails(activePayment.quotationId, next)
+          : api.quotations.updatePaymentDetails(activePayment.quotationId, next)
+      try {
+        return await send(body)
+      } catch (error) {
+        const message = error instanceof ApiError ? error.message : ""
+        const unpaid = message.match(/unpaid remaining\s*\((\d+)\)/i)
+        if (!unpaid) throw error
+        const gap = Math.max(0, Math.round(Number(unpaid[1]) || 0))
+        return await send({
+          ...body,
+          paymentStatus: totalPaid > 0 ? "partial" : "pending",
+          remaining: gap,
+          remainingAmount: gap,
+          phases: body.phases.map((phase) => {
+            const paid = Math.max(0, Math.round(Number(phase.paidAmount) || 0))
+            return {
+              ...phase,
+              paidAmount: paid,
+              amount: Math.max(Math.round(Number(phase.amount) || 0), paid),
+              status: paid > 0 ? "partial" : "pending",
+            }
+          }),
+        })
+      }
+    }
+
     setIsSavingInstallments(true)
     try {
+      if (paymentAllowsBankFees(activePayment)) {
+        persistBankFeesForQuotation(activePayment.quotationId, resolvedBankFees)
+        if (resolvedBankFees > 0) bankFeesSessionRef.current[activePayment.quotationId] = resolvedBankFees
+        else delete bankFeesSessionRef.current[activePayment.quotationId]
+      }
       let phasesToApply = payload.phases as PaymentPhase[]
 
       if (isOfficeOutsidePayment(activePayment)) {
@@ -5545,7 +5670,28 @@ export default function AccountManagementPage() {
         } else {
           delete bankFeesSessionRef.current[activePayment.quotationId]
         }
-        await api.admin.officeOutside.paymentDetails(activePayment.quotationId, payload)
+        await savePaymentDetails(payload)
+        if (paymentAllowsBankFees(activePayment)) {
+          try {
+            await api.admin.officeOutside.paymentDetails(activePayment.quotationId, {
+              bankFees: resolvedBankFees,
+              bank_fees: resolvedBankFees,
+              replaceInstallments: false,
+              remaining: serverClose.remaining,
+              remainingAmount: serverClose.remaining,
+              paymentStatus: serverClose.paymentStatus,
+            })
+          } catch (error) {
+            toast({
+              title: "Bank fees not stored on the server",
+              description:
+                error instanceof ApiError
+                  ? `${error.message} The amount stays on this browser until the database accepts bankFees.`
+                  : "The amount stays on this browser until the database accepts bankFees.",
+              variant: "destructive",
+            })
+          }
+        }
         const latest = await fetchOfficeOutsideSentRecordsFromApi().catch(() => null)
         if (latest && latest.length > 0) {
           setOfficeOutsideRecords(latest)
@@ -5568,7 +5714,7 @@ export default function AccountManagementPage() {
         saveStoredPaymentPlan(activePayment.quotationId, payload)
         persistSiteCostForQuotation(activePayment.quotationId, resolvedSiteCost)
       } else {
-        const response = await api.quotations.updatePaymentDetails(activePayment.quotationId, payload)
+        const response = await savePaymentDetails(payload)
         const phasesFromResponse = extractPhasesFromPaymentUpdateResponse(response)
         const sentPhases = payload.phases as PaymentPhase[]
         phasesToApply = (phasesFromResponse ?? phasesToApply).map((phase) => {
@@ -5593,6 +5739,24 @@ export default function AccountManagementPage() {
           delete bankFeesSessionRef.current[activePayment.quotationId]
         }
         persistSiteCostForQuotation(activePayment.quotationId, resolvedSiteCost)
+        if (paymentAllowsBankFees(activePayment)) {
+          try {
+            await api.quotations.updateBankFees(activePayment.quotationId, resolvedBankFees, {
+              remaining: serverClose.remaining,
+              remainingAmount: serverClose.remaining,
+              paymentStatus: serverClose.paymentStatus,
+            })
+          } catch (error) {
+            toast({
+              title: "Bank fees not stored on the server",
+              description:
+                error instanceof ApiError
+                  ? `${error.message} The amount stays on this browser until the database accepts bankFees.`
+                  : "The amount stays on this browser until the database accepts bankFees.",
+              variant: "destructive",
+            })
+          }
+        }
         await loadApprovedQuotations()
         setQuotations((prev) =>
           prev.map((q) =>
@@ -5622,7 +5786,7 @@ export default function AccountManagementPage() {
                 ...payment,
                 paymentType: payload.paymentType,
                 paymentMode: payload.paymentMode,
-                paymentStatus: payload.paymentStatus,
+                paymentStatus: uiPaymentStatus,
                 phases: phasesToApply,
                 siteCost: resolvedSiteCost > 0 ? resolvedSiteCost : undefined,
                 bankFees: resolvedBankFees,
@@ -6136,10 +6300,6 @@ export default function AccountManagementPage() {
                 <Receipt className="w-4 h-4" />
                 Expenses
               </TabsTrigger>
-              <TabsTrigger value="other-expense" className="gap-1.5 text-xs sm:text-sm px-3 py-1.5">
-                <Receipt className="w-4 h-4" />
-                Other expense
-              </TabsTrigger>
               <TabsTrigger value="subvendors" className="gap-1.5 text-xs sm:text-sm px-3 py-1.5">
                 <Truck className="w-4 h-4" />
                 Dealer Office
@@ -6177,20 +6337,22 @@ export default function AccountManagementPage() {
               </Card>
           </TabsContent>
 
-          <TabsContent value="other-expense" className="mt-0 space-y-3">
+          <TabsContent value="expenses" className="mt-0 space-y-3">
             <Card className="border-border/50 shadow-sm py-0">
               <CardContent className="p-3 sm:p-4 space-y-3">
                 <div className="space-y-1">
-                  <p className="text-sm font-semibold">Other expense — Dealer Office</p>
+                  <p className="text-sm font-semibold">Personal expenses</p>
                   <p className="text-xs text-muted-foreground">
-                    Only Dealer Office people submit these. Approve to add the amount to that file’s
-                    profit. This does not change cost of site, and it does not apply to other dealers.
+                    Only Dealer Office. Approve to add the amount to that file’s profit. This does not
+                    change cost of site, and it does not appear for other dealers.
                   </p>
                 </div>
                 {(() => {
                   void otherExpenseVersion
                   const q = paymentSearchTerm.trim().toLowerCase()
                   const rows = listDealerOfficeOtherExpenses().filter((row) => {
+                    const dealerId = String(row.dealerId || "").trim()
+                    if (dealerId && !isDealerOfficeDealer(dealerId)) return false
                     if (!q) return true
                     return (
                       row.quotationId.toLowerCase().includes(q) ||
@@ -6263,7 +6425,7 @@ export default function AccountManagementPage() {
                   if (rows.length === 0) {
                     return (
                       <p className="text-sm text-muted-foreground py-8 text-center">
-                        No Dealer Office other expenses yet.
+                        No Dealer Office personal expenses yet.
                       </p>
                     )
                   }
@@ -6292,17 +6454,14 @@ export default function AccountManagementPage() {
                 })()}
               </CardContent>
             </Card>
-          </TabsContent>
-
-          <TabsContent value="expenses" className="mt-0 space-y-3">
             <Card className="border-border/50 shadow-sm py-0">
               <CardContent className="p-3 sm:p-4 space-y-3">
                 <div className="space-y-1">
-                  <p className="text-sm font-semibold">Expenses — verification</p>
+                  <p className="text-sm font-semibold">Office expenses</p>
                   <p className="text-xs text-muted-foreground">
-                    Extra expenses submitted by Dealer, Visitor, Installation, Metering or Final confirmation
-                    arrive here for verification. After you approve them, the amount is added to the cost of
-                    site (and Cost of site vendor) in Manage.
+                    Visitor, Installation, Metering, and Final confirmation expenses arrive here for
+                    verification. After you approve them, the amount is added to the cost of site (and Cost
+                    of site vendor) in Manage.
                   </p>
                   </div>
                 {(() => {
@@ -6313,8 +6472,13 @@ export default function AccountManagementPage() {
                     String(row.customerName || "").toLowerCase().includes(q) ||
                     String(row.customerMobile || "").includes(q) ||
                     String(row.dealerName || "").toLowerCase().includes(q)
-                  const toVerify = listSiteAdditionBundles("pending").filter((r) => matches(r.record))
-                  const rejected = listSiteAdditionBundles("rejected").filter((r) => matches(r.record))
+                  const isOfficeStage = (stage: SiteAdditionExpenseStage) => stage !== "dealer"
+                  const toVerify = listSiteAdditionBundles("pending").filter(
+                    (r) => isOfficeStage(r.bundle.stage) && matches(r.record),
+                  )
+                  const rejected = listSiteAdditionBundles("rejected").filter(
+                    (r) => isOfficeStage(r.bundle.stage) && matches(r.record),
+                  )
                   // Re-read whenever Accounts acts (siteAdditionVersion) or the list reloads.
                   void siteAdditionVersion
                   return (
@@ -6475,7 +6639,16 @@ export default function AccountManagementPage() {
                 {(() => {
                   const q = paymentSearchTerm.trim().toLowerCase()
                   const rows = siteAdditionExpenseRows.filter((row) => {
-                    if (siteAdditionTotal(row) <= 0) return false
+                    const officeTotal = (Object.keys(row.stages || {}) as SiteAdditionExpenseStage[]).reduce(
+                      (sum, stage) => {
+                        if (stage === "dealer") return sum
+                        const bundle = row.stages?.[stage]
+                        if (!bundle || bundle.verification !== "approved") return sum
+                        return sum + Math.max(0, Math.round(Number(bundle.total) || 0))
+                      },
+                      0,
+                    )
+                    if (officeTotal <= 0) return false
                     if (!q) return true
                     return (
                       row.quotationId.toLowerCase().includes(q) ||
@@ -6491,7 +6664,7 @@ export default function AccountManagementPage() {
                   if (rows.length === 0) {
                     return (
                       <p className="text-sm text-muted-foreground py-8 text-center">
-                        No verified site-addition expenses yet.
+                        No verified office expenses yet.
                       </p>
                     )
                   }
@@ -6508,14 +6681,18 @@ export default function AccountManagementPage() {
                         </thead>
                         <tbody>
                           {rows.map((row) => {
-                            const total = siteAdditionTotal(row)
                             const stages = (Object.keys(row.stages || {}) as SiteAdditionExpenseStage[])
                               .filter(
                                 (stage) =>
+                                  stage !== "dealer" &&
                                   (row.stages?.[stage]?.total || 0) > 0 &&
                                   row.stages?.[stage]?.verification === "approved",
                               )
-                              .map((stage) => SITE_ADDITION_STAGE_LABELS[stage])
+                            const total = stages.reduce(
+                              (sum, stage) => sum + Math.max(0, Math.round(Number(row.stages?.[stage]?.total) || 0)),
+                              0,
+                            )
+                            const stageLabels = stages.map((stage) => SITE_ADDITION_STAGE_LABELS[stage])
                             const payment = customerPayments.find((p) => p.quotationId === row.quotationId)
                             return (
                               <tr key={row.quotationId} className="border-b border-border/50">
@@ -6530,8 +6707,8 @@ export default function AccountManagementPage() {
                             </td>
                                 <td className="px-3 py-2.5 align-middle">
                                   <div className="flex flex-wrap gap-1">
-                                    {stages.length ? (
-                                      stages.map((label) => (
+                                    {stageLabels.length ? (
+                                      stageLabels.map((label) => (
                                         <Badge key={label} variant="outline" className="text-[10px]">
                                           {label}
                               </Badge>
@@ -7444,7 +7621,7 @@ export default function AccountManagementPage() {
         </Tabs>
       </main>
 
-      {/* Unlock Cost of site / Profit (OTP → Kamlesh / Sunil / HR) */}
+      {/* Unlock Cost of site / Profit (OTP → Kamlesh / Sunil / Mohan Sir) */}
       <Dialog
         open={accountsProfitUnlockOpen}
         onOpenChange={(open) => {
@@ -7466,7 +7643,7 @@ export default function AccountManagementPage() {
                 : "Unlock this customer"}
             </DialogTitle>
             <DialogDescription>
-              OTP goes to Kamlesh Sir, Sunil Sir, or HR.
+              OTP goes to Kamlesh Sir, Sunil Sir, or Mohan Sir.
               {accountsProfitUnlockTarget === "all"
                 ? " Unlocks Cost of site & Profit for every row."
                 : " Unlocks Cost of site & Profit for this customer only."}{" "}
@@ -7493,7 +7670,7 @@ export default function AccountManagementPage() {
                 <Select
                   value={accountsProfitOtpRecipient}
                   onValueChange={(v) => {
-                    setAccountsProfitOtpRecipient(v as ApprovalOtpRecipientKey)
+                    setAccountsProfitOtpRecipient(v as AccountsProfitOtpRecipientKey)
                     setAccountsProfitOtpSent(false)
                     setAccountsProfitOtpVerified(false)
                     setAccountsProfitOtpCode("")
@@ -7504,7 +7681,7 @@ export default function AccountManagementPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {APPROVAL_OTP_RECIPIENTS.map((r) => (
+                    {ACCOUNTS_PROFIT_OTP_RECIPIENTS.map((r) => (
                       <SelectItem key={r.key} value={r.key}>
                         {r.label} · {r.mobileNumber}
                         {r.hint ? ` (${r.hint})` : ""}
@@ -8907,24 +9084,25 @@ export default function AccountManagementPage() {
                       />
                     </div>
                     <div className="space-y-1.5 min-w-0">
-                      <Label htmlFor="accounts-normal-others">{LEDGER_FIELD_LABELS.others}</Label>
+                      <Label htmlFor="accounts-normal-account-expenses">Account expenses</Label>
                       <Input
-                        id="accounts-normal-others"
+                        id="accounts-normal-account-expenses"
                         inputMode="numeric"
                         className="tabular-nums h-9"
                         placeholder="0"
                         disabled={accountsReadOnly || !canWriteAccounts}
-                        value={subvendorLedgerDrafts.others}
+                        value={subvendorLedgerDrafts.accountExpenses}
+                        title="Account expenses"
                         onChange={(e) => {
                           const raw = e.target.value
                           setSubvendorLedgerDrafts((prev) =>
-                            prev ? { ...prev, others: raw } : prev,
+                            prev ? { ...prev, accountExpenses: raw } : prev,
                           )
                         }}
                       />
                     </div>
                     <div className="space-y-1.5 min-w-0">
-                      <Label htmlFor="accounts-normal-expenses">Expenses</Label>
+                      <Label htmlFor="accounts-normal-expenses">Office expenses</Label>
                       <Input
                         id="accounts-normal-expenses"
                         inputMode="numeric"
@@ -8933,7 +9111,7 @@ export default function AccountManagementPage() {
                         readOnly
                         disabled
                         value={String(activeSiteAdditionTotal || 0)}
-                        title="Approved expenses from Dealer / Visitor / Installation / Metering / Final confirmation. Verify in Expenses tab."
+                        title="Approved office expenses from Visitor, Installation, Metering, and Final confirmation. Verify in the Expenses tab."
                       />
                     </div>
                     {paymentAllowsBankFees(activePayment) ? (
@@ -9019,7 +9197,7 @@ export default function AccountManagementPage() {
                             ) : null}
                           </div>
                           <p className="text-[11px] text-muted-foreground mt-0.5">
-                            PI + others + expenses
+                            PI + office expenses + account expenses
                           </p>
                         </>
                       )
@@ -9174,6 +9352,9 @@ export default function AccountManagementPage() {
                 </div>
                     {OFFICE_INSIDE_AMOUNT_FIELDS.filter((field) => {
                       if (field === "pi") return false
+                      if (field === "others" && isOfficeOutsidePayment(activePayment)) {
+                        return false
+                      }
                       if (field === "gstCharges") {
                         return parseLedgerAmountInput(subvendorLedgerDrafts.pi) > 0
                       }
@@ -9183,7 +9364,7 @@ export default function AccountManagementPage() {
                       return (
                       <div key={field} className="space-y-0.5 min-w-0 flex-1 basis-[5.5rem]">
                         <Label htmlFor={`accounts-ledger-${field}`} className="text-[11px] text-muted-foreground">
-                          {LEDGER_FIELD_LABELS[field]}
+                          {field === "others" ? "Personal expenses" : LEDGER_FIELD_LABELS[field]}
                         </Label>
                         <Input
                           id={`accounts-ledger-${field}`}
@@ -9192,6 +9373,7 @@ export default function AccountManagementPage() {
                           placeholder="0"
                           readOnly={isGst}
                           disabled={accountsReadOnly || !canWriteAccounts || isGst}
+                          title={field === "others" ? "Personal expenses" : undefined}
                           value={subvendorLedgerDrafts[field]}
                           onChange={(e) => {
                             if (isGst) return
@@ -9210,7 +9392,7 @@ export default function AccountManagementPage() {
                     })}
                     <div className="space-y-0.5 min-w-0 flex-1 basis-[5.5rem]">
                       <Label htmlFor="accounts-ledger-expenses" className="text-[11px] text-muted-foreground">
-                        Expenses
+                        Office expenses
                       </Label>
                       <Input
                         id="accounts-ledger-expenses"
@@ -9220,7 +9402,7 @@ export default function AccountManagementPage() {
                         readOnly
                         disabled
                         value={String(activeSiteAdditionTotal || 0)}
-                        title="Approved expenses from Dealer / Visitor / Installation / Metering / Final confirmation. Verify in Expenses tab."
+                        title="Approved office expenses from Visitor, Installation, Metering, and Final confirmation. Verify in the Expenses tab."
                       />
                     </div>
                     {paymentAllowsBankFees(activePayment) ? (
@@ -9281,6 +9463,7 @@ export default function AccountManagementPage() {
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {(() => {
                         const liveAmounts = amountsFromLedgerDrafts(subvendorLedgerDrafts)
+                        const isDealerOffice = !isOfficeOutsidePayment(activePayment)
                         // Approved site-addition expenses add into BOTH vendor cost and table cost.
                         const vendorBaseCost = getOfficeInsideSiteCost(liveAmounts)
                         const vendorCost = vendorBaseCost + activeSiteAdditionTotal
@@ -9289,9 +9472,9 @@ export default function AccountManagementPage() {
                             ? Math.round(getPaymentEffectiveCap(activePayment) - vendorCost)
                             : getOfficeInsidePaymentProfit(activePayment, liveAmounts)
                         const tableCost = normalVendorSiteCost(liveAmounts) + activeSiteAdditionTotal
-                        const otherExpenseProfit = approvedDealerOfficeOtherExpenseTotal(
-                          activePayment.quotationId,
-                        )
+                        const otherExpenseProfit = isDealerOffice
+                          ? approvedDealerOfficeOtherExpenseTotal(activePayment.quotationId)
+                          : 0
                         void otherExpenseVersion
                         const tableProfit =
                           getPaymentSiteProfit(activePayment, tableCost) + otherExpenseProfit
@@ -9305,7 +9488,9 @@ export default function AccountManagementPage() {
                                 amount={vendorCost}
                               />
                               <p className="text-[10px] text-muted-foreground">
-                                PI + file + GST + others + expenses
+                                {isDealerOffice
+                                  ? "PI + file + GST + personal expenses + office expenses + account expenses"
+                                  : "PI + file + GST + office expenses + account expenses"}
                               </p>
                             </div>
                             <div className="min-w-0">
@@ -9320,7 +9505,7 @@ export default function AccountManagementPage() {
                               <p className="text-[10px] text-muted-foreground">
                                 Subtotal − cost of site vendor
                                 {otherExpenseProfit > 0
-                                  ? ` + other expense ₹${otherExpenseProfit.toLocaleString("en-IN")}`
+                                  ? ` + personal expenses ₹${otherExpenseProfit.toLocaleString("en-IN")}`
                                   : ""}
                               </p>
                             </div>
@@ -9345,7 +9530,11 @@ export default function AccountManagementPage() {
                                   </button>
                                 ) : null}
                               </div>
-                              <p className="text-[10px] text-muted-foreground">PI + others + expenses</p>
+                              <p className="text-[10px] text-muted-foreground">
+                                {isDealerOffice
+                                  ? "PI + personal expenses + office expenses + account expenses"
+                                  : "PI + office expenses + account expenses"}
+                              </p>
                             </div>
                             <div className="min-w-0">
                               <p className="text-[11px] font-medium text-muted-foreground">Profit</p>
@@ -9359,7 +9548,7 @@ export default function AccountManagementPage() {
                               <p className="text-[10px] text-muted-foreground">
                                 Subtotal − cost of site
                                 {otherExpenseProfit > 0
-                                  ? ` + other expense ₹${otherExpenseProfit.toLocaleString("en-IN")}`
+                                  ? ` + personal expenses ₹${otherExpenseProfit.toLocaleString("en-IN")}`
                                   : ""}
                               </p>
                             </div>

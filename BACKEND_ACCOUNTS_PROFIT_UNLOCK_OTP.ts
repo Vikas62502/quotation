@@ -20,17 +20,21 @@
  *
  * Body (FE always sends — both Unlock all and single unlock):
  *   quotationId: "ACCOUNTS-SITE-PROFIT"   ← sentinel, NOT a dealer QT / OO id
- *   recipient:   "kamlesh" | "sunil" | "hr"  (default kamlesh)
+ *   recipient:   "kamlesh" | "sunil" | "mohan"  (default kamlesh)
  *   purpose:     "accounts_profit_unlock"
  *   otpPurpose:  same as purpose (alias)
+ *   mobileNumber / mobile_number: the SMS number for that recipient
  *
  * Do NOT require FE to send the customer quotationId for OTP.
  * Which row(s) become visible is SPA state after verify succeeds.
  *
- * Recipients (must match FE lib/approval-otp-recipients.ts):
+ * Recipients for purpose accounts_profit_unlock only (other purposes still use HR):
  *   kamlesh  Kamlesh Sir  9269666646  (default)
  *   sunil    Sunil Sir    9251666646
- *   hr       HR           9251005610
+ *   mohan    Mohan Sir    7737015235
+ *
+ * Do not send this OTP to HR 9251005610. recipient "hr" is not used on Accounts.
+ * If recipient is "mohan", SMS 7737015235. Prefer mobileNumber on the body when present.
  *
  * OTP rules (same as approve / file_login_unlock):
  *   - Random 4 digits every send
@@ -133,6 +137,9 @@ function isAccountsProfitUnlockScope(quotationId: string, purpose: ApprovalOtpPu
  *     // existing: require quotation exists
  *   }
  *
+ *   // recipient for this purpose: kamlesh | sunil | mohan
+ *   // mohan → SMS 7737015235 (Mohan Sir). Ignore HR 9251005610.
+ *   // If body.mobileNumber / mobile_number is set, send to that number.
  *   // delete existing row for (quotationId, purpose)
  *   // insert otp, recipient_key, mobile, purpose, expires_at = now+30m
  *   // SMS with smsContextForPurpose(purpose)

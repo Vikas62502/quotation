@@ -4,15 +4,29 @@
  * BACKEND — Account Management Bank fees (loan / cash+loan)  (Oct 27 2026)
  * =============================================================================
  *
- * APPLY THIS. Persist `quotations.bank_fees` on PATCH payment-details and echo it
- * on every GET. Do NOT store this in localStorage — database is the source of truth.
+ * APPLY THIS. Persist `quotations.bank_fees` on PATCH payment-details AND on
+ * PUT/PATCH installments, then echo it on every GET.
+ *
+ * Dec 12 2026 live bug (HANDOFF §104 / REQUIRED §DI):
+ *   Manage → enter Bank fees → Submit → refresh shows the previous amount.
+ *   PUT /quotations/:id/installments returns 200 and drops bankFees.
+ *   GET does not echo bank_fees, so the next load is the old value.
  *
  * Frontend (shipped):
  *   Account Management → Manage (loan / cash+loan only)
- *     Bank fees input → PATCH payment-details { bankFees, bank_fees, remaining, paymentStatus }
- *     Submit installments also sends bankFees
+ *     Blur → PATCH payment-details { bankFees, bank_fees, replaceInstallments: false, remaining, paymentStatus }
+ *     Submit → installment body includes bankFees, THEN a second fee-only PATCH:
+ *       PATCH /quotations/:id/payment-details
+ *       PATCH /quotations/:id/bank-fees
+ *       PATCH /admin/quotations/:id/payment-details
+ *       PATCH /admin/quotations/:id/bank-fees
+ *     Office Outside: PATCH /admin/office-outside/:id/payment-details
+ *       (full submit body, then { bankFees, bank_fees, replaceInstallments: false })
  *   lib/api.ts → api.quotations.updateBankFees / updatePaymentDetails
+ *   This browser keeps a copy only until GET returns bankFees > 0.
+ *   Another login still needs the database column.
  *   Cash files: ignore / store 0
+ *   Explicit bankFees: 0 clears. Omitted field keeps the stored value.
  *
  * Auth: role `account-management` or `admin`; quotation must be `status = approved`.
  *
@@ -174,8 +188,9 @@ export function bankFeesToApiJson(q) {
  *     paymentStatus: feesPatch.paymentStatus,
  *   })
  *
- * GET approved list MUST include bankFees / bank_fees or Account Management
- * Remaining will jump back after refresh (SPA does not use localStorage).
+ * GET approved list MUST include bankFees / bank_fees.
+ * If GET returns 0 after Submit, refresh shows the previous amount.
+ * The browser copy is not the database.
  */
 export default {
   applyBankFeesFromPaymentDetailsBody,

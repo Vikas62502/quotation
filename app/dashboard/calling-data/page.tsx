@@ -113,6 +113,8 @@ type CallingLead = {
   uploadBatchId?: string
   uploadFileName?: string
   sourceType?: string
+  /** Create-custom-lead dropdown: social_media | reference | deepcall | whatsapp_ads */
+  leadSource?: string
   sheetSourceId?: string
   platform?: string
   campaignName?: string
@@ -450,6 +452,18 @@ function AnalyticsStat({
       {hint ? <p className="mt-0.5 text-[10px] text-muted-foreground leading-tight">{hint}</p> : null}
     </div>
   )
+}
+
+const CUSTOM_LEAD_SOURCE_OPTIONS = [
+  { value: "social_media", label: "Social Media" },
+  { value: "reference", label: "Reference" },
+  { value: "deepcall", label: "DeepCall" },
+  { value: "whatsapp_ads", label: "Whats app ads" },
+] as const
+
+function customLeadSourceLabel(value?: string | null) {
+  const key = String(value || "").trim().toLowerCase()
+  return CUSTOM_LEAD_SOURCE_OPTIONS.find((row) => row.value === key)?.label || ""
 }
 
 type HistorySourceFilter = "all" | "social" | "normal"
@@ -1090,6 +1104,7 @@ export default function CallingDataPage() {
     state: "",
     address: "",
     customerNote: "",
+    leadSource: "",
   })
   const isLeadSubmitting = (leadId?: string) => !!(leadId && submittingLeadMap[leadId])
 
@@ -1154,6 +1169,7 @@ export default function CallingDataPage() {
       state: "",
       address: "",
       customerNote: "",
+      leadSource: "",
     })
   }
 
@@ -1189,6 +1205,15 @@ export default function CallingDataPage() {
       })
       return
     }
+    const leadSource = customLeadForm.leadSource.trim()
+    if (!customLeadSourceLabel(leadSource)) {
+      toast({
+        title: "Lead source required",
+        description: "Choose Social Media, Reference, DeepCall, or Whats app ads.",
+        variant: "destructive",
+      })
+      return
+    }
 
     setIsCreatingCustomLead(true)
     try {
@@ -1205,6 +1230,7 @@ export default function CallingDataPage() {
             state: customLeadForm.state.trim() || undefined,
             address: customLeadForm.address.trim() || undefined,
             customerNote: customLeadForm.customerNote.trim() || undefined,
+            leadSource,
           })) as Record<string, unknown>
           const nestedData =
             response?.data && typeof response.data === "object" && !Array.isArray(response.data)
@@ -1240,6 +1266,7 @@ export default function CallingDataPage() {
           state: customLeadForm.state.trim() || "",
           address: customLeadForm.address.trim() || "",
           customerNote: customLeadForm.customerNote.trim() || "",
+          leadSource,
           assignedDealerId: currentDealerId,
           assignedDealerName:
             `${callingUser?.firstName || dealer?.firstName || ""} ${callingUser?.lastName || dealer?.lastName || ""}`.trim() ||
@@ -1257,6 +1284,7 @@ export default function CallingDataPage() {
           assignedDealerId: created.assignedDealerId || currentDealerId,
           status: created.status === "in_progress" ? "in_progress" : "assigned",
           sourceType: created.sourceType || "custom",
+          leadSource: created.leadSource || leadSource,
         }
       }
 
@@ -1452,6 +1480,7 @@ export default function CallingDataPage() {
           "",
       ).trim() || undefined,
       sourceType: String(source?.sourceType || source?.source_type || source?.upload?.sourceType || source?.upload?.source_type || "").trim() || undefined,
+      leadSource: String(source?.leadSource || source?.lead_source || "").trim() || undefined,
       sheetSourceId: String(source?.sheetSourceId || source?.sheet_source_id || "").trim() || undefined,
       platform: String(source?.platform || "").trim() || undefined,
       campaignName: String(source?.campaignName || source?.campaign_name || "").trim() || undefined,
@@ -5403,6 +5432,15 @@ export default function CallingDataPage() {
                 </div>
               ) : null}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                {customLeadSourceLabel(currentLead.leadSource) ? (
+                  <CurrentLeadField
+                    label="Lead source"
+                    icon={<Sparkles className="w-3 h-3" />}
+                    className={currentLeadFieldSurface}
+                  >
+                    {customLeadSourceLabel(currentLead.leadSource)}
+                  </CurrentLeadField>
+                ) : null}
                 <CurrentLeadField
                   label="Name"
                   icon={<User className="w-3 h-3" />}
@@ -6440,6 +6478,25 @@ export default function CallingDataPage() {
                 placeholder="Full name"
                 disabled={isCreatingCustomLead}
               />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="custom-lead-source">Lead source</Label>
+              <Select
+                value={customLeadForm.leadSource || undefined}
+                onValueChange={(value) => setCustomLeadForm((prev) => ({ ...prev, leadSource: value }))}
+                disabled={isCreatingCustomLead}
+              >
+                <SelectTrigger id="custom-lead-source">
+                  <SelectValue placeholder="Select lead source" />
+                </SelectTrigger>
+                <SelectContent>
+                  {CUSTOM_LEAD_SOURCE_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="custom-lead-mobile">Mobile</Label>

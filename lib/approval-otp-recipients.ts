@@ -28,6 +28,41 @@ export const APPROVAL_OTP_RECIPIENTS: Array<{
 
 export const DEFAULT_APPROVAL_OTP_RECIPIENT: ApprovalOtpRecipientKey = "kamlesh"
 
+/** Accounts Cost of site / Profit unlock only. Third option is Mohan Sir, not HR. */
+export type AccountsProfitOtpRecipientKey = "kamlesh" | "sunil" | "mohan"
+
+export const ACCOUNTS_PROFIT_OTP_RECIPIENTS: Array<{
+  key: AccountsProfitOtpRecipientKey
+  label: string
+  mobileNumber: string
+  hint?: string
+}> = [
+  {
+    key: "kamlesh",
+    label: "Kamlesh Sir",
+    mobileNumber: "9269666646",
+    hint: "Default",
+  },
+  {
+    key: "sunil",
+    label: "Sunil Sir",
+    mobileNumber: "9251666646",
+    hint: "If Kamlesh unavailable",
+  },
+  {
+    key: "mohan",
+    label: "Mohan Sir",
+    mobileNumber: "7737015235",
+  },
+]
+
+export function accountsProfitOtpRecipientLabel(
+  key: AccountsProfitOtpRecipientKey | string | undefined,
+): string {
+  const found = ACCOUNTS_PROFIT_OTP_RECIPIENTS.find((r) => r.key === key)
+  return found?.label || approvalOtpRecipientLabel(key)
+}
+
 export function approvalOtpRecipientLabel(key: ApprovalOtpRecipientKey | string | undefined): string {
   const found = APPROVAL_OTP_RECIPIENTS.find((r) => r.key === key)
   return found?.label || String(key || "").trim() || "—"

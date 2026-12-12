@@ -4,9 +4,9 @@
  * BACKEND — Dealer custom calling lead (manual / walk-in)  (Dec 3 2026)
  * =============================================================================
  * Frontend (Dealer → Calling Data):
- *   "Create custom lead" opens a form (name, mobile, K number, city, state,
- *   address, note). On save, FE calls createCustomCallingLead and shows the
- *   new lead on Current Lead (assigned to the logged-in dealer).
+ *   "Create custom lead" opens a form (name, lead source, mobile, K number,
+ *   city, state, address, note). On save, FE calls createCustomCallingLead and
+ *   shows the new lead on Current Lead (assigned to the logged-in dealer).
  *
  * Preferred route:
  *   POST /api/dealers/me/calling-queue/custom-leads
@@ -28,7 +28,12 @@
  *   customerNote? string
  *   altMobile?    string
  *   email?        string
+ *   leadSource    required dropdown (FE sends leadSource + lead_source):
+ *                   social_media | reference | deepcall | whatsapp_ads
+ *                   labels: Social Media, Reference, DeepCall, Whats app ads
  *   sourceType    "custom" (FE sends sourceType + source_type)
+ *                 Do NOT overwrite source_type with the dropdown. The dropdown
+ *                 is lead_source. source_type stays custom.
  *
  * Behavior:
  *   1. Validate name + mobile
@@ -36,27 +41,31 @@
  *        status = assigned | in_progress-ready
  *        assigned_dealer_id = current dealer
  *        source_type = 'custom'  (NOT social / google_sheet)
+ *        lead_source = body.leadSource || body.lead_source
+ *          one of: social_media | reference | deepcall | whatsapp_ads
  *        created_at / assigned_at = now
  *   3. Return the lead JSON in the same shape as GET calling-queue/current|next
  *      (id, name, mobile, kNumber, city, state, address, customerNote,
- *       assignedDealerId, status, sourceType, …)
+ *       assignedDealerId, status, sourceType, leadSource, lead_source, …)
  *
  * 200:
  *   { success: true, data: { lead: { … } } }
  *   or { lead: { … } } / { currentLead: { … } }
  *
- * 400: missing name/mobile, invalid mobile
+ * 400: missing name/mobile, invalid mobile, missing or unknown leadSource
  * 409: optional duplicate mobile already assigned to this dealer (or return existing)
  *
  * curl:
  *   curl -s -X POST http://localhost:3050/api/dealers/me/calling-queue/custom-leads \
  *     -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
- *     -d '{"name":"Walk-in Customer","mobile":"9876543210","city":"Jaipur","sourceType":"custom"}'
+ *     -d '{"name":"Walk-in Customer","mobile":"9876543210","city":"Jaipur","sourceType":"custom","leadSource":"deepcall","lead_source":"deepcall"}'
  *
  * Checklist
  * [ ] POST custom-leads creates assigned lead for JWT dealer
  * [ ] source_type = custom (shows as Calling data, not Social)
- * [ ] Appears on GET /dealers/me/calling-queue/current|next for that dealer
+ * [ ] lead_source stored and echoed (social_media | reference | deepcall | whatsapp_ads)
+ * [ ] Social Media dropdown does NOT set source_type to social
+ * [ ] Appears on GET /dealers/me/calling-queue/current|next for that dealer, with leadSource
  * [ ] Admin Calling Reports can see later actions on this lead
  * [ ] Restart API after deploy
  *

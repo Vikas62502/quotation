@@ -7556,7 +7556,7 @@ Installment Submit also includes `bankFees` + `remaining`. Office Outside: same 
 
 ### Must
 
-1. Persist `quotations.bank_fees`. Echo `bankFees` / `bank_fees` on GET list and GET by id. Do not rely on the SPA keeping this in localStorage.
+1. Persist `quotations.bank_fees`. Echo `bankFees` / `bank_fees` on GET list and GET by id. Dec 12: Submit still does not stick after refresh — **§DI**. This browser keeps a copy only until GET echoes `bankFees` > 0.
 2. Cash files: ignore / store 0.
 3. `paidAmount` = SUM(installment.paidAmount) — never add `bank_fees`.
 4. `remaining = subtotal − discountAmount − bankFees − paidAmount` (≥ 0).
@@ -7755,8 +7755,8 @@ Dealer Calling Data can create a walk-in / manual lead and call it immediately.
 
 ### Must
 
-1. `POST /api/dealers/me/calling-queue/custom-leads` — body `name`, `mobile` required; optional `kNumber`, `city`, `state`, `address`, `customerNote`.
-2. Assign to JWT dealer; `source_type = custom` (not social).
+1. `POST /api/dealers/me/calling-queue/custom-leads` — body `name`, `mobile`, and `leadSource` required; optional `kNumber`, `city`, `state`, `address`, `customerNote`. `leadSource` is `social_media`, `reference`, `deepcall`, or `whatsapp_ads` (also accept `lead_source`).
+2. Assign to JWT dealer; `source_type = custom` (not social). Store `lead_source` separately and echo `leadSource` / `lead_source` on GET current/next. Do not copy the dropdown into `source_type`.
 3. Echo lead on GET calling-queue current/next.
 4. Aliases: `/calling-leads/custom`, `/leads/custom`, `/calling-queue/leads`.
 
@@ -7875,7 +7875,7 @@ Honor `includeMedia=false` / `includeVisits=false`, lean list projection, always
 | Endpoints | Existing `POST /approval-otp/send` + `POST /approval-otp/verify` |
 | `purpose` / `otpPurpose` | `accounts_profit_unlock` |
 | `quotationId` | Sentinel **`ACCOUNTS-SITE-PROFIT`** — skip `quotations` FK |
-| Recipients | `kamlesh` `9269666646` · `sunil` `9251666646` · `hr` `9251005610` |
+| Recipients | This purpose only: `kamlesh` `9269666646` · `sunil` `9251666646` · `mohan` **`7737015235`** (Mohan Sir). Also read `mobileNumber` / `mobile_number`. Do **not** SMS HR `9251005610` for `accounts_profit_unlock`. Approve and file-login unlock still use `hr` |
 | OTP | 4 digits, 30 min, unique `(quotation_id, purpose)`, never echo digits |
 | SMS context | `accounts cost of site unlock` |
 | Auth | `account-management` \| `admin` \| `superadmin` |
@@ -7987,6 +7987,48 @@ Default is brand **JMP** and size **As per Set**. Polycab, 2mm, 4mm, or any cust
 | **E** | GET quotation and the admin list echo both camelCase and snake_case. Refresh of Polycab + 2mm must not come back as JMP + As per Set |
 
 **Copy-paste:** `BACKEND_EARTHING_WIRE.md`
+
+---
+
+## §DI — Bank fees must save on Submit — Dec 12 2026
+
+**Status: frontend shipped** — HANDOFF **§104** · `BACKEND_BANK_FEES.ts` · original **§BX**
+
+Live: Bank fees subtract in Account Management, Submit returns 200, refresh shows the previous amount (usually 0). `PUT /quotations/:id/installments` is not writing `bank_fees`, and GET does not echo it.
+
+| # | Deliverable |
+|---|-------------|
+| **A** | Column `quotations.bank_fees` `NUMERIC(14,2)` (MySQL `DECIMAL(14,2) NULL`). Office Outside uses the same column or `office_outside.bank_fees` |
+| **B** | `PUT`/`PATCH /quotations/:id/installments` persists `bankFees` / `bank_fees` from the Submit body. Do not drop the key as unknown |
+| **C** | Follow-up `PATCH /quotations/:id/payment-details` with `replaceInstallments: false` writes the same column and does not replace installment rows. Also accept `PATCH /quotations/:id/bank-fees`, `PATCH /admin/quotations/:id/payment-details`, `PATCH /admin/quotations/:id/bank-fees` |
+| **D** | `PATCH /admin/office-outside/:id/payment-details` persists the fee on the full Submit body and on the fee-only follow-up |
+| **E** | Cash → store 0. Explicit `bankFees: 0` clears. Omitted field keeps the stored value |
+| **F** | GET list, GET by id, account-management list, and Office Outside list echo `bankFees` and `bank_fees` even when `includeMedia=false` |
+| **G** | `remaining = max(0, subtotal − discountAmount − bankFees − SUM(paidAmount))`. Fee is not paid. Do not 400 when paid + fees equals subtotal |
+
+**Accept:** Enter ₹2,000, Submit, refresh. GET `bankFees` is 2000. Remaining is ₹2,000 lower. Paid is unchanged. A second browser shows ₹2,000.
+
+**Copy-paste:** `BACKEND_BANK_FEES.ts`
+
+---
+
+## §DJ — Custom calling lead source — Dec 12 2026
+
+**Status: frontend shipped** — HANDOFF **§105** · `BACKEND_DEALER_CUSTOM_CALLING_LEAD.ts` · original **§CJ**
+
+Create custom calling lead now requires a lead source. `source_type` stays `custom`.
+
+| # | Deliverable |
+|---|-------------|
+| **A** | Column `lead_source` varchar on the calling-lead row. Not the same column as `source_type` |
+| **B** | `POST /api/dealers/me/calling-queue/custom-leads` persists `leadSource` / `lead_source`. Same on aliases `/calling-leads/custom`, `/leads/custom`, `/calling-queue/leads` |
+| **C** | Allow only `social_media`, `reference`, `deepcall`, `whatsapp_ads`. Otherwise `400` |
+| **D** | `source_type` remains `custom`. Social Media in the dropdown must not mark the lead as a Google Sheet / social queue lead |
+| **E** | Echo `leadSource` and `lead_source` on the create response and on GET calling-queue `current` and `next` |
+
+**Accept:** Create with DeepCall. GET current returns `leadSource: "deepcall"` and `sourceType: "custom"`.
+
+**Copy-paste:** `BACKEND_DEALER_CUSTOM_CALLING_LEAD.ts`
 
 ---
 

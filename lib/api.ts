@@ -1196,7 +1196,10 @@ export const api = {
       customerNote?: string
       altMobile?: string
       email?: string
+      /** social_media | reference | deepcall | whatsapp_ads */
+      leadSource?: string
     }) => {
+      const leadSource = String(payload.leadSource || "").trim() || undefined
       const body = {
         name: String(payload.name || "").trim(),
         mobile: String(payload.mobile || "").trim(),
@@ -1209,6 +1212,8 @@ export const api = {
         customer_note: String(payload.customerNote || "").trim() || undefined,
         altMobile: String(payload.altMobile || "").trim() || undefined,
         email: String(payload.email || "").trim() || undefined,
+        leadSource,
+        lead_source: leadSource,
         sourceType: "custom",
         source_type: "custom",
         status: "assigned",
@@ -5641,7 +5646,7 @@ export const api = {
   approvalOtp: {
     send: async (payload: {
       quotationId: string
-      recipient?: "kamlesh" | "sunil" | "hr" | "assignee" | "visitor"
+      recipient?: "kamlesh" | "sunil" | "hr" | "mohan" | "assignee" | "visitor"
       purpose?:
         | "approve"
         | "file_login_unlock"
@@ -5652,7 +5657,8 @@ export const api = {
       /** `metering_step` / `installation_submit`: user (with Metering / Installation access) who receives the SMS. Server resolves the mobile from the user record. */
       recipientUserId?: string
       recipientUsername?: string
-      /** `visit_action`: visit being acted on (complete / reschedule / cancel…). OTP goes to the visit's visitor. */
+      /** Accounts profit unlock: Mohan Sir. Server should SMS this number when recipient is mohan. */
+      mobileNumber?: string
       visitId?: string
       visitAction?: string
       /** Human step label stored with the verification for the customer timeline ("Move to WCC Pending"). */
@@ -5664,6 +5670,9 @@ export const api = {
         body: {
           quotationId: payload.quotationId,
           recipient: toAssignee ? "assignee" : payload.recipient || "kamlesh",
+          ...(payload.mobileNumber
+            ? { mobileNumber: payload.mobileNumber, mobile_number: payload.mobileNumber }
+            : {}),
           ...(payload.stepLabel ? { stepLabel: payload.stepLabel, step_label: payload.stepLabel } : {}),
           ...(payload.visitId
             ? {

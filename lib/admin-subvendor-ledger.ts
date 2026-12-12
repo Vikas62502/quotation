@@ -14,6 +14,7 @@ export const LEDGER_AMOUNT_FIELDS = [
   "pi",
   "gstCharges",
   "others",
+  "accountExpenses",
 ] as const
 
 export type LedgerAmountField = (typeof LEDGER_AMOUNT_FIELDS)[number]
@@ -25,6 +26,7 @@ export const OFFICE_INSIDE_AMOUNT_FIELDS = [
   "fileCharges",
   "gstCharges",
   "others",
+  "accountExpenses",
 ] as const
 
 export type OfficeInsideAmountField = (typeof OFFICE_INSIDE_AMOUNT_FIELDS)[number]
@@ -75,6 +77,7 @@ export const LEDGER_FIELD_LABELS: Record<LedgerAmountField, string> = {
   pi: "PI",
   gstCharges: "GST charges",
   others: "Others",
+  accountExpenses: "Account expenses",
 }
 
 export function parseLedgerAmountInput(raw: string) {
@@ -114,14 +117,15 @@ function officeInsidePiAmount(amounts: Pick<SubvendorLedgerAmounts, "pi">): numb
   return Math.max(0, Math.round(Number(amounts.pi) || 0))
 }
 
-/** Subvendor / office-inside vendor cost of site = PI + file charges + GST + others. 0 when PI is 0. */
+/** Subvendor / office-inside vendor cost of site = PI + file charges + GST + personal expenses + account expenses. 0 when PI is 0. */
 export function officeInsideDeductedTotal(amounts: SubvendorLedgerAmounts): number {
   const pi = officeInsidePiAmount(amounts)
   if (pi <= 0) return 0
   const fileCharges = Math.max(0, Math.round(Number(amounts.fileCharges) || 0))
   const others = Math.max(0, Math.round(Number(amounts.others) || 0))
+  const accountExpenses = Math.max(0, Math.round(Number(amounts.accountExpenses) || 0))
   const gstCharges = officeInsideGstCharges(amounts.proposal ?? 0, pi)
-  return pi + fileCharges + gstCharges + others
+  return pi + fileCharges + gstCharges + others + accountExpenses
 }
 
 export function vendorSiteCost(amounts: SubvendorLedgerAmounts): number {
@@ -133,11 +137,14 @@ export function vendorSiteProfit(subtotal: number, amounts: SubvendorLedgerAmoun
   return Math.round(Math.max(0, Number(subtotal) || 0) - vendorSiteCost(amounts))
 }
 
-/** Table cost of site (Office Inside + other dealers) = PI + others. */
-export function normalVendorSiteCost(amounts: Pick<SubvendorLedgerAmounts, "pi" | "others">): number {
+/** Table cost of site = PI + personal expenses + account expenses. */
+export function normalVendorSiteCost(
+  amounts: Pick<SubvendorLedgerAmounts, "pi" | "others" | "accountExpenses">,
+): number {
   return (
     Math.max(0, Math.round(Number(amounts.pi) || 0)) +
-    Math.max(0, Math.round(Number(amounts.others) || 0))
+    Math.max(0, Math.round(Number(amounts.others) || 0)) +
+    Math.max(0, Math.round(Number(amounts.accountExpenses) || 0))
   )
 }
 
@@ -199,6 +206,7 @@ export function parseLedgerAmounts(raw: unknown): SubvendorLedgerAmounts {
   const pi = pickStoredAmount(row, ["pi", "piCharges", "pi_charges"])
   const gstCharges = pickStoredAmount(row, ["gstCharges", "gst_charges", "gst"])
   const others = pickStoredAmount(row, ["others", "otherCharges", "other_charges"])
+  const accountExpenses = pickStoredAmount(row, ["accountExpenses", "account_expenses"])
   if (loanAmount != null) next.loanAmount = loanAmount
   if (cashAmount != null) next.cashAmount = cashAmount
   if (receivedAmount != null) next.receivedAmount = receivedAmount
@@ -209,6 +217,7 @@ export function parseLedgerAmounts(raw: unknown): SubvendorLedgerAmounts {
   if (pi != null) next.pi = pi
   if (gstCharges != null) next.gstCharges = gstCharges
   if (others != null) next.others = others
+  if (accountExpenses != null) next.accountExpenses = accountExpenses
   return next
 }
 
@@ -444,5 +453,9 @@ export function ledgerPatchToApiBody(patch: SubvendorLedgerAmounts): Record<stri
     body.gst_charges = patch.gstCharges
   }
   if (patch.others != null) body.others = patch.others
+  if (patch.accountExpenses != null) {
+    body.accountExpenses = patch.accountExpenses
+    body.account_expenses = patch.accountExpenses
+  }
   return body
 }

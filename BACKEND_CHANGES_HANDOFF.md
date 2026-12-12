@@ -1,6 +1,6 @@
 # Backend changes handoff (May 2026)
 
-Action items for the backend team from recent frontend work. Full detail lives in `BACKEND_CHANGES_REQUIRED.md` (**§7.8**, **§7.9**, dealer calling queue **§E / §E.1 / §E.2 / §H / §J**, **§J.1**, **§X**, **§Z**). **Calling queue:** current lead until Submit — **§4.5.1** / **§E.1**; **reschedule 500** — **§4.5.2** / **§E.2**. **Calling Reports:** echo Social vs Calling data source — **§64** / **§BR**; Filter `source` / `connection` / `search` — **§65** / **§BS**. **Vendor Outside bill ₹0 → GST / profit / remaining ₹0** — **§66** / **§BT**. **Jaipur/Ajmer sheet + 10-min pull + 2-hour write-back** — **§67** / **§BU**. **Approve proposal amount (loan / cash+loan; cash = subtotal)** — **§68** / **§BV**. **Fast list GETs (`includeMedia=false`)** — **§69** / **§BW**. **Bank fees (loan / cash+loan; DB not localStorage)** — **§70** / **§BX**. **Approve proposal 400 even when filled** — **§71** / **§BY**. **SMS + approval email (proposal PDF)** — **§72** / **§BZ**. **Approval OTP + consent on file login** — **§73** / **§CA**. **Dealer Payments — all agent approved files** — **§74** / **§CB**. **Status timeline OTP approver name** — **§75** / **§CC**. **Dealer Payments remaining = Accounts** — **§76** / **§CD**. **Proposal PDF system Chrome (consent email)** — **§77** / **§CE**. **Dealer current quotation → Admin** — **§78** / **§CF**. **Consent email from Actions (Done / resend)** — **§79** / **§CG**. **HDGI structure** — **§80** / **§CH**. **File login unlock OTP** — **§81** / **§CI**. **Dealer custom calling lead** — **§82** / **§CJ**. **Calling Reports approved quotations** — **§83** / **§CK**. **Quotation Ad Source** — **§84** / **§CL**. **ACDB/DCDB catalog** — **§85** / **§CN**. **Admin load performance** — **§86** / **§CQ**. **Subvendor fileCostPerKw allow 0** — **§87** / **§CR**. **Accounts Expenses / cost of site addition** — **§88** / **§CS**. **Calling Submit → different next lead** — **§89** / **§CT**. Reference implementations: `BACKEND_ADMIN_QUOTATION_STATUS.ts` (HR uploads, `patchDealerCallingQueueAction`), `lib/quotation-pdf-display.ts` (PDF wording), `lib/calling-remark-payload.ts` (remark PATCH body), `lib/api.ts` (HR/admin calling-actions query params), `BACKEND_CALLING_SOCIAL_SOURCE.ts`, `lib/visit-report.ts` (admin visit list mapping).
+Action items for the backend team from recent frontend work. Full detail lives in `BACKEND_CHANGES_REQUIRED.md` (**§7.8**, **§7.9**, dealer calling queue **§E / §E.1 / §E.2 / §H / §J**, **§J.1**, **§X**, **§Z**). **Calling queue:** current lead until Submit — **§4.5.1** / **§E.1**; **reschedule 500** — **§4.5.2** / **§E.2**. **Calling Reports:** echo Social vs Calling data source — **§64** / **§BR**; Filter `source` / `connection` / `search` — **§65** / **§BS**. **Vendor Outside bill ₹0 → GST / profit / remaining ₹0** — **§66** / **§BT**. **Jaipur/Ajmer sheet + 10-min pull + 2-hour write-back** — **§67** / **§BU**. **Approve proposal amount (loan / cash+loan; cash = subtotal)** — **§68** / **§BV**. **Fast list GETs (`includeMedia=false`)** — **§69** / **§BW**. **Bank fees (loan / cash+loan; DB not localStorage)** — **§70** / **§BX**. **Bank fees Submit must persist (refresh)** — **§104** / **§DI**. **Custom calling lead source** — **§105** / **§DJ**. **Approve proposal 400 even when filled** — **§71** / **§BY**. **SMS + approval email (proposal PDF)** — **§72** / **§BZ**. **Approval OTP + consent on file login** — **§73** / **§CA**. **Dealer Payments — all agent approved files** — **§74** / **§CB**. **Status timeline OTP approver name** — **§75** / **§CC**. **Dealer Payments remaining = Accounts** — **§76** / **§CD**. **Proposal PDF system Chrome (consent email)** — **§77** / **§CE**. **Dealer current quotation → Admin** — **§78** / **§CF**. **Consent email from Actions (Done / resend)** — **§79** / **§CG**. **HDGI structure** — **§80** / **§CH**. **File login unlock OTP** — **§81** / **§CI**. **Dealer custom calling lead** — **§82** / **§CJ**. **Calling Reports approved quotations** — **§83** / **§CK**. **Quotation Ad Source** — **§84** / **§CL**. **ACDB/DCDB catalog** — **§85** / **§CN**. **Admin load performance** — **§86** / **§CQ**. **Subvendor fileCostPerKw allow 0** — **§87** / **§CR**. **Accounts Expenses / cost of site addition** — **§88** / **§CS**. **Calling Submit → different next lead** — **§89** / **§CT**. Reference implementations: `BACKEND_ADMIN_QUOTATION_STATUS.ts` (HR uploads, `patchDealerCallingQueueAction`), `lib/quotation-pdf-display.ts` (PDF wording), `lib/calling-remark-payload.ts` (remark PATCH body), `lib/api.ts` (HR/admin calling-actions query params), `BACKEND_CALLING_SOCIAL_SOURCE.ts`, `lib/visit-report.ts` (admin visit list mapping).
 
 ---
 
@@ -4681,7 +4681,7 @@ Existing: `range`, `startDate`, `endDate`, `fromDate`, `toDate`, `dealerId`, `pa
 
 ## 70. Account Management Bank fees — loan / cash+loan, persist on quotation (**§BX**) — Oct 30 2026
 
-**Frontend (shipped):** Account Management → Manage, **loan** and **cash+loan** only. Bank fees input subtracts from subtotal / remaining. **Paid stays SUM(installment.paidAmount)** — fees are not paid. File **Completes** when paid + bank fees (+ discount) covers subtotal. Session overlay until GET echoes; **no localStorage**.
+**Frontend (shipped):** Account Management → Manage, **loan** and **cash+loan** only. Bank fees input subtracts from subtotal / remaining. **Paid stays SUM(installment.paidAmount)** — fees are not paid. File **Completes** when paid + bank fees (+ discount) covers subtotal. Dec 12 follow-up: Submit must write the database — **§104** / **§DI**. This browser keeps a copy only until GET echoes `bankFees`.
 
 **Apply on live API (no new route required):**
 
@@ -4986,7 +4986,7 @@ inventorybackend is already patched — **redeploy** if live still rejects HDGI 
 
 ## 82. Dealer custom calling lead (**§CJ**) — Dec 3 2026
 
-**Frontend (shipped):** Dealer → Calling Data → **Create custom lead** (name, mobile, K number, city/state/address, note). Opens on Current Lead as Calling data (`sourceType: custom`).
+**Frontend (shipped):** Dealer → Calling Data → **Create custom lead** (name, **lead source**, mobile, K number, city/state/address, note). Lead source is required: Social Media, Reference, DeepCall, Whats app ads (`leadSource`: `social_media` | `reference` | `deepcall` | `whatsapp_ads`). Opens on Current Lead as Calling data (`sourceType: custom`). Persist and echo `leadSource` / `lead_source`. Do not replace `source_type = custom` with the dropdown value.
 
 **Backend (shipped on inventorybackend):**
 
@@ -5168,13 +5168,13 @@ inventorybackend is already patched — **redeploy** if live still rejects HDGI 
 
 ## 98. Accounts Cost of site / Profit unlock OTP (**§DC**) — Dec 10 2026
 
-**Frontend (shipped):** Accounts Payments — Cost of site / Profit blurred. **Unlock all** (toolbar) or **single unlock** (row / Manage unlock icon) → OTP to Kamlesh Sir / Sunil Sir / HR. After verify: all rows or one customer. Stays open while active; **1 min idle** (or Lock profit) re-locks. Excel masked for locked rows.
+**Frontend (shipped):** Accounts Payments — Cost of site / Profit blurred. **Unlock all** (toolbar) or **single unlock** (row / Manage unlock icon) → OTP to Kamlesh Sir / Sunil Sir / **Mohan Sir**. After verify: all rows or one customer. Stays open while active; **1 min idle** (or Lock profit) re-locks. Excel masked for locked rows. Approve and file-login OTP still use HR.
 
 **Backend (same for Unlock all and single unlock):**
 
 1. `purpose` / `otpPurpose` = `accounts_profit_unlock` on `POST /approval-otp/send` + `/verify`.
 2. `quotationId` = `ACCOUNTS-SITE-PROFIT` (sentinel — skip quotation FK). Do **not** require the customer QT/OO id on OTP.
-3. Recipients + phones same as approve OTP (Kamlesh / Sunil / HR).
+3. Recipients for this purpose only: `kamlesh` `9269666646`, `sunil` `9251666646`, `mohan` `7737015235`. FE also sends `mobileNumber`. SMS Mohan Sir at **7737015235**. Do not text HR `9251005610` for this purpose. Other purposes still use `hr`.
 4. 4-digit OTP, 30 min TTL, never return OTP digits.
 5. No new route for single vs all — SPA chooses which amounts to reveal after verify.
 6. **Dec 11:** ₹0 Cost of site and Profit are shown without OTP. Amounts **> ₹0** stay locked until the same verify. Accounts list/detail must keep echoing numeric cost of site and profit, including `0`. Do not omit, null, or mask zeros. No new route.
@@ -5275,3 +5275,45 @@ inventorybackend is already patched — **redeploy** if live still rejects HDGI 
 **Accept:** Change brand to Polycab and size to 2mm, save, refresh. GET still returns Polycab and 2mm. An untouched quotation is JMP + As per Set.
 
 **Copy-paste:** `BACKEND_EARTHING_WIRE.md` · REQUIRED **§DH**
+
+---
+
+## 104. Bank fees must save on Submit (**§DI**) — Dec 12 2026
+
+**Live bug:** Account Management → Manage, loan or cash+loan. The Bank fees field subtracts from the subtotal, but after **Submit** and a refresh the amount is the previous value (usually ₹0). Installment save returns 200 and does not store `bank_fees`. GET does not echo it.
+
+**Frontend (shipped):** Submit sends the fee on the installment body, then calls the fee-only patch so a successful installment route cannot drop it. This browser keeps the entered amount until GET returns `bankFees` > 0. Another login still needs the database. FE: `app/dashboard/account-management/page.tsx`, `lib/api.ts` `updatePaymentDetails` / `updateBankFees`.
+
+**Backend (must):**
+
+1. `quotations.bank_fees` (Office Outside: same column, or `office_outside.bank_fees`). See **§70** / **§BX** if the column is still missing.
+2. Persist `bankFees` / `bank_fees` on **both**:
+   - `PUT` or `PATCH /quotations/:id/installments` (Submit). Do not ignore the field because the route’s job is installments.
+   - `PATCH /quotations/:id/payment-details` with `replaceInstallments: false` (the follow-up). Do not wipe installment rows.
+   Also accept `PATCH /quotations/:id/bank-fees` and `PATCH /admin/quotations/:id/payment-details` and `PATCH /admin/quotations/:id/bank-fees`.
+3. Office Outside: `PATCH /admin/office-outside/:id/payment-details` stores the fee on the full Submit body and on the follow-up `{ bankFees, bank_fees, replaceInstallments: false }`.
+4. Cash files store **0**. A body that sends `bankFees: 0` clears the column. A body that omits the field keeps the stored value.
+5. GET quotation list, GET by id, account-management list, and Office Outside list echo `bankFees` and `bank_fees` with the stored number. `includeMedia=false` still includes it.
+6. Remaining stays `max(0, subtotal − discountAmount − bankFees − SUM(paidAmount))`. Do not add the fee to paid. Do not 400 when paid + fees equals subtotal.
+
+**Accept:** Enter ₹2,000 bank fees, Submit, refresh. GET returns `bankFees: 2000` and `bank_fees: 2000`. Remaining is ₹2,000 lower. Paid is unchanged. A second browser sees ₹2,000 without relying on the first browser.
+
+**Copy-paste:** `BACKEND_BANK_FEES.ts` · REQUIRED **§DI** · original **§70** / **§BX**
+
+---
+
+## 105. Custom calling lead — lead source dropdown (**§DJ**) — Dec 12 2026
+
+**Frontend (shipped):** Dealer → Calling Data → **Create custom lead**. **Lead source** is required. Options: Social Media, Reference, DeepCall, Whats app ads. FE: `app/dashboard/calling-data/page.tsx`, `lib/api.ts` `dealers.createCustomCallingLead`.
+
+**Backend (must):**
+
+1. On `hr_leads` / calling leads, store `lead_source` (varchar). Do not reuse `source_type` for this dropdown.
+2. `POST /api/dealers/me/calling-queue/custom-leads` (and aliases `/calling-leads/custom`, `/leads/custom`, `/calling-queue/leads`) accepts `leadSource` and `lead_source`.
+3. Allowed values only: `social_media`, `reference`, `deepcall`, `whatsapp_ads`. Missing or any other value → `400`.
+4. Keep `source_type = custom`. Do not set `source_type` to `social` or `social_media` when the dropdown is Social Media. Calling-queue priority and the Social vs Calling data filter stay unchanged.
+5. Echo `leadSource` and `lead_source` on the create response and on `GET /dealers/me/calling-queue/current` and `/next`. A refresh must still show the chosen source.
+
+**Accept:** Create a lead with DeepCall. Response and the next GET return `leadSource: "deepcall"` and `sourceType: "custom"`.
+
+**Copy-paste:** `BACKEND_DEALER_CUSTOM_CALLING_LEAD.ts` · REQUIRED **§DJ** · original **§82** / **§CJ**
