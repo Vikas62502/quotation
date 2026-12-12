@@ -4,6 +4,38 @@
  * BACKEND REFERENCE — Customer Journey (Calling Data → Final Confirmation)
  * =============================================================================
  *
+ * Dec 12 2026 (HANDOFF §107 / REQUIRED §DL):
+ *   Customer Journey lists only quotations with status "approved".
+ *   Calling Data and Calling Action stay Pending unless a calling-action
+ *   row matches that customer. The SPA does not invent a call from approval.
+ *
+ *   1. Quotation GET keeps status "approved" after approval.
+ *   2. GET calling-actions?search=<last10>&range=all&limit=200 returns only
+ *      that lead's actions (older months included). Do not ignore search.
+ *      Do not 400.
+ *   3. Each row: mobile, leadId, name, action, ISO actionAt, statusText.
+ *   4. Quotation stores calling_lead_id and echoes callingLeadId === leadId.
+ *   5. Approval must not hide or delete those calling-actions.
+ *
+ * Dec 12 2026 (HANDOFF §106 / REQUIRED §DK):
+ *   The Admin Customer Journey list is the full path plus filters
+ *   (date, dealer, source, connection, calling action, journey step).
+ *   The SPA merges GET calling-actions with the quotation list.
+ *   It does not mark a stage completed unless these fields are present.
+ *
+ *   1. Honour range=daily|weekly|monthly|last_month|all|custom plus
+ *      startDate, endDate, fromDate, toDate, page, limit, dealerId.
+ *      range=daily is Today. range=all is paginated history (pagination.total).
+ *   2. Every action row: id, leadId, mobile (from the lead), name, dealerId,
+ *      dealerName, action, ISO actionAt, statusText, statusCategory,
+ *      callRemark, sourceType.
+ *   3. quotations.calling_lead_id echoed as callingLeadId and calling_lead_id.
+ *   4. Quotation GET echoes status, installation status, metering status
+ *      (pending_metering | metering_in_progress | metering_approved |
+ *      meter_installation_pending | mco), final confirmation
+ *      (pending_baldev | baldev_approved | completed), and their timestamps.
+ *   5. One customer = one row. Match callingLeadId to leadId, else last-10 mobile.
+ *
  * Frontend (Aug 2026):
  *   - Admin: `/dashboard/admin` → tab **Customer Journey**
  *   - Dealer: `/dashboard/customer-journey`

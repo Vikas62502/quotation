@@ -26,7 +26,7 @@ import { PRICING_PDF_SCOPE_OPTIONS, type PricingPdfScope } from "@/lib/download-
 import { usePricingTables } from "@/lib/use-pricing-tables"
 import { Menu, Home, Users, FileText, LogOut, User, Shield, PhoneCall, Eye, ChevronDown, Wallet, Route, ClipboardList, Landmark } from "lucide-react"
 import { isQuotationAdminAccess } from "@/lib/admin-access"
-import { canOpenSection, getAccessOptions, resolveEffectiveAccess, type UserAccessKey } from "@/lib/user-access"
+import { canOpenSection, getAccessOptions, isAdminPanelSectionActive, resolveEffectiveAccess, type UserAccessKey } from "@/lib/user-access"
 import { cn } from "@/lib/utils"
 import { dealerNavButtonClass } from "@/lib/dealer-portal-ui"
 
@@ -41,6 +41,8 @@ const isQuotationAppPath = (pathname: string) =>
   pathname.startsWith("/dashboard/new-quotation")
 
 const isAccessSectionActive = (key: UserAccessKey, pathname: string) => {
+  const adminSection = isAdminPanelSectionActive(key, pathname)
+  if (adminSection != null) return adminSection
   if (key === "quotation") return isQuotationAppPath(pathname)
   if (key === "installation" || key === "metering") {
     if (key === "installation" && pathname.startsWith("/dashboard/installer")) return true

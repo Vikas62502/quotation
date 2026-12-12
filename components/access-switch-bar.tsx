@@ -14,6 +14,7 @@ import { SolarLogo } from "@/components/solar-logo"
 import { ChevronDown, LogOut } from "lucide-react"
 import {
   getAccessOptions,
+  isAdminPanelSectionActive,
   resolveEffectiveAccess,
   type UserAccessKey,
 } from "@/lib/user-access"

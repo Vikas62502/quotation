@@ -4,6 +4,11 @@
  * BACKEND — Dealer Office “Other expense”  (Dec 11 2026)
  * =============================================================================
  * HANDOFF §102 · REQUIRED §DG
+ * Dec 12 2026 (HANDOFF §108 / REQUIRED §DM):
+ *   Accounts → Expenses → tab "Vendor expenses" is THIS record
+ *   (dealer-office-other-expenses). It is not the Manage field labeled
+ *   Vendor expense (ledger others) and not Manage Others (accountExpenses).
+ *   Accounts → Expenses → tab "Office expenses" is site-addition only.
  *
  * Product rule
  *   There is NO dealer “Other expense” nav tab.

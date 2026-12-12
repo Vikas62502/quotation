@@ -392,8 +392,18 @@ export async function searchJourneyCallingActionsForAdmin(
   ]) {
     try {
       const response = await fetcher()
-      const found = normalizeJourneyCallingActions(response)
-      if (found.length > 0) return found
+  const found = normalizeJourneyCallingActions(response)
+  if (found.length === 0) continue
+  const searched = digits.length >= 8 ? digits.slice(-10) : ""
+  const usable = found.filter((row) => {
+    const key = journeyMobileKey(row.customerMobile)
+    if (!searched) return true
+    if (!key) return found.length <= 12
+    return journeyMobilesMatch(key, searched)
+  }).map((row) =>
+    searched && !journeyMobileKey(row.customerMobile) ? { ...row, customerMobile: searched } : row,
+  )
+  if (usable.length > 0) return usable
     } catch {
       // try next source
     }

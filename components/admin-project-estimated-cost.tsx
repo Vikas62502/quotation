@@ -948,9 +948,9 @@ export function AdminProjectEstimatedCost() {
               Load set rows
             </Button>
             <Button type="button" variant="outline" size="sm" className="h-9" onClick={reloadPricing}>
-              <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-              Refresh Price set
-            </Button>
+          <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+          Refresh Price set
+        </Button>
             <Button
               type="button"
               variant="outline"
@@ -962,7 +962,7 @@ export function AdminProjectEstimatedCost() {
               <Download className="mr-1.5 h-3.5 w-3.5" />
               Download PDF
             </Button>
-          </div>
+      </div>
           {selectedSetId ? (
             <p className="text-[11px] text-muted-foreground">
               Loaded{" "}
@@ -1744,7 +1744,7 @@ export function AdminProjectEstimatedCost() {
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
-                        </div>
+          </div>
                       </div>
                     </div>
                   ))
@@ -2031,18 +2031,18 @@ export function AdminProjectEstimatedCost() {
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>
-                          </div>
+          </div>
                         </div>
                       </div>
                     )
                   })
-                )}
+      )}
                 <div className="flex justify-end">
                   <Button type="button" size="sm" variant="secondary" onClick={addAccessoryRow}>
                     <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
                     Add row
                   </Button>
-                </div>
+    </div>
               </div>
             </AccordionContent>
           </AccordionItem>
@@ -2208,7 +2208,7 @@ function BrandSelect({
   const items =
     value && !options.some((name) => name === value) ? [value, ...options] : options
   if (items.length === 0) {
-    return (
+  return (
       <Input
         className="h-9"
         value={value}
@@ -2221,14 +2221,14 @@ function BrandSelect({
     <Select value={value || undefined} onValueChange={onChange}>
       <SelectTrigger className="h-9">
         <SelectValue placeholder="Select brand" />
-      </SelectTrigger>
+        </SelectTrigger>
       <SelectContent>
         {items.map((name) => (
           <SelectItem key={name} value={name}>
             {name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
   )
 }

@@ -81,6 +81,8 @@ import {
 } from "@/lib/consent-email-sent"
 import { isQuotationAdminAccess } from "@/lib/admin-access"
 import {
+  accessKeyForAdminPanelTab,
+  adminPanelTabForAccess,
   ASSIGNABLE_USER_ACCESS_OPTIONS,
   accessLabels,
   accessWithoutReportOnlyKeys,
@@ -1064,6 +1066,33 @@ type CallingActionRecord = {
   fromApprovedQuotation?: boolean
 }
 
+function mergeJourneyCallingActionRecords(
+  ...lists: CallingActionRecord[][]
+): CallingActionRecord[] {
+  const byId = new Map<string, CallingActionRecord>()
+  for (const list of lists) {
+    for (const action of list) {
+      const key =
+        action.id ||
+        `${action.leadId || ""}|${action.actionAt || ""}|${action.action || ""}|${action.customerMobile || ""}`
+      const existing = byId.get(key)
+      if (!existing) {
+        byId.set(key, action)
+        continue
+      }
+      byId.set(key, {
+        ...existing,
+        ...action,
+        customerMobile: action.customerMobile || existing.customerMobile,
+        statusText: action.statusText || existing.statusText,
+        callRemark: action.callRemark || existing.callRemark,
+        actionAt: action.actionAt || existing.actionAt,
+      })
+    }
+  }
+  return [...byId.values()]
+}
+
 type CallingReportSourceFilter = "all" | "social" | "normal"
 
 function callingReportSourceLabel(item: CallingActionRecord) {
@@ -1797,6 +1826,26 @@ function limitedAdminAccessView(
   }
   if (tab === "visitor-reports") return { key: "visitor_reports", title: "Visitor Reports" }
   if (tab === "banking") return { key: "banking", title: "Banking" }
+  const sectionKey = accessKeyForAdminPanelTab(tab)
+  if (sectionKey) {
+    const title =
+      sectionKey === "admin_quotations"
+        ? "Quotations"
+        : sectionKey === "project_estimated_cost"
+          ? "Project Estimated Cost"
+          : sectionKey === "pi_upload"
+            ? "PI Upload"
+            : sectionKey === "customer_journey"
+              ? "Customer Journey"
+              : sectionKey === "customers"
+                ? "Customers"
+                : sectionKey === "meta_lead_ads"
+                  ? "Meta Lead Ads"
+                  : sectionKey === "catalog"
+                    ? "Catalog"
+                    : "Subvendor"
+    return { key: sectionKey, title }
+  }
   return { key: "calling_reports", title: "Calling Reports" }
 }
 
@@ -2810,6 +2859,9 @@ export default function AdminPanelPage() {
   }, [useApi, isAuthenticated])
 
   const journeyCallingActionsRequestRef = useRef(0)
+  const journeyEnrichRequestRef = useRef(0)
+  const journeyEnrichTriedRef = useRef(new Set<string>())
+  const journeyEnrichExtraRef = useRef<CallingActionRecord[]>([])
   const journeySearchFetchRef = useRef(0)
   const journeySearchTimerRef = useRef<number | undefined>(undefined)
   const [journeyDateFilter, setJourneyDateFilter] = useState<JourneyDateRangeFilter>("today")
@@ -2869,7 +2921,9 @@ export default function AdminPanelPage() {
               dealerName: `${fallbackDealer.firstName || ""} ${fallbackDealer.lastName || ""}`.trim(),
             }
           })
-          setJourneyCallingActions(withDealerName as CallingActionRecord[])
+          setJourneyCallingActions(
+            mergeJourneyCallingActionRecords(withDealerName as CallingActionRecord[], journeyEnrichExtraRef.current),
+          )
           if (!done && withDealerName.length > 0) {
             setIsJourneyCallingActionsLoading(false)
           }
@@ -2889,7 +2943,9 @@ export default function AdminPanelPage() {
         }
       })
 
-      setJourneyCallingActions(withDealerName as CallingActionRecord[])
+      setJourneyCallingActions(
+        mergeJourneyCallingActionRecords(withDealerName as CallingActionRecord[], journeyEnrichExtraRef.current),
+      )
       setIsJourneyCallingActionsLoading(false)
     } catch (error) {
       if (requestId !== journeyCallingActionsRequestRef.current) return
@@ -3008,9 +3064,11 @@ export default function AdminPanelPage() {
     if (
       reportTabFromUrl === "calling-reports" ||
       reportTabFromUrl === "visitor-reports" ||
-      reportTabFromUrl === "banking"
+      reportTabFromUrl === "banking" ||
+      accessKeyForAdminPanelTab(reportTabFromUrl)
     ) {
       setActiveTab(reportTabFromUrl)
+      if (reportTabFromUrl === "quotations") setOperationalTab("all")
       return
     }
     if (reportTabFromUrl === "installation" || reportTabFromUrl === "metering") {
@@ -3027,6 +3085,11 @@ export default function AdminPanelPage() {
     if (access.includes("banking")) allowed.push("banking")
     if (access.includes("installation") || access.includes("metering") || role === "installer" || role === "metering") {
       allowed.push("quotations")
+    }
+    if (access.includes("admin_quotations") && !allowed.includes("quotations")) allowed.push("quotations")
+    for (const key of access) {
+      const tab = adminPanelTabForAccess(key)
+      if (tab && tab !== "quotations" && !allowed.includes(tab)) allowed.push(tab)
     }
     if (allowed.length === 0) return
     if (reportTabFromUrl === "installation" || reportTabFromUrl === "metering") {
@@ -3078,6 +3141,65 @@ export default function AdminPanelPage() {
     if (activeTab !== "customer-journey") return
     void loadJourneyCallingActions()
   }, [isAuthenticated, useApi, activeTab, loadJourneyCallingActions])
+
+  useEffect(() => {
+    if (!isAuthenticated || !useApi) return
+    if (activeTab !== "customer-journey") return
+    if (isJourneyCallingActionsLoading) return
+    if (quotations.length === 0) return
+
+    const approved = quotations.filter((q) => String(q.status || "").toLowerCase() === "approved")
+    const known = mergeJourneyCallingActionRecords(journeyCallingActions, journeyEnrichExtraRef.current)
+    let cancelled = false
+
+    void (async () => {
+      const { journeyMobileKey, mobilesNeedingCallingEnrichment, searchJourneyCallingActionsForAdmin } =
+        await import("@/lib/full-customer-journey").then(async (journey) => {
+          const actions = await import("@/lib/journey-calling-actions")
+          return {
+            journeyMobileKey: actions.journeyMobileKey,
+            mobilesNeedingCallingEnrichment: journey.mobilesNeedingCallingEnrichment,
+            searchJourneyCallingActionsForAdmin: actions.searchJourneyCallingActionsForAdmin,
+          }
+        })
+      if (cancelled) return
+      const missing = mobilesNeedingCallingEnrichment(approved, known, 400).filter(
+        (mobile) => !journeyEnrichTriedRef.current.has(mobile),
+      )
+      if (missing.length === 0) return
+      for (const mobile of missing) journeyEnrichTriedRef.current.add(mobile)
+
+      const requestId = ++journeyEnrichRequestRef.current
+      let cursor = 0
+      const workers = Array.from({ length: 4 }, async () => {
+        while (cursor < missing.length) {
+          const mobile = missing[cursor]
+          cursor += 1
+          const found = await searchJourneyCallingActionsForAdmin(mobile)
+          if (cancelled || requestId !== journeyEnrichRequestRef.current || found.length === 0) continue
+          const usable = found.filter((row) => {
+            const key = journeyMobileKey(row.customerMobile)
+            if (!key) return found.length <= 12
+            return key === mobile || key.endsWith(mobile) || mobile.endsWith(key)
+          }) as CallingActionRecord[]
+          if (usable.length === 0) continue
+          journeyEnrichExtraRef.current = mergeJourneyCallingActionRecords(journeyEnrichExtraRef.current, usable)
+          setJourneyCallingActions((prev) => mergeJourneyCallingActionRecords(prev, usable))
+        }
+      })
+      await Promise.all(workers)
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [
+    isAuthenticated,
+    useApi,
+    activeTab,
+    isJourneyCallingActionsLoading,
+    quotations,
+  ])
 
   useEffect(() => {
     setOperationalProgressTab(operationalTab === "installation" || operationalTab === "metering" ? "pending" : "all")
@@ -3584,7 +3706,15 @@ export default function AdminPanelPage() {
           // Progressive list: paint page 1 ASAP, then pull remaining pages sequentially.
           // Avoids waiting on the full catalog before the Quotations table is usable.
           const listResult = await fetchAllPaginatedQuotationListPages(
-            (page, limit) => api.admin.quotations.getAll({ page, limit }),
+            (page, limit) =>
+              api.admin.quotations.getAll({
+                page,
+                limit,
+                // View-only Quotations: approved + pending_for_login only (not unapproved Pending).
+                ...(reportsOnlyAccess
+                  ? { status: "approved_or_pending_login" }
+                  : { includePending: true }),
+              }),
             {
               pageSize: 250,
               shouldCancel: isStale,
@@ -5290,6 +5420,16 @@ export default function AdminPanelPage() {
     const matchesAdSource = quotationMatchesAdSourceFilter(q, filterAdSource, quotationAdSourceLookups)
     const normalizedStatus = String(q.status || "pending").toLowerCase()
     const normalizedFileLogin = String(q.fileLoginStatus || "unset").toLowerCase()
+    // View-only Quotations: only approved/completed or Pending for login (hide unapproved Pending).
+    if (
+      reportsOnlyAccess &&
+      operationalTab === "all" &&
+      normalizedStatus !== "approved" &&
+      normalizedStatus !== "completed" &&
+      normalizedFileLogin !== "pending_for_login"
+    ) {
+      return false
+    }
     // Prefer file-login payment/bank (dealer Send for login) over approve-time fields.
     const normalizedPaymentType = String(
       (q as any).filePaymentType || (q as any).paymentType || q.paymentMode || "",
@@ -10593,8 +10733,8 @@ export default function AdminPanelPage() {
               quotations={quotations}
               callingActions={journeyCallingActions}
               title="Customer Journey"
-              description="Stores and shows the full path: Calling Data → Calling Action → Quotation → Admin Approval → Installation → Metering → Final Confirmation. Expand a row for the timeline. Loads 20 rows at a time — scroll for more. Defaults to Today."
-              emptyMessage="No journey records yet for this date filter. Try All time, or wait for calling actions and quotations."
+              description="Approved quotations only. Full path: Calling Data → Calling Action → Quotation → Admin Approval → Installation → Metering → Final Confirmation. Expand a row for the timeline. Loads 20 rows at a time — scroll for more. Defaults to Today."
+              emptyMessage="No approved quotation journeys for this date filter. Try All time."
               showDealerDetails
               dealers={activeDealers.map((d) => ({
                 id: d.id,
@@ -17386,8 +17526,9 @@ export default function AdminPanelPage() {
               <div className="space-y-2 rounded-lg border border-border/70 p-3">
                 <Label className="text-base font-semibold">Dashboard access *</Label>
                 <p className="text-xs text-muted-foreground">
-                  Check dashboards to open after login. Accounts, Banking, Installation, Metering, and Final confirmation
-                  include field read/write and &quot;Which to access&quot; on the same row. Visitor Reports and Calling
+                  Check dashboards to open after login. Accounts, Banking, Installation, Metering, Final confirmation,
+                  Quotations, Project Estimated Cost, PI Upload, and the other admin sections include field read/write
+                  and &quot;Which to access&quot; on the same row. Visitor Reports and Calling
                   Reports are always <span className="font-medium">Read only</span> with the same &quot;Which to
                   access&quot; / Selected one controls. Dealer is checkbox only — dealers always get full access when
                   that box is checked.
@@ -17924,6 +18065,14 @@ export default function AdminPanelPage() {
                       delete (next as any).visitor_reports
                       delete (next as any).calling_reports
                       delete (next as any).banking
+                      delete (next as any).admin_quotations
+                      delete (next as any).project_estimated_cost
+                      delete (next as any).pi_upload
+                      delete (next as any).customer_journey
+                      delete (next as any).customers
+                      delete (next as any).meta_lead_ads
+                      delete (next as any).catalog
+                      delete (next as any).subvendor
                       return next
                     }
 

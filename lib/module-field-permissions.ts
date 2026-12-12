@@ -14,6 +14,32 @@ export type WorkflowModuleKey =
   | "final_confirmation"
   | "visitor_reports"
   | "calling_reports"
+  | "admin_quotations"
+  | "project_estimated_cost"
+  | "pi_upload"
+  | "customer_journey"
+  | "customers"
+  | "meta_lead_ads"
+  | "catalog"
+  | "subvendor"
+
+export const WORKFLOW_MODULE_KEYS: readonly WorkflowModuleKey[] = [
+  "accounts",
+  "banking",
+  "installation",
+  "metering",
+  "final_confirmation",
+  "visitor_reports",
+  "calling_reports",
+  "admin_quotations",
+  "project_estimated_cost",
+  "pi_upload",
+  "customer_journey",
+  "customers",
+  "meta_lead_ads",
+  "catalog",
+  "subvendor",
+]
 
 export type ModulePermissionScope =
   | "everyone"
@@ -77,6 +103,14 @@ export const WORKFLOW_MODULE_LABELS: Record<WorkflowModuleKey, string> = {
   final_confirmation: "Final confirmation",
   visitor_reports: "Visitor Reports",
   calling_reports: "Calling Reports",
+  admin_quotations: "Quotations",
+  project_estimated_cost: "Project Estimated Cost",
+  pi_upload: "PI Upload",
+  customer_journey: "Customer Journey",
+  customers: "Customers",
+  meta_lead_ads: "Meta Lead Ads",
+  catalog: "Catalog",
+  subvendor: "Subvendor",
 }
 
 export const DEFAULT_MODULE_PERMISSION: ModulePermissionRule = {
@@ -143,6 +177,19 @@ export function normalizeModuleFieldPermissions(raw: unknown): ModuleFieldPermis
   if (o.visitorReports != null) out.visitor_reports = normalizeModulePermissionRule(o.visitorReports)
   if (o.calling_reports != null) out.calling_reports = normalizeModulePermissionRule(o.calling_reports)
   if (o.callingReports != null) out.calling_reports = normalizeModulePermissionRule(o.callingReports)
+  if (o.admin_quotations != null) out.admin_quotations = normalizeModulePermissionRule(o.admin_quotations)
+  if (o.adminQuotations != null) out.admin_quotations = normalizeModulePermissionRule(o.adminQuotations)
+  if (o.project_estimated_cost != null) out.project_estimated_cost = normalizeModulePermissionRule(o.project_estimated_cost)
+  if (o.projectEstimatedCost != null) out.project_estimated_cost = normalizeModulePermissionRule(o.projectEstimatedCost)
+  if (o.pi_upload != null) out.pi_upload = normalizeModulePermissionRule(o.pi_upload)
+  if (o.piUpload != null) out.pi_upload = normalizeModulePermissionRule(o.piUpload)
+  if (o.customer_journey != null) out.customer_journey = normalizeModulePermissionRule(o.customer_journey)
+  if (o.customerJourney != null) out.customer_journey = normalizeModulePermissionRule(o.customerJourney)
+  if (o.customers != null) out.customers = normalizeModulePermissionRule(o.customers)
+  if (o.meta_lead_ads != null) out.meta_lead_ads = normalizeModulePermissionRule(o.meta_lead_ads)
+  if (o.metaLeadAds != null) out.meta_lead_ads = normalizeModulePermissionRule(o.metaLeadAds)
+  if (o.catalog != null) out.catalog = normalizeModulePermissionRule(o.catalog)
+  if (o.subvendor != null) out.subvendor = normalizeModulePermissionRule(o.subvendor)
 
   // Reports are always view-only — never persist write.
   for (const key of ALWAYS_READ_ONLY_WORKFLOW_MODULES) {
@@ -265,15 +312,7 @@ export function syncModuleFieldPermissionsWithAccess(
         .replace(/[\s-]+/g, "_"),
     ),
   )
-  const modules: WorkflowModuleKey[] = [
-    "accounts",
-    "banking",
-    "installation",
-    "metering",
-    "final_confirmation",
-    "visitor_reports",
-    "calling_reports",
-  ]
+  const modules: WorkflowModuleKey[] = [...WORKFLOW_MODULE_KEYS]
   const next: ModuleFieldPermissions = { ...(permissions || {}) }
   for (const mod of modules) {
     const hasAccess = accessSet.has(mod)

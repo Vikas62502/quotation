@@ -15,6 +15,14 @@ export type UserAccessKey =
   | "visitor"
   | "visitor_reports"
   | "calling_reports"
+  | "admin_quotations"
+  | "project_estimated_cost"
+  | "pi_upload"
+  | "customer_journey"
+  | "customers"
+  | "meta_lead_ads"
+  | "catalog"
+  | "subvendor"
 
 export type UserAccessOption = {
   key: UserAccessKey
@@ -90,9 +98,88 @@ export const USER_ACCESS_OPTIONS: UserAccessOption[] = [
     description: "View-only calling action reports",
     href: "/dashboard/admin?tab=calling-reports",
   },
+  {
+    key: "admin_quotations",
+    label: "Quotations",
+    description: "Admin quotations list",
+    href: "/dashboard/admin?tab=quotations",
+  },
+  {
+    key: "project_estimated_cost",
+    label: "Project Estimated Cost",
+    description: "Project estimated cost",
+    href: "/dashboard/admin?tab=project-estimated-cost",
+  },
+  {
+    key: "pi_upload",
+    label: "PI Upload",
+    description: "PI upload under project estimated cost",
+    href: "/dashboard/admin?tab=pi-upload",
+  },
+  {
+    key: "customer_journey",
+    label: "Customer Journey",
+    description: "Customer journey",
+    href: "/dashboard/admin?tab=customer-journey",
+  },
+  {
+    key: "customers",
+    label: "Customers",
+    description: "Customer list",
+    href: "/dashboard/admin?tab=customers",
+  },
+  {
+    key: "meta_lead_ads",
+    label: "Meta Lead Ads",
+    description: "Meta lead ads",
+    href: "/dashboard/admin?tab=meta-lead-ads",
+  },
+  {
+    key: "catalog",
+    label: "Catalog",
+    description: "Products, price set, and system pricing",
+    href: "/dashboard/admin?tab=catalog",
+  },
+  {
+    key: "subvendor",
+    label: "Subvendor",
+    description: "Subvendor",
+    href: "/dashboard/admin?tab=subvendor",
+  },
 ]
 
-/** Admin → Users create/edit checkboxes. Admin access is not granted from this form. */
+/** Admin panel tabs granted from Dashboard access (More menu sections). */
+const ADMIN_PANEL_TAB_ACCESS: Record<string, UserAccessKey> = {
+  quotations: "admin_quotations",
+  "project-estimated-cost": "project_estimated_cost",
+  "pi-upload": "pi_upload",
+  "customer-journey": "customer_journey",
+  customers: "customers",
+  "meta-lead-ads": "meta_lead_ads",
+  catalog: "catalog",
+  subvendor: "subvendor",
+}
+
+export function adminPanelTabForAccess(key: UserAccessKey): string | null {
+  for (const [tab, accessKey] of Object.entries(ADMIN_PANEL_TAB_ACCESS)) {
+    if (accessKey === key) return tab
+  }
+  return null
+}
+
+export function accessKeyForAdminPanelTab(tab: string): UserAccessKey | null {
+  return ADMIN_PANEL_TAB_ACCESS[tab] || null
+}
+
+/** Null when this key is not an admin-panel section. */
+export function isAdminPanelSectionActive(key: UserAccessKey, pathname: string): boolean | null {
+  const tab = adminPanelTabForAccess(key)
+  if (!tab) return null
+  if (!pathname.startsWith("/dashboard/admin")) return false
+  if (typeof window === "undefined") return false
+  return new URLSearchParams(window.location.search).get("tab") === tab
+}
+
 export const ASSIGNABLE_USER_ACCESS_OPTIONS: UserAccessOption[] = USER_ACCESS_OPTIONS.filter(
   (option) => option.key !== "admin",
 )
@@ -112,6 +199,14 @@ const PRIMARY_ROLE_PRIORITY: UserAccessKey[] = [
   "visitor",
   "visitor_reports",
   "calling_reports",
+  "admin_quotations",
+  "project_estimated_cost",
+  "pi_upload",
+  "customer_journey",
+  "customers",
+  "meta_lead_ads",
+  "catalog",
+  "subvendor",
   "quotation",
 ]
 
@@ -150,8 +245,26 @@ export function normalizeAccessList(raw: unknown): UserAccessKey[] {
                 : key === "visitor_report" || key === "visitorreports" || key === "visitor_reports_tab"
                   ? "visitor_reports"
                   : key === "calling_report" || key === "callingreports" || key === "calling_reports_tab"
-                    ? "calling_reports"
-                    : key
+                  ? "calling_reports"
+                  : key === "project_estimation_cost" ||
+                      key === "project_estimated_cost" ||
+                      key === "projectestimatedcost"
+                    ? "project_estimated_cost"
+                    : key === "pi_upload" || key === "piupload" || key === "pi_uploads"
+                      ? "pi_upload"
+                      : key === "admin_quotations" || key === "admin_quotation"
+                        ? "admin_quotations"
+                        : key === "customer_journey" || key === "customerjourney"
+                          ? "customer_journey"
+                          : key === "meta_lead_ads" || key === "metaleadads" || key === "meta_leads"
+                            ? "meta_lead_ads"
+                            : key === "sub_vendor" || key === "subvendor"
+                              ? "subvendor"
+                              : key === "customers"
+                                ? "customers"
+                                : key === "catalog"
+                                  ? "catalog"
+                                  : key
     if (!ACCESS_SET.has(mapped) || seen.has(mapped)) continue
     seen.add(mapped)
     out.push(mapped as UserAccessKey)
@@ -164,6 +277,14 @@ export const REPORT_ONLY_ACCESS_KEYS: readonly UserAccessKey[] = [
   "visitor_reports",
   "calling_reports",
   "banking",
+  "admin_quotations",
+  "project_estimated_cost",
+  "pi_upload",
+  "customer_journey",
+  "customers",
+  "meta_lead_ads",
+  "catalog",
+  "subvendor",
 ]
 
 /** Access safe to send when the live API has not shipped report keys yet. */

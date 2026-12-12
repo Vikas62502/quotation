@@ -21,14 +21,13 @@ import { formatYmdLocal } from "@/lib/calling-report-date-range"
 import { formatPersonName } from "@/lib/name-display"
 import { cn } from "@/lib/utils"
 import {
-  getJourneyDateRangeBounds,
   matchesJourneyDateRangeFilter,
   type JourneyDateRangeFilter,
   type JourneyStageStatus,
 } from "@/lib/customer-journey"
 import {
   buildFullCustomerJourneyRows,
-  formatFullJourneyStageLabel,
+  fullJourneyStageBadgeText,
   formatJourneyStageDateTime,
   FULL_JOURNEY_STAGE_LABELS,
   matchesFullJourneyDateRange,
@@ -37,6 +36,9 @@ import {
   matchesJourneyConnectionFilter,
   matchesJourneyDealerFilter,
   matchesJourneyOutcomeFilter,
+  matchesJourneyStepFilter,
+  JOURNEY_STEP_FILTER_LABELS,
+  timelineForFullJourneyRow,
   rowHasCallingData,
   rowHasSocialMediaCalling,
   type FullCustomerJourneyRow,
@@ -45,6 +47,7 @@ import {
   type JourneyCallingSourceFilter,
   type JourneyConnectionFilter,
   type JourneyOutcomeFilter,
+  type JourneyStepFilter,
 } from "@/lib/full-customer-journey"
 import {
   CALLING_CONNECTION_LABELS,
@@ -112,6 +115,30 @@ const STAGE_ORDER: FullJourneyStageKey[] = [
   "finalConfirmation",
 ]
 
+function JourneyTimeline({ row }: { row: FullCustomerJourneyRow }) {
+  const events = useMemo(() => timelineForFullJourneyRow(row), [row])
+  return (
+    <div className="rounded-xl border border-dashed border-teal-200 bg-gradient-to-b from-white to-teal-50/50 px-3 py-2 space-y-2">
+      <p className="text-xs font-medium text-teal-900/80">Stored journey timeline</p>
+      {events.length === 0 ? (
+        <p className="text-xs text-muted-foreground">No timeline events yet.</p>
+      ) : (
+        <ol className="space-y-2">
+          {events.map((event) => (
+            <li key={event.id} className="flex gap-2 text-xs">
+              <span className="shrink-0 w-36 text-teal-700/70">{new Date(event.at).toLocaleString()}</span>
+              <div className="min-w-0">
+                <p className="font-medium text-slate-900">{event.label}</p>
+                {event.detail ? <p className="text-muted-foreground break-words">{event.detail}</p> : null}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  )
+}
+
 type JourneyDealerOption = {
   id: string
   label: string
@@ -151,7 +178,7 @@ export function FullCustomerJourneyPanel({
   quotations,
   callingActions,
   title = "Customer Journey",
-  description = "Full path from Calling Data → Calling Action → Quotation → Final Confirmation.",
+  description = "Approved quotations only. Full path from Calling Data → Calling Action → Quotation → Final Confirmation.",
   emptyMessage = "No customer journey records found.",
   maxHeightClassName = "max-h-[640px]",
   showDealerDetails = false,
@@ -170,6 +197,7 @@ export function FullCustomerJourneyPanel({
   const [callingSourceFilter, setCallingSourceFilter] = useState<JourneyCallingSourceFilter>("all")
   const [connectionFilter, setConnectionFilter] = useState<JourneyConnectionFilter>("all")
   const [outcomeFilter, setOutcomeFilter] = useState<JourneyOutcomeFilter>("all")
+  const [stepFilter, setStepFilter] = useState<JourneyStepFilter>("all")
   const [dealerFilter, setDealerFilter] = useState("all")
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -212,30 +240,26 @@ export function FullCustomerJourneyPanel({
     return quotations.filter((q) => matchesJourneyDateRangeFilter(q, dateFilter, customFromDate, customToDate))
   }, [quotations, dateFilter, customFromDate, customToDate])
 
-  const scopedCallingActions = useMemo(() => {
-    if (dateFilter === "all") return callingActions
-    const bounds = getJourneyDateRangeBounds(dateFilter, customFromDate, customToDate)
-    if (!bounds) return callingActions
-    return callingActions.filter((action) => {
-      const d = action.actionAt ? new Date(action.actionAt) : null
-      if (!d || Number.isNaN(d.getTime())) return false
-      return d.getTime() >= bounds.start.getTime() && d.getTime() <= bounds.end.getTime()
-    })
-  }, [callingActions, dateFilter, customFromDate, customToDate])
+  // Keep every call on the customer. The date filter chooses which quotations show,
+  // and must not hide a call that happened on another day.
+  const scopedCallingActions = callingActions
 
-  const baseRows = useMemo(() => {
+  const mergedRows = useMemo(() => {
     return buildFullCustomerJourneyRows({
       quotations: scopedQuotations,
       callingActions: scopedCallingActions,
     })
+  }, [scopedQuotations, scopedCallingActions])
+
+  const rowsBeforeStep = useMemo(() => {
+    return mergedRows
       .filter((row) => matchesFullJourneyDateRange(row, dateFilter, customFromDate, customToDate))
       .filter((row) => matchesJourneyConnectionFilter(row, connectionFilter))
       .filter((row) => matchesJourneyOutcomeFilter(row, outcomeFilter))
       .filter((row) => matchesJourneyDealerFilter(row, dealerFilter))
       .filter((row) => matchesFullJourneySearch(row, searchTerm))
   }, [
-    scopedQuotations,
-    scopedCallingActions,
+    mergedRows,
     searchTerm,
     dateFilter,
     customFromDate,
@@ -245,11 +269,15 @@ export function FullCustomerJourneyPanel({
     dealerFilter,
   ])
 
+  const baseRows = useMemo(() => {
+    return rowsBeforeStep.filter((row) => matchesJourneyStepFilter(row, stepFilter))
+  }, [rowsBeforeStep, stepFilter])
+
   const sourceCounts = useMemo(() => {
     let social = 0
     let calling = 0
     let quotationOnly = 0
-    for (const row of baseRows) {
+    for (const row of rowsBeforeStep) {
       if (!rowHasCallingData(row)) {
         quotationOnly += 1
       } else if (rowHasSocialMediaCalling(row)) {
@@ -259,12 +287,12 @@ export function FullCustomerJourneyPanel({
       }
     }
     return {
-      all: baseRows.length,
+      all: rowsBeforeStep.length,
       social,
       calling,
       quotationOnly,
     }
-  }, [baseRows])
+  }, [rowsBeforeStep])
 
   const rows = useMemo(() => {
     return baseRows.filter((row) => matchesJourneyCallingSourceFilter(row, callingSourceFilter))
@@ -279,6 +307,7 @@ export function FullCustomerJourneyPanel({
     connectionFilter,
     outcomeFilter,
     dealerFilter,
+    stepFilter,
     rows.length,
     rows[0]?.id ?? "",
   ].join("|")
@@ -303,6 +332,7 @@ export function FullCustomerJourneyPanel({
     connectionFilter !== "all" ||
     outcomeFilter !== "all" ||
     dealerFilter !== "all" ||
+    stepFilter !== "all" ||
     Boolean(searchTerm.trim())
 
   const hasModalFilters =
@@ -310,7 +340,8 @@ export function FullCustomerJourneyPanel({
     callingSourceFilter !== "all" ||
     connectionFilter !== "all" ||
     outcomeFilter !== "all" ||
-    dealerFilter !== "all"
+    dealerFilter !== "all" ||
+    stepFilter !== "all"
 
   const activeModalFilterCount = [
     dateFilter !== "all",
@@ -318,6 +349,7 @@ export function FullCustomerJourneyPanel({
     connectionFilter !== "all",
     outcomeFilter !== "all",
     dealerFilter !== "all",
+    stepFilter !== "all",
   ].filter(Boolean).length
 
   const clearFilters = () => {
@@ -328,6 +360,7 @@ export function FullCustomerJourneyPanel({
     setCallingSourceFilter("all")
     setConnectionFilter("all")
     setOutcomeFilter("all")
+    setStepFilter("all")
     setDealerFilter("all")
   }
 
@@ -338,6 +371,7 @@ export function FullCustomerJourneyPanel({
     setCallingSourceFilter("all")
     setConnectionFilter("all")
     setOutcomeFilter("all")
+    setStepFilter("all")
     setDealerFilter("all")
   }
 
@@ -534,6 +568,11 @@ export function FullCustomerJourneyPanel({
                   {CALLING_SUMMARY_BUCKET_LABELS[outcomeFilter]}
                 </Badge>
               ) : null}
+              {stepFilter !== "all" ? (
+                <Badge variant="outline" className="text-xs font-normal border-teal-200 bg-teal-50 text-teal-900">
+                  Step: {JOURNEY_STEP_FILTER_LABELS[stepFilter]}
+                </Badge>
+              ) : null}
               <Button type="button" variant="link" className="h-auto p-0 text-xs text-teal-700" onClick={clearModalFilters}>
                 Reset to Today
               </Button>
@@ -546,8 +585,8 @@ export function FullCustomerJourneyPanel({
             <DialogHeader>
               <DialogTitle>Customer Journey Filters</DialogTitle>
               <DialogDescription>
-                Filter by date, dealer, calling source, connection, and calling action. Lists load 20 rows at a
-                time — scroll for more.
+                Filter the full path: date, dealer, source, connection, calling action, and the current journey step.
+                Lists load 20 rows at a time — scroll for more.
               </DialogDescription>
             </DialogHeader>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
@@ -636,6 +675,21 @@ export function FullCustomerJourneyPanel({
                 </Select>
               </div>
               <div className="space-y-1 sm:col-span-2">
+                <Label className="text-xs text-muted-foreground">Journey step</Label>
+                <Select value={stepFilter} onValueChange={(v) => setStepFilter(v as JourneyStepFilter)}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Journey step" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(Object.keys(JOURNEY_STEP_FILTER_LABELS) as JourneyStepFilter[]).map((key) => (
+                      <SelectItem key={key} value={key}>
+                        {JOURNEY_STEP_FILTER_LABELS[key]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1 sm:col-span-2">
                 <Label className="text-xs text-muted-foreground">Calling action</Label>
                 <Select
                   value={outcomeFilter}
@@ -669,8 +723,19 @@ export function FullCustomerJourneyPanel({
           <p className="text-sm text-teal-900/70">Loading customer journey…</p>
         ) : rows.length === 0 ? (
           <div className="text-sm text-teal-900/70 space-y-2 rounded-2xl border border-dashed border-teal-200 bg-gradient-to-b from-white to-teal-50/40 px-4 py-8 text-center">
-            <p>{emptyMessage}</p>
-            {hasActiveFilters ? (
+            {stepFilter !== "all" && rowsBeforeStep.length > 0 ? (
+              <p>
+                {rowsBeforeStep.length.toLocaleString("en-IN")} journeys are loaded. None are on{" "}
+                {JOURNEY_STEP_FILTER_LABELS[stepFilter]}.
+              </p>
+            ) : (
+              <p>{emptyMessage}</p>
+            )}
+            {stepFilter !== "all" && rowsBeforeStep.length > 0 ? (
+              <Button type="button" variant="link" className="h-auto p-0 text-teal-700" onClick={() => setStepFilter("all")}>
+                Show all journeys
+              </Button>
+            ) : hasActiveFilters ? (
               <Button type="button" variant="link" className="h-auto p-0 text-teal-700" onClick={clearFilters}>
                 Reset to Today
               </Button>
@@ -776,8 +841,8 @@ export function FullCustomerJourneyPanel({
                         <span className="text-[10px] text-muted-foreground leading-tight">
                           {FULL_JOURNEY_STAGE_LABELS[key]}
                         </span>
-                        <Badge className={cn("text-[10px] w-fit", statusBadgeClass(row.stages[key]))}>
-                          {formatFullJourneyStageLabel(row.stages[key], key)}
+                        <Badge className={cn("text-[10px] w-fit max-w-full whitespace-normal text-left leading-tight", statusBadgeClass(row.stages[key]))}>
+                          {fullJourneyStageBadgeText(row, key)}
                         </Badge>
                         <span
                           className="text-[10px] text-muted-foreground leading-snug break-words"
@@ -790,28 +855,7 @@ export function FullCustomerJourneyPanel({
                   </div>
 
                   {expanded ? (
-                    <div className="rounded-xl border border-dashed border-teal-200 bg-gradient-to-b from-white to-teal-50/50 px-3 py-2 space-y-2">
-                      <p className="text-xs font-medium text-teal-900/80">Stored journey timeline</p>
-                      {row.timeline.length === 0 ? (
-                        <p className="text-xs text-muted-foreground">No timeline events yet.</p>
-                      ) : (
-                        <ol className="space-y-2">
-                          {row.timeline.map((event) => (
-                            <li key={event.id} className="flex gap-2 text-xs">
-                              <span className="shrink-0 w-36 text-teal-700/70">
-                                {new Date(event.at).toLocaleString()}
-                              </span>
-                              <div className="min-w-0">
-                                <p className="font-medium text-slate-900">{event.label}</p>
-                                {event.detail ? (
-                                  <p className="text-muted-foreground break-words">{event.detail}</p>
-                                ) : null}
-                              </div>
-                            </li>
-                          ))}
-                        </ol>
-                      )}
-                    </div>
+                    <JourneyTimeline row={row} />
                   ) : null}
                 </div>
               )

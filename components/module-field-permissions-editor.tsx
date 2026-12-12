@@ -7,6 +7,7 @@ import {
   getScopeOptionsForModule,
   isAlwaysReadOnlyWorkflowModule,
   OFFICE_LOCATIONS,
+  WORKFLOW_MODULE_KEYS,
   normalizeModulePermissionScope,
   type ModuleFieldPermissions,
   type ModulePermissionLevel,

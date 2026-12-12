@@ -8032,3 +8032,63 @@ Create custom calling lead now requires a lead source. `source_type` stays `cust
 
 ---
 
+## §DK — Customer Journey complete flow — Dec 12 2026
+
+**Status: frontend shipped** — HANDOFF **§106** · `BACKEND_CUSTOMER_JOURNEY.ts` · original **§32** / **§43**
+
+The screen merges calling-actions and quotations. A stage stays Pending when the API omits the match fields or the workflow status.
+
+| # | Deliverable |
+|---|-------------|
+| **A** | `GET /api/admin/calling-actions` and dealer `/dealers/me/calling-actions` honour `range`, `startDate`, `endDate`, `fromDate`, `toDate`, `page`, `limit`, `dealerId`. Paginate `range=all` with `pagination.total` |
+| **B** | Each action echoes `id`, `leadId`, `mobile`, `name`, `dealerId`, `dealerName`, `action`, ISO `actionAt`, `statusText`, `statusCategory`, `callRemark`, `sourceType` |
+| **C** | Quotation stores and echoes `callingLeadId` / `calling_lead_id` and `customer.mobile` |
+| **D** | Quotation list/detail echoes `status`, installation status, metering status, and final-confirmation status with timestamps |
+| **E** | Join on `callingLeadId` or last-10 mobile so one customer is one journey |
+
+**Accept:** Interested call + quotation + approval shows Calling Data, Calling Action, Quotation, and Admin Approval completed. Later steps match Installation / Metering / Final Confirmation. Journey step filter can select Quotation.
+
+**Copy-paste:** `BACKEND_CUSTOMER_JOURNEY.ts`
+
+---
+
+## §DL — Customer Journey approved only + calling history — Dec 12 2026
+
+**Status: frontend shipped** — HANDOFF **§107** · `BACKEND_CUSTOMER_JOURNEY.ts`
+
+The list is approved quotations only. Calling stages render only when a calling-action row matches.
+
+| # | Deliverable |
+|---|-------------|
+| **A** | Quotation GET keeps `status: "approved"` after approval. Pending and rejected are not returned as approved |
+| **B** | `GET /api/admin/calling-actions?search=<last10>&range=all&limit=200` (and `/dealers/me/calling-actions`) returns only that mobile’s actions, including older months. `search` is applied. Response is 200, not 400 |
+| **C** | Each matched row has `mobile`, `leadId`, `name`, non-empty `action`, ISO `actionAt`, and `statusText` |
+| **D** | `calling_lead_id` is stored at quotation create and echoed as `callingLeadId`. It equals the action `leadId` |
+| **E** | Approval does not delete or filter out that lead’s calling-actions |
+
+**Accept:** Approved customer with a saved call shows Calling Data and Calling Action. Approved customer with no call stays Pending on those stages. Pending quotations are absent. Mobile search does not return unrelated rows.
+
+**Copy-paste:** `BACKEND_CUSTOMER_JOURNEY.ts`
+
+---
+
+## §DM — Accounts Vendor expense, Others, and two Expenses tabs — Dec 12 2026
+
+**Status: frontend shipped** — HANDOFF **§108** · `BACKEND_DEALER_OFFICE_OTHER_EXPENSES.ts` · `BACKEND_SITE_ADDITION_EXPENSES.ts`
+
+Four amounts. Do not merge them because the labels changed.
+
+| # | Deliverable |
+|---|-------------|
+| **A** | Ledger `others` / `other_charges` is Manage **Vendor expense**. Ledger `accountExpenses` / `account_expenses` is Manage **Others**. Save and GET both. Others is not dropped |
+| **B** | Cost of site vendor = PI + file + GST + `others` + approved office site-addition + `accountExpenses`. Table cost of site = PI + `others` + approved office site-addition + `accountExpenses` |
+| **C** | Expenses → **Vendor expenses** is `dealer-office-other-expenses` only (`office_inside`). Approved total adds to profit. It does not write `others`, `accountExpenses`, or site-addition |
+| **D** | Expenses → **Office expenses** is site-addition stages `visitor`, `installation`, `metering`, `final_confirmation`. Approved total adds to cost of site. It is not Vendor expenses and not `accountExpenses` |
+| **E** | Each tab’s list returns only its own rows |
+
+**Accept:** Vendor expense ₹500 and Others ₹200 both survive refresh. A Dealer Office row is only on Vendor expenses and increases profit. An approved visitor row is only on Office expenses and increases cost of site.
+
+**Copy-paste:** `BACKEND_DEALER_OFFICE_OTHER_EXPENSES.ts` · `BACKEND_SITE_ADDITION_EXPENSES.ts`
+
+---
+

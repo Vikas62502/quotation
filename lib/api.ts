@@ -4556,6 +4556,7 @@ export const api = {
         params?: {
           page?: number
           limit?: number
+          /** approved_or_pending_login = approved/completed OR fileLogin pending_for_login */
           status?: string
           search?: string
           startDate?: string
@@ -4563,6 +4564,8 @@ export const api = {
           dealerId?: string
           includeMedia?: boolean
           includeVisits?: boolean
+          /** Full Admin Pending approve queue (default for admin). */
+          includePending?: boolean
         },
         options?: { suppressErrorLog?: boolean },
       ) => {

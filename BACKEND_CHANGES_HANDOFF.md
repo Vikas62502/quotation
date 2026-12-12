@@ -1,6 +1,6 @@
 # Backend changes handoff (May 2026)
 
-Action items for the backend team from recent frontend work. Full detail lives in `BACKEND_CHANGES_REQUIRED.md` (**§7.8**, **§7.9**, dealer calling queue **§E / §E.1 / §E.2 / §H / §J**, **§J.1**, **§X**, **§Z**). **Calling queue:** current lead until Submit — **§4.5.1** / **§E.1**; **reschedule 500** — **§4.5.2** / **§E.2**. **Calling Reports:** echo Social vs Calling data source — **§64** / **§BR**; Filter `source` / `connection` / `search` — **§65** / **§BS**. **Vendor Outside bill ₹0 → GST / profit / remaining ₹0** — **§66** / **§BT**. **Jaipur/Ajmer sheet + 10-min pull + 2-hour write-back** — **§67** / **§BU**. **Approve proposal amount (loan / cash+loan; cash = subtotal)** — **§68** / **§BV**. **Fast list GETs (`includeMedia=false`)** — **§69** / **§BW**. **Bank fees (loan / cash+loan; DB not localStorage)** — **§70** / **§BX**. **Bank fees Submit must persist (refresh)** — **§104** / **§DI**. **Custom calling lead source** — **§105** / **§DJ**. **Approve proposal 400 even when filled** — **§71** / **§BY**. **SMS + approval email (proposal PDF)** — **§72** / **§BZ**. **Approval OTP + consent on file login** — **§73** / **§CA**. **Dealer Payments — all agent approved files** — **§74** / **§CB**. **Status timeline OTP approver name** — **§75** / **§CC**. **Dealer Payments remaining = Accounts** — **§76** / **§CD**. **Proposal PDF system Chrome (consent email)** — **§77** / **§CE**. **Dealer current quotation → Admin** — **§78** / **§CF**. **Consent email from Actions (Done / resend)** — **§79** / **§CG**. **HDGI structure** — **§80** / **§CH**. **File login unlock OTP** — **§81** / **§CI**. **Dealer custom calling lead** — **§82** / **§CJ**. **Calling Reports approved quotations** — **§83** / **§CK**. **Quotation Ad Source** — **§84** / **§CL**. **ACDB/DCDB catalog** — **§85** / **§CN**. **Admin load performance** — **§86** / **§CQ**. **Subvendor fileCostPerKw allow 0** — **§87** / **§CR**. **Accounts Expenses / cost of site addition** — **§88** / **§CS**. **Calling Submit → different next lead** — **§89** / **§CT**. Reference implementations: `BACKEND_ADMIN_QUOTATION_STATUS.ts` (HR uploads, `patchDealerCallingQueueAction`), `lib/quotation-pdf-display.ts` (PDF wording), `lib/calling-remark-payload.ts` (remark PATCH body), `lib/api.ts` (HR/admin calling-actions query params), `BACKEND_CALLING_SOCIAL_SOURCE.ts`, `lib/visit-report.ts` (admin visit list mapping).
+Action items for the backend team from recent frontend work. Full detail lives in `BACKEND_CHANGES_REQUIRED.md` (**§7.8**, **§7.9**, dealer calling queue **§E / §E.1 / §E.2 / §H / §J**, **§J.1**, **§X**, **§Z**). **Calling queue:** current lead until Submit — **§4.5.1** / **§E.1**; **reschedule 500** — **§4.5.2** / **§E.2**. **Calling Reports:** echo Social vs Calling data source — **§64** / **§BR**; Filter `source` / `connection` / `search` — **§65** / **§BS**. **Vendor Outside bill ₹0 → GST / profit / remaining ₹0** — **§66** / **§BT**. **Jaipur/Ajmer sheet + 10-min pull + 2-hour write-back** — **§67** / **§BU**. **Approve proposal amount (loan / cash+loan; cash = subtotal)** — **§68** / **§BV**. **Fast list GETs (`includeMedia=false`)** — **§69** / **§BW**. **Bank fees (loan / cash+loan; DB not localStorage)** — **§70** / **§BX**. **Bank fees Submit must persist (refresh)** — **§104** / **§DI**. **Custom calling lead source** — **§105** / **§DJ**. **Customer Journey complete flow** — **§106** / **§DK**. **Customer Journey approved only + calling history** — **§107** / **§DL**. **Accounts Vendor expenses and Others** — **§108** / **§DM**. **Approve proposal 400 even when filled** — **§71** / **§BY**. **SMS + approval email (proposal PDF)** — **§72** / **§BZ**. **Approval OTP + consent on file login** — **§73** / **§CA**. **Dealer Payments — all agent approved files** — **§74** / **§CB**. **Status timeline OTP approver name** — **§75** / **§CC**. **Dealer Payments remaining = Accounts** — **§76** / **§CD**. **Proposal PDF system Chrome (consent email)** — **§77** / **§CE**. **Dealer current quotation → Admin** — **§78** / **§CF**. **Consent email from Actions (Done / resend)** — **§79** / **§CG**. **HDGI structure** — **§80** / **§CH**. **File login unlock OTP** — **§81** / **§CI**. **Dealer custom calling lead** — **§82** / **§CJ**. **Calling Reports approved quotations** — **§83** / **§CK**. **Quotation Ad Source** — **§84** / **§CL**. **ACDB/DCDB catalog** — **§85** / **§CN**. **Admin load performance** — **§86** / **§CQ**. **Subvendor fileCostPerKw allow 0** — **§87** / **§CR**. **Accounts Expenses / cost of site addition** — **§88** / **§CS**. **Calling Submit → different next lead** — **§89** / **§CT**. Reference implementations: `BACKEND_ADMIN_QUOTATION_STATUS.ts` (HR uploads, `patchDealerCallingQueueAction`), `lib/quotation-pdf-display.ts` (PDF wording), `lib/calling-remark-payload.ts` (remark PATCH body), `lib/api.ts` (HR/admin calling-actions query params), `BACKEND_CALLING_SOCIAL_SOURCE.ts`, `lib/visit-report.ts` (admin visit list mapping).
 
 ---
 
@@ -5317,3 +5317,57 @@ inventorybackend is already patched — **redeploy** if live still rejects HDGI 
 **Accept:** Create a lead with DeepCall. Response and the next GET return `leadSource: "deepcall"` and `sourceType: "custom"`.
 
 **Copy-paste:** `BACKEND_DEALER_CUSTOM_CALLING_LEAD.ts` · REQUIRED **§DJ** · original **§82** / **§CJ**
+
+---
+
+## 106. Customer Journey — complete flow + filters (**§DK**) — Dec 12 2026
+
+**Frontend (shipped):** Admin → Customer Journey. One row per customer: Calling Data → Calling Action → Quotation → Admin Approval → Installation → Metering → Final Confirmation. Filters: date, dealer, source, connection, calling action, and **Journey step**. FE merges calling-actions with quotations. It does not invent a completed stage. FE: `lib/full-customer-journey.ts`, `lib/journey-calling-actions.ts`, `components/full-customer-journey-panel.tsx`.
+
+**Backend (must):**
+
+1. `GET /api/admin/calling-actions` (aliases `/admin/calling-queue/actions`, `/admin/leads/actions`, and dealer `/dealers/me/calling-actions`) honours `range` (`daily` | `weekly` | `monthly` | `last_month` | `all` | `custom`), `startDate`, `endDate`, `fromDate`, `toDate`, `page`, `limit`, and `dealerId`. `range=daily` is Today. `range=all` is the full history, paginated, with `pagination.total`. Do not return an unbounded payload and do not drop older rows.
+2. Every action row includes `id`, `leadId`, `mobile` (joined from the lead), `name`, `dealerId`, `dealerName`, `action`, ISO `actionAt`, `statusText`, `statusCategory`, `callRemark`, and `sourceType` / `source_type` (social sheet vs calling data). `statusText` is the saved outcome (`Interested`, `Already Installed Solar`, `Follow-up Required`, …).
+3. Quotation create from Calling Data stores `calling_lead_id`. List and detail GET echo `callingLeadId` and `calling_lead_id`, plus `customer.mobile`.
+4. The same quotation GET echoes the workflow the later stages read: `status` (`approved`), installation status, metering status (`pending_metering`, `metering_in_progress`, `metering_approved`, `meter_installation_pending`, `mco`), and final confirmation (`pending_baldev`, `baldev_approved`, `completed`), with the matching timestamps.
+5. Match key is `callingLeadId === leadId`, else the last 10 digits of mobile. One customer must not come back as a calling-only row and a separate quotation-only row.
+
+**Accept:** Call a lead, submit **Interested**, create the quotation, approve it. Customer Journey shows Calling Data and Calling Action completed with dates, Quotation completed, Admin Approval completed, and Installation / Metering / Final Confirmation at the real workflow status. Journey step **Quotation** lists that customer. Today does not return all-time rows.
+
+**Copy-paste:** `BACKEND_CUSTOMER_JOURNEY.ts` · REQUIRED **§DK** · original HANDOFF **§32** / **§43**
+
+---
+
+## 107. Customer Journey — approved quotations, and calling when it was performed (**§DL**) — Dec 12 2026
+
+**Frontend (shipped):** Admin and dealer Customer Journey list **only** `quotation.status === "approved"`. Pending and rejected quotations are not rows. Calling Data and Calling Action stay Pending until a real calling-action row matches that approved customer (`callingLeadId` or last-10 mobile). A saved call (including Not Connected and Already Installed Solar) fills both stages. FE does not invent a call from the approval. After the bulk list, FE calls `GET .../calling-actions?search=<last10>&range=all&limit=200` for approved mobiles that did not match. FE: `lib/full-customer-journey.ts`, `lib/journey-calling-actions.ts`.
+
+**Backend (must):**
+
+1. Quotation list and detail keep `status: "approved"` after approval. Do not replace it with installation or metering status. Pending and rejected stay those values.
+2. `GET /api/admin/calling-actions` and `GET /api/dealers/me/calling-actions` with `search` set to a 10-digit mobile and `range=all` return **only** that lead’s actions, including calls from earlier months. Do not ignore `search` and do not return 400.
+3. Those rows include `mobile` (lead mobile), `leadId`, `name`, `action` (not blank, not only `start`), ISO `actionAt`, and `statusText` of the outcome the dealer submitted.
+4. Quotation create from Calling Data stores `calling_lead_id` and GET echoes `callingLeadId`. The action’s `leadId` equals that id.
+5. Approving a quotation must not delete or hide that lead’s calling-actions.
+
+**Accept:** An approved file whose dealer submitted a call shows Calling Data and Calling Action completed, with the outcome and `actionAt`. An approved file with no call stays Pending on those two stages. A pending quotation does not appear. `search=9950956916&range=all` returns that customer’s actions, not the whole table.
+
+**Copy-paste:** `BACKEND_CUSTOMER_JOURNEY.ts` · REQUIRED **§DL**
+
+---
+
+## 108. Accounts — Vendor expense, Others, and two Expenses tabs (**§DM**) — Dec 12 2026
+
+**Frontend (shipped):** Account Management → Manage → Accounts amounts labels the ledger field `others` as **Vendor expense**. The ledger field `accountExpenses` is labeled **Others** and is the last amount, after Bank fees. Account Management → Expenses has two tabs. **Vendor expenses** is Dealer Office other-expense rows (added to profit, not cost of site). **Office expenses** is Visitor, Installation, Metering, and Final confirmation site-addition rows (added to cost of site after approval). These four things stay separate. FE: `app/dashboard/account-management/page.tsx`, `lib/admin-subvendor-ledger.ts`.
+
+**Backend (must):**
+
+1. Ledger save and GET keep `others` / `other_charges` and `accountExpenses` / `account_expenses` as two numbers. `others` is Manage **Vendor expense**. `accountExpenses` is Manage **Others**. Do not copy one into the other. Do not drop `accountExpenses` because the label changed.
+2. Cost of site vendor still includes both: PI + file charges + GST + `others` + approved office site-addition + `accountExpenses`. Table cost of site is PI + `others` + approved office site-addition + `accountExpenses`.
+3. `POST /quotations/:id/dealer-office-other-expenses` remains the **Vendor expenses** tab. Only `office_inside`. Approval adds `dealerOfficeOtherExpenseTotal` to profit and does not write `others`, `accountExpenses`, or site-addition.
+4. `POST /quotations/:id/site-addition-expenses` for `visitor`, `installation`, `metering`, and `final_confirmation` remains the **Office expenses** tab. Approved totals add to cost of site. They are not Vendor expenses and they are not ledger `accountExpenses`.
+5. A list for one tab must not include the other tab’s rows.
+
+**Accept:** Enter Vendor expense ₹500 and Others ₹200, refresh Manage, both amounts are still there, Others still last. A Dealer Office expense appears only under Expenses → Vendor expenses and increases profit. A visitor expense appears only under Expenses → Office expenses and, once approved, increases cost of site.
+
+**Copy-paste:** `BACKEND_DEALER_OFFICE_OTHER_EXPENSES.ts` · `BACKEND_SITE_ADDITION_EXPENSES.ts` · REQUIRED **§DM** · earlier **§102** / **§DG** and **§88** / **§CS**

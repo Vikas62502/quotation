@@ -209,19 +209,14 @@ export function resolveFullJourneyStageDates(
   actions: JourneyCallingAction[],
   quotation?: Quotation,
 ): Partial<Record<FullJourneyStageKey, string>> {
-  const sortedActions = [...actions].sort((a, b) => actionTimeMs(a.actionAt) - actionTimeMs(b.actionAt))
-  const connectedActions = sortedActions.filter((item) => {
-    const action = String(item.action || "")
-      .toLowerCase()
-      .trim()
-    if (action === "start") return false
-    return classifyCallingConnection(item) === "connected"
-  })
-  const interestedConnected = connectedActions.filter(
+  const sortedActions = meaningfulCallingActions(actions).sort(
+    (a, b) => actionTimeMs(a.actionAt) - actionTimeMs(b.actionAt),
+  )
+  const interestedConnected = sortedActions.filter(
     (item) => classifyCallingActionSummaryBucket(item) === "interested",
   )
-  const firstConnected = connectedActions[0]
-  const latestConnected = connectedActions[connectedActions.length - 1]
+  const firstConnected = sortedActions[0]
+  const latestConnected = sortedActions[sortedActions.length - 1]
 
   const quotationDate = firstTruthyIso(
     quotation?.createdAt,
@@ -364,14 +359,12 @@ function hasCalledConnectedInterested(actions: JourneyCallingAction[]): boolean 
   })
 }
 
-/** True when dealer actually connected with the customer (not unanswered / start-only). */
-function hasConnectedCallingAction(actions: JourneyCallingAction[]): boolean {
-  return actions.some((item) => {
+function meaningfulCallingActions(actions: JourneyCallingAction[]): JourneyCallingAction[] {
+  return actions.filter((item) => {
     const action = String(item.action || "")
       .toLowerCase()
       .trim()
-    if (action === "start") return false
-    return classifyCallingConnection(item) === "connected"
+    return action !== "start" && action !== ""
   })
 }
 
@@ -379,29 +372,19 @@ function callingStagesFromActions(actions: JourneyCallingAction[]): {
   callingData: JourneyStageStatus
   callingAction: JourneyStageStatus
 } {
-  if (actions.length === 0) {
+  const performed = meaningfulCallingActions(actions)
+  if (performed.length === 0) {
     return { callingData: "pending", callingAction: "pending" }
   }
 
-  // Green Interested only when called + connected + interested.
-  if (hasCalledConnectedInterested(actions)) {
+  // A saved call means Calling Data was performed.
+  if (hasCalledConnectedInterested(performed)) {
     return { callingData: "completed", callingAction: "completed" }
   }
 
-  // Any call history but never connected → stay Pending (walk-in / quotation-only path).
-  if (!hasConnectedCallingAction(actions)) {
-    return { callingData: "pending", callingAction: "pending" }
-  }
-
-  const latest = [...actions]
-    .filter((item) => {
-      const action = String(item.action || "")
-        .toLowerCase()
-        .trim()
-      if (action === "start") return false
-      return classifyCallingConnection(item) === "connected"
-    })
-    .sort((a, b) => new Date(b.actionAt || 0).getTime() - new Date(a.actionAt || 0).getTime())[0]
+  const latest = [...performed].sort(
+    (a, b) => new Date(b.actionAt || 0).getTime() - new Date(a.actionAt || 0).getTime(),
+  )[0]
 
   if (!latest) {
     return { callingData: "pending", callingAction: "pending" }
@@ -416,7 +399,14 @@ function callingStagesFromActions(actions: JourneyCallingAction[]): {
     return { callingData: "completed", callingAction: "in_progress" }
   }
 
-  // Connected call recorded but not marked interested yet.
+  // A submitted outcome (interested, not interested, already installed, not connected, etc.) finishes Calling Action.
+  if (bucket === "interested" || bucket === "notInterested" || bucket === "others") {
+    const outcome = String(latest.statusText || latest.status_text || "").trim()
+    if (bucket !== "others" || outcome || action === "called" || action === "not_interested") {
+      return { callingData: "completed", callingAction: "completed" }
+    }
+  }
+
   return { callingData: "completed", callingAction: "in_progress" }
 }
 
@@ -507,6 +497,13 @@ function buildTimeline(
   return events.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime())
 }
 
+/** Timeline is built only when a row is expanded, not for every customer in the list. */
+export function timelineForFullJourneyRow(
+  row: Pick<FullCustomerJourneyRow, "callingActions" | "quotation">,
+): JourneyTimelineEvent[] {
+  return buildTimeline(row.callingActions, row.quotation)
+}
+
 function stagesForRow(
   actions: JourneyCallingAction[],
   quotation?: Quotation,
@@ -571,15 +568,20 @@ function holdForRow(
   return { holder: "Calling Data", stageLabel: "In calling queue" }
 }
 
+function isApprovedJourneyQuotation(quotation?: Quotation | null): quotation is Quotation {
+  return String(quotation?.status || "").toLowerCase() === "approved"
+}
+
 /**
- * Merge calling actions + quotations into one journey row per customer mobile
- * (and orphan quotations / actions without a pair).
- * Matching uses last-10 mobile digits and optional quotation↔lead id from backend.
+ * One journey row per approved-quotation customer.
+ * Calling actions attach by last-10 mobile digits and optional quotation↔lead id.
+ * Pending, rejected, and calling-only leads are left out.
  */
 export function buildFullCustomerJourneyRows(input: {
   quotations: Quotation[]
   callingActions: JourneyCallingAction[]
 }): FullCustomerJourneyRow[] {
+  const quotations = input.quotations.filter(isApprovedJourneyQuotation)
   const actionsByMobile = new Map<string, JourneyCallingAction[]>()
   const actionsByLeadId = new Map<string, JourneyCallingAction[]>()
 
@@ -597,8 +599,28 @@ export function buildFullCustomerJourneyRows(input: {
     if (leadId) pushAction(actionsByLeadId, leadId, action)
   }
 
+  const actionsByName = new Map<string, JourneyCallingAction[]>()
+  const quotationNameCounts = new Map<string, number>()
+  const nameKey = (value?: string | null) =>
+    String(value || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim()
+
+  for (const action of input.callingActions) {
+    if (mobileKey(action.customerMobile).length >= 8) continue
+    const name = nameKey(action.customerName)
+    if (name.length < 3) continue
+    pushAction(actionsByName, name, action)
+  }
+  for (const quotation of quotations) {
+    const name = nameKey(formatPersonName(quotation.customer?.firstName, quotation.customer?.lastName, ""))
+    if (!name) continue
+    quotationNameCounts.set(name, (quotationNameCounts.get(name) || 0) + 1)
+  }
+
   const quotationsByMobile = new Map<string, Quotation[]>()
-  for (const quotation of input.quotations) {
+  for (const quotation of quotations) {
     const key = mobileKey(quotation.customer?.mobile)
     if (!key) continue
     const list = quotationsByMobile.get(key) || []
@@ -606,62 +628,61 @@ export function buildFullCustomerJourneyRows(input: {
     quotationsByMobile.set(key, list)
   }
 
-  const allKeys = new Set([...actionsByMobile.keys(), ...quotationsByMobile.keys()])
+  const quotationsByLead = new Map<string, Quotation>()
+  for (const quotation of quotations) {
+    const leadId = readQuotationCallingLeadId(quotation as unknown as Record<string, unknown>)
+    if (leadId && !quotationsByLead.has(leadId)) quotationsByLead.set(leadId, quotation)
+  }
+
+  const allKeys = new Set(quotationsByMobile.keys())
   const rows: FullCustomerJourneyRow[] = []
-  const usedActionIds = new Set<string>()
 
   const collectActionsForQuotation = (quotation: Quotation, mobile: string): JourneyCallingAction[] => {
     const byMobile = actionsByMobile.get(mobile) || []
     const leadId = readQuotationCallingLeadId(quotation as unknown as Record<string, unknown>)
     const byLead = leadId ? actionsByLeadId.get(leadId) || [] : []
+    const name = nameKey(formatPersonName(quotation.customer?.firstName, quotation.customer?.lastName, ""))
+    const byName = name && quotationNameCounts.get(name) === 1 ? actionsByName.get(name) || [] : []
     const merged = new Map<string, JourneyCallingAction>()
-
-    const consider = (action: JourneyCallingAction) => {
-      const leadMatch = Boolean(leadId && action.leadId && action.leadId === leadId)
-      const mobileMatch =
-        journeyMobilesMatch(action.customerMobile, quotation.customer?.mobile) ||
-        journeyMobilesMatch(action.customerMobile, mobile)
-      if (!leadMatch && !mobileMatch) return
-      merged.set(action.id, action)
-      usedActionIds.add(action.id)
-    }
-
-    for (const action of [...byMobile, ...byLead]) consider(action)
-    if (merged.size === 0) {
-      for (const action of input.callingActions) consider(action)
-    } else {
-      // Same customer: also attach actions whose last-10 mobile matches even if map key differed.
-      for (const action of input.callingActions) {
-        if (merged.has(action.id)) continue
-        if (journeyMobilesMatch(action.customerMobile, quotation.customer?.mobile)) consider(action)
-      }
-    }
-
+    for (const action of byMobile) merged.set(action.id, action)
+    for (const action of byLead) merged.set(action.id, action)
+    for (const action of byName) merged.set(action.id, action)
     return [...merged.values()].sort((a, b) => actionTimeMs(a.actionAt) - actionTimeMs(b.actionAt))
   }
 
   for (const key of allKeys) {
-    const quotations = (quotationsByMobile.get(key) || []).sort(
+    const quotationsForMobile = (quotationsByMobile.get(key) || []).sort(
       (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime(),
     )
-    const quotation = quotations[0]
+    let quotation = quotationsForMobile[0]
+    const mobileActions = actionsByMobile.get(key) || []
+    if (!quotation) {
+      for (const action of mobileActions) {
+        const linked = action.leadId ? quotationsByLead.get(String(action.leadId).trim()) : undefined
+        if (linked) {
+          quotation = linked
+          break
+        }
+      }
+    }
     const actions = quotation
       ? collectActionsForQuotation(quotation, key)
-      : (actionsByMobile.get(key) || []).sort(
-          (a, b) => new Date(a.actionAt || 0).getTime() - new Date(b.actionAt || 0).getTime(),
-        )
+      : [...mobileActions].sort((a, b) => actionTimeMs(a.actionAt) - actionTimeMs(b.actionAt))
 
-    if (!quotation && actions.length === 0) continue
-
-    for (const action of actions) usedActionIds.add(action.id)
+    if (!isApprovedJourneyQuotation(quotation)) continue
 
     const latestAction = actions[actions.length - 1]
     const stages = stagesForRow(actions, quotation)
     const stageDates = resolveFullJourneyStageDates(actions, quotation)
     const hold = holdForRow(stages, quotation, latestAction)
-    const timeline = buildTimeline(actions, quotation)
     const latestAt =
-      timeline[timeline.length - 1]?.at ||
+      stageDates.finalConfirmation ||
+      stageDates.metering ||
+      stageDates.installation ||
+      stageDates.adminApproval ||
+      stageDates.quotation ||
+      stageDates.callingAction ||
+      stageDates.callingData ||
       safeIso(latestAction?.actionAt) ||
       safeIso(quotation?.createdAt) ||
       ""
@@ -691,53 +712,52 @@ export function buildFullCustomerJourneyRows(input: {
       holdHolder: hold.holder,
       stages,
       stageDates,
-      timeline,
+      timeline: [],
       latestAt,
       callingActions: actions,
       quotation,
     })
   }
 
-  // Orphan calling actions (no quotation mobile key collision handled above)
-  const orphanByMobile = new Map<string, JourneyCallingAction[]>()
-  for (const action of input.callingActions) {
-    if (usedActionIds.has(action.id)) continue
-    const key = mobileKey(action.customerMobile)
-    if (!key) continue
-    const list = orphanByMobile.get(key) || []
-    list.push(action)
-    orphanByMobile.set(key, list)
-  }
-
-  for (const [key, actionsRaw] of orphanByMobile) {
-    if (rows.some((row) => row.mobileKey === key)) continue
-    const actions = [...actionsRaw].sort(
-      (a, b) => new Date(a.actionAt || 0).getTime() - new Date(b.actionAt || 0).getTime(),
-    )
+  const includedQuotationIds = new Set(rows.map((row) => row.quotationId).filter(Boolean))
+  for (const quotation of quotations) {
+    if (includedQuotationIds.has(quotation.id)) continue
+    const key = mobileKey(quotation.customer?.mobile) || quotation.id
+    const actions = collectActionsForQuotation(quotation, mobileKey(quotation.customer?.mobile))
     const latestAction = actions[actions.length - 1]
-    const stages = stagesForRow(actions, undefined)
-    const stageDates = resolveFullJourneyStageDates(actions, undefined)
-    const hold = holdForRow(stages, undefined, latestAction)
-    const timeline = buildTimeline(actions, undefined)
+    const stages = stagesForRow(actions, quotation)
+    const stageDates = resolveFullJourneyStageDates(actions, quotation)
+    const hold = holdForRow(stages, quotation, latestAction)
     rows.push({
-      id: `lead-${latestAction?.leadId || key}`,
-      customerName: latestAction?.customerName || "Unknown",
-      customerMobile: latestAction?.customerMobile || key,
+      id: quotation.id,
+      customerName: formatPersonName(quotation.customer?.firstName, quotation.customer?.lastName, "") || "Unknown",
+      customerMobile: quotation.customer?.mobile || "",
       mobileKey: key,
-      dealerName: latestAction?.dealerName,
-      dealerId: latestAction?.dealerId,
-      leadId: latestAction?.leadId || actions[0]?.leadId,
+      dealerId: quotation.dealerId,
+      quotationId: quotation.id,
+      leadId: readQuotationCallingLeadId(quotation as unknown as Record<string, unknown>) || undefined,
+      fileLoginLabel: getJourneyFileLoginLabel(quotation),
       holdLabel: hold.stageLabel,
       holdHolder: hold.holder,
       stages,
       stageDates,
-      timeline,
-      latestAt: timeline[timeline.length - 1]?.at || safeIso(latestAction?.actionAt) || "",
+      timeline: [],
+      latestAt:
+        stageDates.finalConfirmation ||
+        stageDates.metering ||
+        stageDates.installation ||
+        stageDates.adminApproval ||
+        stageDates.quotation ||
+        safeIso(quotation.createdAt) ||
+        "",
       callingActions: actions,
+      quotation,
     })
   }
 
-  return mergeSameCustomerJourneyRows(rows).sort(
+  return mergeSameCustomerJourneyRows(rows)
+    .filter((row) => isApprovedJourneyQuotation(row.quotation))
+    .sort(
     (a, b) => new Date(b.latestAt || 0).getTime() - new Date(a.latestAt || 0).getTime(),
   )
 }
@@ -775,7 +795,6 @@ function mergeSameCustomerJourneyRows(rows: FullCustomerJourneyRow[]): FullCusto
     const stages = stagesForRow(actions, quotation)
     const stageDates = resolveFullJourneyStageDates(actions, quotation)
     const hold = holdForRow(stages, quotation, latestAction)
-    const timeline = buildTimeline(actions, quotation)
     byKey.set(key, {
       ...existing,
       ...row,
@@ -795,9 +814,15 @@ function mergeSameCustomerJourneyRows(rows: FullCustomerJourneyRow[]): FullCusto
       holdHolder: hold.holder,
       stages,
       stageDates,
-      timeline,
+      timeline: [],
       latestAt:
-        timeline[timeline.length - 1]?.at ||
+        stageDates.finalConfirmation ||
+        stageDates.metering ||
+        stageDates.installation ||
+        stageDates.adminApproval ||
+        stageDates.quotation ||
+        stageDates.callingAction ||
+        stageDates.callingData ||
         safeIso(latestAction?.actionAt) ||
         safeIso(quotation?.createdAt) ||
         existing.latestAt,
@@ -869,12 +894,12 @@ export function formatFullJourneyStageLabel(
   status: JourneyStageStatus,
   stage: FullJourneyStageKey,
 ): string {
-  // Calling Action green chip = called + connected + interested.
-  if (stage === "callingAction" && status === "completed") return "Interested"
+  if (status === "pending") return "Pending"
+  if (stage === "callingAction" && status === "in_progress") return "Follow up"
   if (stage === "callingData" && status === "completed") return "Completed"
   if (stage === "quotation" && status === "completed") return "Completed"
-  // Customer Journey: waiting steps show "Pending" (not amber "In Progress").
-  if (status === "pending" || status === "in_progress") return "Pending"
+  if (stage === "callingAction" && status === "completed") return "Completed"
+  if (status === "in_progress") return "In Progress"
   if (stage === "adminApproval" || stage === "installation" || stage === "metering" || stage === "finalConfirmation") {
     return formatJourneyStageStatusLabel(
       status,
@@ -888,6 +913,19 @@ export function formatFullJourneyStageLabel(
     )
   }
   return formatJourneyStageStatusLabel(status)
+}
+
+/** Chip text. Calling Action shows the saved outcome (for example Already Installed Solar). */
+export function fullJourneyStageBadgeText(
+  row: FullCustomerJourneyRow,
+  stage: FullJourneyStageKey,
+): string {
+  if (stage === "callingAction" && row.stages.callingAction !== "pending") {
+    const latest = getRowLatestCallingAction(row)
+    const outcome = String(latest?.statusText || latest?.status_text || "").trim()
+    if (outcome) return outcome
+  }
+  return formatFullJourneyStageLabel(row.stages[stage], stage)
 }
 
 export type JourneyCallingSourceFilter = "all" | "social" | "normal" | "calling_data" | "not_calling_data"
@@ -973,6 +1011,44 @@ export function matchesJourneyOutcomeFilter(
   const latest = getRowLatestCallingAction(row)
   if (!latest) return false
   return classifyCallingActionSummaryBucket(latest) === filter
+}
+
+/** Where this customer is in the path. `done` means every stage is completed. */
+export type JourneyStepFilter = "all" | FullJourneyStageKey | "done"
+
+const JOURNEY_STEP_ORDER: FullJourneyStageKey[] = [
+  "callingData",
+  "callingAction",
+  "quotation",
+  "adminApproval",
+  "installation",
+  "metering",
+  "finalConfirmation",
+]
+
+export function currentJourneyStep(row: FullCustomerJourneyRow): FullJourneyStageKey | "done" {
+  for (const key of JOURNEY_STEP_ORDER) {
+    if (row.stages[key] !== "completed") return key
+  }
+  return "done"
+}
+
+export function matchesJourneyStepFilter(row: FullCustomerJourneyRow, filter: JourneyStepFilter): boolean {
+  if (filter === "all") return true
+  if (filter === "done") return row.stages.finalConfirmation === "completed"
+  return currentJourneyStep(row) === filter
+}
+
+export const JOURNEY_STEP_FILTER_LABELS: Record<JourneyStepFilter, string> = {
+  all: "All steps",
+  callingData: "Calling Data",
+  callingAction: "Calling Action",
+  quotation: "Quotation",
+  adminApproval: "Admin Approval",
+  installation: "Installation",
+  metering: "Metering",
+  finalConfirmation: "Final Confirmation",
+  done: "Fully completed",
 }
 
 /** Filter journey rows by assigned dealer id (`all` = no filter). */

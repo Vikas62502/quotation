@@ -2362,6 +2362,7 @@ export default function AccountManagementPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [isInitialLoad, setIsInitialLoad] = useState(true)
   const [activeTab, setActiveTab] = useState("payments")
+  const [expensesSection, setExpensesSection] = useState<"vendor" | "office">("vendor")
   const [siteAdditionExpenseRows, setSiteAdditionExpenseRows] = useState<SiteAdditionExpenseRecord[]>(
     [],
   )
@@ -6338,10 +6339,23 @@ export default function AccountManagementPage() {
           </TabsContent>
 
           <TabsContent value="expenses" className="mt-0 space-y-3">
+            <Tabs
+              value={expensesSection}
+              onValueChange={(value) => setExpensesSection(value === "office" ? "office" : "vendor")}
+            >
+              <TabsList className="h-auto w-full sm:w-auto justify-start rounded-xl border border-orange-200/70 bg-white p-1 gap-1">
+                <TabsTrigger value="vendor" className="text-xs sm:text-sm px-3 py-1.5">
+                  Vendor expenses
+                </TabsTrigger>
+                <TabsTrigger value="office" className="text-xs sm:text-sm px-3 py-1.5">
+                  Office expenses
+                </TabsTrigger>
+              </TabsList>
+            <TabsContent value="vendor" className="mt-3">
             <Card className="border-border/50 shadow-sm py-0">
               <CardContent className="p-3 sm:p-4 space-y-3">
                 <div className="space-y-1">
-                  <p className="text-sm font-semibold">Personal expenses</p>
+                  <p className="text-sm font-semibold">Vendor expenses</p>
                   <p className="text-xs text-muted-foreground">
                     Only Dealer Office. Approve to add the amount to that file’s profit. This does not
                     change cost of site, and it does not appear for other dealers.
@@ -6425,7 +6439,7 @@ export default function AccountManagementPage() {
                   if (rows.length === 0) {
                     return (
                       <p className="text-sm text-muted-foreground py-8 text-center">
-                        No Dealer Office personal expenses yet.
+                        No vendor expenses yet.
                       </p>
                     )
                   }
@@ -6454,6 +6468,8 @@ export default function AccountManagementPage() {
                 })()}
               </CardContent>
             </Card>
+            </TabsContent>
+            <TabsContent value="office" className="mt-3">
             <Card className="border-border/50 shadow-sm py-0">
               <CardContent className="p-3 sm:p-4 space-y-3">
                 <div className="space-y-1">
@@ -6749,6 +6765,8 @@ export default function AccountManagementPage() {
                 })()}
               </CardContent>
             </Card>
+            </TabsContent>
+            </Tabs>
           </TabsContent>
 
           <TabsContent value="subvendors" className="mt-0 space-y-0">
@@ -9084,24 +9102,6 @@ export default function AccountManagementPage() {
                       />
                     </div>
                     <div className="space-y-1.5 min-w-0">
-                      <Label htmlFor="accounts-normal-account-expenses">Account expenses</Label>
-                      <Input
-                        id="accounts-normal-account-expenses"
-                        inputMode="numeric"
-                        className="tabular-nums h-9"
-                        placeholder="0"
-                        disabled={accountsReadOnly || !canWriteAccounts}
-                        value={subvendorLedgerDrafts.accountExpenses}
-                        title="Account expenses"
-                        onChange={(e) => {
-                          const raw = e.target.value
-                          setSubvendorLedgerDrafts((prev) =>
-                            prev ? { ...prev, accountExpenses: raw } : prev,
-                          )
-                        }}
-                      />
-                    </div>
-                    <div className="space-y-1.5 min-w-0">
                       <Label htmlFor="accounts-normal-expenses">Office expenses</Label>
                       <Input
                         id="accounts-normal-expenses"
@@ -9161,6 +9161,24 @@ export default function AccountManagementPage() {
                         />
                       </div>
                       ) : null}
+                    <div className="space-y-1.5 min-w-0">
+                      <Label htmlFor="accounts-normal-account-expenses">Others</Label>
+                      <Input
+                        id="accounts-normal-account-expenses"
+                        inputMode="numeric"
+                        className="tabular-nums h-9"
+                        placeholder="0"
+                        disabled={accountsReadOnly || !canWriteAccounts}
+                        value={subvendorLedgerDrafts.accountExpenses}
+                        title="Others"
+                        onChange={(e) => {
+                          const raw = e.target.value
+                          setSubvendorLedgerDrafts((prev) =>
+                            prev ? { ...prev, accountExpenses: raw } : prev,
+                          )
+                        }}
+                      />
+                    </div>
                     </div>
                   {pendingSiteAdditionNote}
                 </div>
@@ -9197,7 +9215,7 @@ export default function AccountManagementPage() {
                             ) : null}
                           </div>
                           <p className="text-[11px] text-muted-foreground mt-0.5">
-                            PI + office expenses + account expenses
+                            PI + office expenses + others
                           </p>
                         </>
                       )
@@ -9351,7 +9369,7 @@ export default function AccountManagementPage() {
                   })()}
                 </div>
                     {OFFICE_INSIDE_AMOUNT_FIELDS.filter((field) => {
-                      if (field === "pi") return false
+                      if (field === "pi" || field === "accountExpenses") return false
                       if (field === "others" && isOfficeOutsidePayment(activePayment)) {
                         return false
                       }
@@ -9364,7 +9382,7 @@ export default function AccountManagementPage() {
                       return (
                       <div key={field} className="space-y-0.5 min-w-0 flex-1 basis-[5.5rem]">
                         <Label htmlFor={`accounts-ledger-${field}`} className="text-[11px] text-muted-foreground">
-                          {field === "others" ? "Personal expenses" : LEDGER_FIELD_LABELS[field]}
+                          {field === "others" ? "Vendor expense" : LEDGER_FIELD_LABELS[field]}
                         </Label>
                         <Input
                           id={`accounts-ledger-${field}`}
@@ -9373,7 +9391,7 @@ export default function AccountManagementPage() {
                           placeholder="0"
                           readOnly={isGst}
                           disabled={accountsReadOnly || !canWriteAccounts || isGst}
-                          title={field === "others" ? "Personal expenses" : undefined}
+                          title={field === "others" ? "Vendor expense" : undefined}
                           value={subvendorLedgerDrafts[field]}
                           onChange={(e) => {
                             if (isGst) return
@@ -9457,6 +9475,26 @@ export default function AccountManagementPage() {
                         />
                       </div>
                     ) : null}
+                    <div className="space-y-0.5 min-w-0 flex-1 basis-[5.5rem]">
+                      <Label htmlFor="accounts-ledger-account-expenses" className="text-[11px] text-muted-foreground">
+                        Others
+                      </Label>
+                      <Input
+                        id="accounts-ledger-account-expenses"
+                        inputMode="numeric"
+                        className="tabular-nums h-8"
+                        placeholder="0"
+                        disabled={accountsReadOnly || !canWriteAccounts}
+                        title="Others"
+                        value={subvendorLedgerDrafts.accountExpenses}
+                        onChange={(e) => {
+                          const raw = e.target.value
+                          setSubvendorLedgerDrafts((prev) =>
+                            prev ? { ...prev, accountExpenses: raw } : prev,
+                          )
+                        }}
+                      />
+                    </div>
                   </div>
                   {pendingSiteAdditionNote}
                   {showAccountsSiteProfit ? (
@@ -9489,8 +9527,8 @@ export default function AccountManagementPage() {
                               />
                               <p className="text-[10px] text-muted-foreground">
                                 {isDealerOffice
-                                  ? "PI + file + GST + personal expenses + office expenses + account expenses"
-                                  : "PI + file + GST + office expenses + account expenses"}
+                                  ? "PI + file + GST + vendor expense + office expenses + others"
+                                  : "PI + file + GST + office expenses + others"}
                               </p>
                             </div>
                             <div className="min-w-0">
@@ -9505,7 +9543,7 @@ export default function AccountManagementPage() {
                               <p className="text-[10px] text-muted-foreground">
                                 Subtotal − cost of site vendor
                                 {otherExpenseProfit > 0
-                                  ? ` + personal expenses ₹${otherExpenseProfit.toLocaleString("en-IN")}`
+                                  ? ` + vendor expense ₹${otherExpenseProfit.toLocaleString("en-IN")}`
                                   : ""}
                               </p>
                             </div>
@@ -9532,8 +9570,8 @@ export default function AccountManagementPage() {
                               </div>
                               <p className="text-[10px] text-muted-foreground">
                                 {isDealerOffice
-                                  ? "PI + personal expenses + office expenses + account expenses"
-                                  : "PI + office expenses + account expenses"}
+                                  ? "PI + vendor expense + office expenses + others"
+                                  : "PI + office expenses + others"}
                               </p>
                             </div>
                             <div className="min-w-0">
@@ -9548,7 +9586,7 @@ export default function AccountManagementPage() {
                               <p className="text-[10px] text-muted-foreground">
                                 Subtotal − cost of site
                                 {otherExpenseProfit > 0
-                                  ? ` + personal expenses ₹${otherExpenseProfit.toLocaleString("en-IN")}`
+                                  ? ` + vendor expense ₹${otherExpenseProfit.toLocaleString("en-IN")}`
                                   : ""}
                               </p>
                             </div>

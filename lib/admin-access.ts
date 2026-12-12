@@ -45,7 +45,15 @@ export function isQuotationAdminAccess(opts: {
     access.includes("calling_reports") ||
     access.includes("banking") ||
     access.includes("installation") ||
-    access.includes("metering")
+    access.includes("metering") ||
+    access.includes("admin_quotations") ||
+    access.includes("project_estimated_cost") ||
+    access.includes("pi_upload") ||
+    access.includes("customer_journey") ||
+    access.includes("customers") ||
+    access.includes("meta_lead_ads") ||
+    access.includes("catalog") ||
+    access.includes("subvendor")
   ) {
     return true
   }

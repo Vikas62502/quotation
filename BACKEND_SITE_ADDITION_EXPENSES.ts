@@ -4,6 +4,10 @@
  * BACKEND — Accounts Expenses / cost of site addition  (Dec 5 2026)
  * =============================================================================
  * HANDOFF §88 · REQUIRED §CS · installer multipart §6.4.C.3 · siteCost §30
+ * Dec 12 2026 (HANDOFF §108 / REQUIRED §DM):
+ *   These rows are Accounts → Expenses → tab "Office expenses".
+ *   They are not the Vendor expenses tab and not ledger accountExpenses
+ *   (Manage label "Others").
  *
  * Product rule
  *   Extra expenses entered at Installation / Metering / Final confirmation

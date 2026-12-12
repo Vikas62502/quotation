@@ -184,14 +184,14 @@ export default function CustomerJourneyPage() {
         <DealerPageHero
           tone="teal"
           title="Customer Journey"
-          description="Calling Data → Calling Action → Quotation → Final Confirmation"
+          description="Approved quotations only. Calling Data → Calling Action → Quotation → Final Confirmation"
         />
         <FullCustomerJourneyPanel
           quotations={quotations}
           callingActions={callingActions}
           title="Customer Journey"
-          description="Full stored journey for each customer from first call through final confirmation. Defaults to Today — loads 20 rows at a time; scroll for more."
-          emptyMessage="No journey records yet for this date filter. Start from Calling Data — submitted call actions and quotations will appear here."
+          description="Approved quotations only. Full path from first call through final confirmation. Defaults to Today — loads 20 rows at a time; scroll for more."
+          emptyMessage="No approved quotation journeys for this date filter. Try All time."
           maxHeightClassName="max-h-[70vh]"
           isLoading={isLoading}
           initialDateFilter="today"
