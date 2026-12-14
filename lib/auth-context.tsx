@@ -15,7 +15,6 @@ import { authService as inventoryAuthService } from "@/inventory-sa/lib/auth"
 import {
   type UserAccessKey,
   clearSessionAccess,
-  mergeAccessFromModulePermissions,
   primaryAppRoleFromAccess,
   readSessionAccess,
   resolveUserAccess,
@@ -270,18 +269,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const commitSessionAccess = (username: string, backendRole: string, user: any): UserAccessKey[] => {
-    const baseGranted = resolveUserAccess({
-      username,
-      role: backendRole,
-      access: user?.access,
-      permissions: user?.permissions,
-    })
     const perms = resolveUserModulePermissions(
       username,
       user?.moduleFieldPermissions ?? user?.modulePermissions,
     )
-    // Restore Visitor/Calling Reports if Field access was saved but access[] was stripped by API Zod.
-    const granted = mergeAccessFromModulePermissions(baseGranted, perms)
+    const granted = resolveEffectiveAccess({
+      username,
+      role: backendRole,
+      access: user?.access,
+      permissions: user?.permissions,
+      address: user?.address,
+      modulePermissions: perms,
+    })
     writeSessionAccess(granted)
     setAccess(granted)
     const office = resolveUserOfficeLocation(username, user?.officeLocation ?? user?.office_location)
@@ -325,15 +324,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           user.username,
           user.moduleFieldPermissions ?? user.modulePermissions,
         )
-        const sessionAccess = mergeAccessFromModulePermissions(
-          resolveUserAccess({
-            username: user.username,
-            role: savedRole || user.role,
-            access: user.access,
-            permissions: user.permissions,
-          }),
-          perms,
-        )
+        const sessionAccess = resolveEffectiveAccess({
+          username: user.username,
+          role: savedRole || user.role,
+          access: user.access,
+          permissions: user.permissions,
+          address: user.address,
+          modulePermissions: perms,
+        })
         if (sessionAccess.length > 0) {
           writeSessionAccess(sessionAccess)
           setAccess(sessionAccess)

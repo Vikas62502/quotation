@@ -33,6 +33,17 @@
  *   1) Reliable flags + piUploadUrls + PI amount (ledger.pi) on list GETs
  *   2) Openable https for uploaded PI files
  *   3) Optional lean queue GET /admin/pi-upload-queue
+ *
+ * Dec 14 2026 — HANDOFF §110 · REQUIRED §DO
+ *   Tabs: Not uploaded | Uploaded.
+ *   Uploaded iff piUploadUrls.length > 0 OR piMarkedUploaded === true.
+ *   FE list: GET /admin/quotations?status=approved&limit=500&includeMedia=true
+ *   Custom “Send to uploaded” / “Move back” has no file. Until the column
+ *   exists the SPA stores ids in localStorage `adminPiMarkedUploaded`.
+ *   PATCH /quotations/:id                 { piMarkedUploaded: true|false }
+ *   PATCH /admin/office-outside/:id       { piMarkedUploaded: true|false }
+ *   Do not clear piUploadUrls when the flag changes.
+ *   Echo piMarkedUploaded / pi_marked_uploaded on the same list GETs.
  * =============================================================================
  */
 
@@ -75,7 +86,7 @@ export const ADMIN_PI_UPLOAD = {
 
 /**
  * FE loads via:
- *   GET /admin/quotations?status=approved&limit=500&includeMedia=false
+ *   GET /admin/quotations?status=approved&limit=500&includeMedia=true
  *   (fallback /account-management/quotations… then /quotations…)
  *
  * Every approved row that Accounts has released to installer MUST include:
@@ -87,6 +98,7 @@ export const ADMIN_PI_UPLOAD = {
  *     installationReadyForInstaller: true,          // or installation_ready_for_installer
  *     piUploadUrls: ["https://…"],                  // or pi_upload_urls  — public/presigned
  *     piUploadUrl: "https://…",                     // first url; or pi_upload_url
+ *     piMarkedUploaded: false,                      // or pi_marked_uploaded — custom send, no file
  *     pi: 180000                                    // optional; same as Accounts PI amount
  *   }
  *
@@ -110,6 +122,8 @@ function quotationListEchoForPiUpload(row /* Quotation */) {
     pi_upload_urls: urls.length ? urls : one ? [one] : [],
     piUploadUrl: one,
     pi_upload_url: one,
+    piMarkedUploaded: Boolean(row.piMarkedUploaded ?? row.pi_marked_uploaded),
+    pi_marked_uploaded: Boolean(row.piMarkedUploaded ?? row.pi_marked_uploaded),
   }
 }
 
@@ -149,6 +163,8 @@ function officeOutsideListEchoForPiUpload(row /* OfficeOutside */) {
     pi_upload_urls: urls.length ? urls : one ? [one] : [],
     piUploadUrl: one,
     pi_upload_url: one,
+    piMarkedUploaded: Boolean(row.piMarkedUploaded ?? row.pi_marked_uploaded),
+    pi_marked_uploaded: Boolean(row.piMarkedUploaded ?? row.pi_marked_uploaded),
   }
 }
 

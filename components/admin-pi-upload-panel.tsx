@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Loader2, Search, Upload } from "lucide-react"
+import { ArrowRight, Loader2, Search, Upload } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -66,6 +66,26 @@ function piAmountFromLedger(
 
 function piAmountLabel(amount: number): string {
   return amount > 0 ? String(amount) : ""
+}
+
+const PI_MARKED_UPLOADED_KEY = "adminPiMarkedUploaded"
+
+function piRowKey(row: { source: string; id: string }): string {
+  return `${row.source}:${row.id}`
+}
+
+function readMarkedUploaded(): Set<string> {
+  if (typeof window === "undefined") return new Set()
+  try {
+    const parsed = JSON.parse(localStorage.getItem(PI_MARKED_UPLOADED_KEY) || "[]")
+    return new Set(Array.isArray(parsed) ? parsed.map(String) : [])
+  } catch {
+    return new Set()
+  }
+}
+
+function writeMarkedUploaded(keys: Set<string>) {
+  localStorage.setItem(PI_MARKED_UPLOADED_KEY, JSON.stringify(Array.from(keys)))
 }
 
 function safeDecodeLabel(label: string): string {
@@ -133,6 +153,7 @@ export function AdminPiUploadPanel() {
   const [piAmountDrafts, setPiAmountDrafts] = useState<Record<string, string>>({})
   const [piAmountSavingId, setPiAmountSavingId] = useState<string | null>(null)
   const [openingKey, setOpeningKey] = useState<string | null>(null)
+  const [markedUploaded, setMarkedUploaded] = useState<Set<string>>(() => readMarkedUploaded())
   const piLocalNamesRef = useRef<Record<string, string>>({})
   const piAmountSavedRef = useRef<Record<string, number>>({})
 
@@ -148,10 +169,10 @@ export function AdminPiUploadPanel() {
             .getWorkflowDashboardList({
               status: "approved",
               limit: 500,
-              includeMedia: false,
+              includeMedia: true,
             })
             .catch(() =>
-              api.quotations.getAll({ status: "approved", limit: 500, includeMedia: false }),
+              api.quotations.getAll({ status: "approved", limit: 500, includeMedia: true }),
             )
             .catch(() => null),
           fetchOfficeOutsideSentRecordsFromApi().catch(() => [] as OfficeOutsideRecord[]),
@@ -285,15 +306,32 @@ export function AdminPiUploadPanel() {
   }, [rows, search, dealerFilter])
 
   const urlsFor = (row: PiUploadRow) => piUrlsById[row.id] || row.piUrls || []
+  const isUploadedRow = (row: PiUploadRow) =>
+    (urlsFor(row) || []).length > 0 || markedUploaded.has(piRowKey(row))
 
   const uploadedRows = useMemo(
-    () => filtered.filter((row) => (urlsFor(row) || []).length > 0),
-    [filtered, piUrlsById],
+    () => filtered.filter((row) => isUploadedRow(row)),
+    [filtered, piUrlsById, markedUploaded],
   )
   const notUploadedRows = useMemo(
-    () => filtered.filter((row) => (urlsFor(row) || []).length === 0),
-    [filtered, piUrlsById],
+    () => filtered.filter((row) => !isUploadedRow(row)),
+    [filtered, piUrlsById, markedUploaded],
   )
+
+  const markSentToUploaded = (row: PiUploadRow, sent: boolean) => {
+    setMarkedUploaded((prev) => {
+      const next = new Set(prev)
+      const key = piRowKey(row)
+      if (sent) next.add(key)
+      else next.delete(key)
+      writeMarkedUploaded(next)
+      return next
+    })
+    toast({
+      title: sent ? "Sent to Uploaded" : "Moved back to Not uploaded",
+      description: row.customerName,
+    })
+  }
 
   const openUploadedPi = async (row: PiUploadRow, url: string, key: string) => {
     setOpeningKey(key)
@@ -667,9 +705,33 @@ export function AdminPiUploadPanel() {
             )}
             {uploadingId === row.id ? "Uploading…" : "Upload PI"}
           </Label>
-          {piUrls.length === 0 ? (
+          {piUrls.length === 0 && !markedUploaded.has(piRowKey(row)) ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 shrink-0 gap-1 px-2.5 text-xs"
+              onClick={() => markSentToUploaded(row, true)}
+            >
+              <ArrowRight className="h-3.5 w-3.5" />
+              Send to uploaded
+            </Button>
+          ) : null}
+          {piUrls.length === 0 && markedUploaded.has(piRowKey(row)) ? (
+            <span className="inline-flex items-center gap-2">
+              <span className="truncate text-[11px] text-muted-foreground">Sent to uploaded</span>
+              <button
+                type="button"
+                className="text-[10px] text-muted-foreground hover:text-foreground"
+                onClick={() => markSentToUploaded(row, false)}
+              >
+                Move back
+              </button>
+            </span>
+          ) : null}
+          {piUrls.length === 0 && !markedUploaded.has(piRowKey(row)) ? (
             <span className="truncate text-[11px] text-muted-foreground">No PI yet</span>
-          ) : (
+          ) : piUrls.length === 0 ? null : (
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
               {piUrls.map((url, index) => {
                 const href = toPublicOpenHref(url) || url

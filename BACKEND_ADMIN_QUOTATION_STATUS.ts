@@ -26,7 +26,7 @@
  *   Cash: proposal = quotation subtotal (do not require body.proposal).
  *   Persist quotations.proposal AND upsert subvendor_ledger.proposal (do not wipe PI / GST).
  *   Echo proposal on GET list + detail. Accounts uses this as Proposal.
- *   - For "loan" or "mix", frontend requires bankName + bankIfsc (11-char IFSC)
+ *   - For "loan" or "mix", frontend requires bankName + bankIfsc (any non-empty code; do not enforce 4 letters + 0 + 6)
  *   - Optional subsidyChequeDetails (text) when payment is "cash" or "mix"
  *
  *   On every status change, append to statusHistory: [{ status, at }, ...] (ISO timestamps).
@@ -39,7 +39,7 @@
  *     { fileLoginStatus: "already_login"|"login_now", filePaymentType: "loan"|"cash"|"mix",
  *       fileBankName?, fileBankIfsc?, bankName?, bankIfsc?, fileSubsidyChequeDetails? }
  *   - Frontend may duplicate bank as bankName/bankIfsc and fileBankName/fileBankIfsc; persist file* columns.
- *   - For loan/mix: require bank + IFSC (same rules as approval).
+ *   - For loan/mix: require bank + non-empty IFSC. Do not reject codes that fail ^[A-Z]{4}0[A-Z0-9]{6}$ (e.g. BARBOBEGASX). HANDOFF §111 / REQUIRED §DP.
  *   - On successful save (not reset): set fileLoginAt = now (ISO).
  *
  *   GET /quotations?status=approved&limit=1000   (Account Management list)
@@ -95,7 +95,6 @@
  */
 
 const PAYMENT_TYPES = ["loan", "cash", "mix"]
-const IFSC_REGEX = /^[A-Z]{4}0[A-Z0-9]{6}$/
 
 function normalizePaymentType(raw) {
   if (typeof raw !== "string") return null
@@ -144,7 +143,7 @@ function resolveApproveLoanCashAmounts({ paymentType, loanAmountRaw, cashAmountR
 function normalizeIfsc(raw) {
   if (typeof raw !== "string") return null
   const v = raw.trim().toUpperCase().replace(/\s/g, "")
-  return IFSC_REGEX.test(v) ? v : null
+  return v || null
 }
 
 function readStatusHistory(row) {
@@ -344,7 +343,7 @@ export async function patchAdminQuotationStatus(req, res, db) {
         if (!ifsc) {
           res.status(400).json({
             success: false,
-            error: { code: "VAL_005", message: "Valid 11-char bankIfsc required for loan/mix" },
+            error: { code: "VAL_005", message: "bankIfsc required for loan/mix" },
           })
           return
         }
@@ -514,7 +513,7 @@ export async function patchAdminQuotationFileLogin(req, res) {
       if (!ifsc) {
         res.status(400).json({
           success: false,
-          error: { code: "VAL_009", message: "Valid 11-char IFSC required for loan / cash + loan file login" },
+          error: { code: "VAL_009", message: "IFSC required for loan / cash + loan file login" },
         })
         return
       }

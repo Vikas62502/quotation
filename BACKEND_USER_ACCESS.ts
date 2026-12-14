@@ -36,7 +36,15 @@
  * (Admin → Users → Update User with Visitor Reports / Calling Reports checked.)
  *
  *   access: z.array(z.enum(ACCESS_KEYS)).min(1)
- *   // or: z.array(z.enum(["admin","quotation",…,"visitor_reports","calling_reports","banking"]))
+ *   permissions: z.array(z.enum(ACCESS_KEYS)).min(1)
+ *
+ * Live enum today stops at calling_reports. Checking Quotations (`admin_quotations`)
+ * or PI Upload (`pi_upload`) returns 400 and those badges vanish on refresh.
+ *
+ * Until `access[]` stores the new keys, also persist and echo:
+ *   address.dashboardAccess: ACCESS_KEYS[]   // do not strip unknown address keys
+ *   moduleFieldPermissions.admin_quotations / .pi_upload  (level read|write)
+ * GET list + POST /auth/login must return all three. See HANDOFF §109 / REQUIRED §DN.
  */
 export const ACCESS_KEYS = [
   "admin",
@@ -50,6 +58,14 @@ export const ACCESS_KEYS = [
   "visitor_reports",
   "calling_reports",
   "banking",
+  "admin_quotations",
+  "project_estimated_cost",
+  "pi_upload",
+  "customer_journey",
+  "customers",
+  "meta_lead_ads",
+  "catalog",
+  "subvendor",
 ] as const
 
 export type AccessKey = (typeof ACCESS_KEYS)[number]
@@ -69,6 +85,14 @@ const ACCESS_TO_ROLE: Record<AccessKey, string> = {
   visitor_reports: "dealer",
   calling_reports: "dealer",
   banking: "account-management",
+  admin_quotations: "dealer",
+  project_estimated_cost: "dealer",
+  pi_upload: "dealer",
+  customer_journey: "dealer",
+  customers: "dealer",
+  meta_lead_ads: "dealer",
+  catalog: "dealer",
+  subvendor: "dealer",
 }
 
 const PRIMARY_PRIORITY: AccessKey[] = [
@@ -84,6 +108,14 @@ const PRIMARY_PRIORITY: AccessKey[] = [
   "visitor_reports",
   "calling_reports",
   "banking",
+  "admin_quotations",
+  "project_estimated_cost",
+  "pi_upload",
+  "customer_journey",
+  "customers",
+  "meta_lead_ads",
+  "catalog",
+  "subvendor",
 ]
 
 /** Normalize FE / DB values into canonical access keys. */

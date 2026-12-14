@@ -541,19 +541,10 @@ export default function QuotationsPage() {
     const needsBank = fileLoginPaymentType === "loan" || fileLoginPaymentType === "mix"
     if (needsBank) {
       const bankName = fileLoginBankName.trim()
-      const ifscRaw = fileLoginBankIfsc.trim().toUpperCase().replace(/\s/g, "")
       if (!bankName) {
         toast({
           title: "Bank name required",
           description: "Enter the customer’s bank for loan or cash + loan.",
-          variant: "destructive",
-        })
-        return
-      }
-      if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscRaw)) {
-        toast({
-          title: "Invalid IFSC",
-          description: "Use 11 characters: 4 letters, 0, then 6 letters or digits (e.g. SBIN0001234).",
           variant: "destructive",
         })
         return

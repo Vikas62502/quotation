@@ -277,22 +277,10 @@ export function saveOfficeLocationOverride(username: string, officeLocation: Off
 }
 
 export function resolveUserModulePermissions(
-  username: string,
+  _username: string,
   apiPermissions?: unknown,
 ): ModuleFieldPermissions {
-  const key = String(username || "")
-    .trim()
-    .toLowerCase()
-  const override = key ? getModulePermissionOverride(key) : undefined
-  const fromApi = normalizeModuleFieldPermissions(apiPermissions)
-  // Per-module: local override wins; otherwise API.
-  const merged: ModuleFieldPermissions = { ...fromApi }
-  if (override) {
-    for (const [mod, rule] of Object.entries(override)) {
-      if (rule) (merged as any)[mod] = rule
-    }
-  }
-  return normalizeModuleFieldPermissions(merged)
+  return normalizeModuleFieldPermissions(apiPermissions)
 }
 
 /**

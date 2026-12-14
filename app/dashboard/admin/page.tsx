@@ -81,6 +81,7 @@ import {
 } from "@/lib/consent-email-sent"
 import { isQuotationAdminAccess } from "@/lib/admin-access"
 import {
+  accessAcceptedByLiveApi,
   accessKeyForAdminPanelTab,
   adminPanelTabForAccess,
   ASSIGNABLE_USER_ACCESS_OPTIONS,
@@ -91,9 +92,11 @@ import {
   hasAccess,
   listedUserHasAccess,
   looksLikeAccessEnumValidationMessage,
+  accessGrantsFromRecord,
   normalizeAccessList,
   primaryBackendRoleFromAccess,
-  resolveUserAccess,
+  resolveEffectiveAccess,
+  splitAccessForLiveApiEnum,
   saveAccessOverride,
   type UserAccessKey,
 } from "@/lib/user-access"
@@ -102,6 +105,7 @@ import {
   resolveUserOfficeLocation,
   saveModulePermissionOverride,
   saveOfficeLocationOverride,
+  normalizeModuleFieldPermissions,
   syncModuleFieldPermissionsWithAccess,
   isAlwaysReadOnlyWorkflowModule,
   filterEntitiesByModuleScope,
@@ -1814,6 +1818,17 @@ function createEmptyDocumentsForm(): Record<string, any> {
   }
 }
 
+function modulePermissionsFromApiRow(row: any): ModuleFieldPermissions | undefined {
+  const raw =
+    row?.moduleFieldPermissions ??
+    row?.modulePermissions ??
+    row?.module_field_permissions ??
+    row?.module_permissions
+  if (!raw || typeof raw !== "object") return undefined
+  const normalized = normalizeModuleFieldPermissions(raw)
+  return Object.keys(normalized).length > 0 ? normalized : undefined
+}
+
 function limitedAdminAccessView(
   tab: string,
   operational: string,
@@ -2177,6 +2192,7 @@ export default function AdminPanelPage() {
   const [productNeededRefreshToken, setProductNeededRefreshToken] = useState(0)
   const [accountManagerSearchTerm, setAccountManagerSearchTerm] = useState("")
   const [accountManagerDialogOpen, setAccountManagerDialogOpen] = useState(false)
+  const [isSavingManagedUser, setIsSavingManagedUser] = useState(false)
   const [editingAccountManager, setEditingAccountManager] = useState<AccountManager | null>(null)
   const [editingManagedKind, setEditingManagedKind] = useState<"dealer" | "operations" | "visitor" | null>(null)
   const [accountManagerHistoryDialogOpen, setAccountManagerHistoryDialogOpen] = useState(false)
@@ -3163,18 +3179,31 @@ export default function AdminPanelPage() {
           }
         })
       if (cancelled) return
-      const missing = mobilesNeedingCallingEnrichment(approved, known, 400).filter(
+      const missing = mobilesNeedingCallingEnrichment(approved, known, 160).filter(
         (mobile) => !journeyEnrichTriedRef.current.has(mobile),
       )
       if (missing.length === 0) return
-      for (const mobile of missing) journeyEnrichTriedRef.current.add(mobile)
+
+      await new Promise((resolve) => window.setTimeout(resolve, 400))
+      if (cancelled) return
 
       const requestId = ++journeyEnrichRequestRef.current
+      const pending: CallingActionRecord[] = []
+      const flush = () => {
+        if (pending.length === 0 || cancelled || requestId !== journeyEnrichRequestRef.current) return
+        const batch = pending.splice(0, pending.length)
+        journeyEnrichExtraRef.current = mergeJourneyCallingActionRecords(journeyEnrichExtraRef.current, batch)
+        startTransition(() => {
+          setJourneyCallingActions((prev) => mergeJourneyCallingActionRecords(prev, batch))
+        })
+      }
       let cursor = 0
-      const workers = Array.from({ length: 4 }, async () => {
+      const workers = Array.from({ length: 2 }, async () => {
         while (cursor < missing.length) {
+          if (cancelled || requestId !== journeyEnrichRequestRef.current) return
           const mobile = missing[cursor]
           cursor += 1
+          journeyEnrichTriedRef.current.add(mobile)
           const found = await searchJourneyCallingActionsForAdmin(mobile)
           if (cancelled || requestId !== journeyEnrichRequestRef.current || found.length === 0) continue
           const usable = found.filter((row) => {
@@ -3183,11 +3212,12 @@ export default function AdminPanelPage() {
             return key === mobile || key.endsWith(mobile) || mobile.endsWith(key)
           }) as CallingActionRecord[]
           if (usable.length === 0) continue
-          journeyEnrichExtraRef.current = mergeJourneyCallingActionRecords(journeyEnrichExtraRef.current, usable)
-          setJourneyCallingActions((prev) => mergeJourneyCallingActionRecords(prev, usable))
+          pending.push(...usable)
+          if (pending.length >= 15) flush()
         }
       })
       await Promise.all(workers)
+      flush()
     })()
 
     return () => {
@@ -3554,8 +3584,10 @@ export default function AdminPanelPage() {
                 isActive: d.isActive ?? false,
                 createdAt: d.createdAt,
                 emailVerified: d.emailVerified ?? false,
-                access: normalizeAccessList(d.access ?? d.permissions),
-                permissions: normalizeAccessList(d.permissions ?? d.access),
+                access: accessGrantsFromRecord(d),
+                permissions: accessGrantsFromRecord(d),
+                moduleFieldPermissions: modulePermissionsFromApiRow(d),
+                modulePermissions: modulePermissionsFromApiRow(d),
               }))
             if (!isStale()) setDealers(dealersList)
           } catch (dealersError) {
@@ -4174,8 +4206,10 @@ export default function AdminPanelPage() {
             isActive: d.isActive ?? false,
             createdAt: d.createdAt,
             emailVerified: d.emailVerified ?? false,
-            access: normalizeAccessList(d.access ?? d.permissions),
-            permissions: normalizeAccessList(d.permissions ?? d.access),
+            access: accessGrantsFromRecord(d),
+            permissions: accessGrantsFromRecord(d),
+            moduleFieldPermissions: modulePermissionsFromApiRow(d),
+            modulePermissions: modulePermissionsFromApiRow(d),
           }))
           setDealers(dealersList)
         } catch (dealersError) {
@@ -4199,8 +4233,10 @@ export default function AdminPanelPage() {
             createdAt: v.createdAt,
             updatedAt: v.updatedAt,
             visitCount: v.visitCount || 0,
-            access: normalizeAccessList(v.access ?? v.permissions),
-            permissions: normalizeAccessList(v.permissions ?? v.access),
+            access: accessGrantsFromRecord(v),
+            permissions: accessGrantsFromRecord(v),
+            moduleFieldPermissions: modulePermissionsFromApiRow(v),
+            modulePermissions: modulePermissionsFromApiRow(v),
           })))
         } catch (visitorsError) {
           console.error("Error loading visitors:", visitorsError)
@@ -4224,8 +4260,10 @@ export default function AdminPanelPage() {
             createdAt: am.createdAt,
             loginCount: am.loginCount || 0,
             lastLogin: am.lastLogin,
-            access: normalizeAccessList(am.access ?? am.permissions),
-            permissions: normalizeAccessList(am.permissions ?? am.access),
+            access: accessGrantsFromRecord(am),
+            permissions: accessGrantsFromRecord(am),
+            moduleFieldPermissions: modulePermissionsFromApiRow(am),
+            modulePermissions: modulePermissionsFromApiRow(am),
           })))
         } catch (error) {
           console.error("Error loading account managers:", error)
@@ -4696,11 +4734,12 @@ export default function AdminPanelPage() {
         isActive: d.isActive,
         emailVerified: d.emailVerified,
         roleLabel: d.username === ADMIN_USERNAME ? "Admin" : "Dealer",
-        access: resolveUserAccess({
+        access: resolveEffectiveAccess({
           username: d.username,
           role: d.username === ADMIN_USERNAME ? "admin" : "dealer",
           access: d.access,
           permissions: d.permissions,
+          modulePermissions: (d as any).moduleFieldPermissions ?? (d as any).modulePermissions,
         }),
         dealer: d,
       }),
@@ -4711,11 +4750,12 @@ export default function AdminPanelPage() {
       .filter((am) => !dealerUsernames.has(String(am.username || "").trim().toLowerCase()))
       .map((am) => {
         const roleValue = String((am as any).role || "account-management")
-        const access = resolveUserAccess({
+        const access = resolveEffectiveAccess({
           username: am.username,
           role: roleValue,
           access: am.access,
           permissions: am.permissions,
+          modulePermissions: (am as any).moduleFieldPermissions ?? (am as any).modulePermissions,
         })
         return finishRow({
           id: `ops:${am.id}`,
@@ -4740,11 +4780,12 @@ export default function AdminPanelPage() {
     const visitorRows: ManagedUserRow[] = visitors
       .filter((v) => !takenUsernames.has(String(v.username || "").trim().toLowerCase()))
       .map((v) => {
-        const access = resolveUserAccess({
+        const access = resolveEffectiveAccess({
           username: v.username,
           role: "visitor",
           access: v.access,
           permissions: v.permissions,
+          modulePermissions: (v as any).moduleFieldPermissions ?? (v as any).modulePermissions,
         })
         return finishRow({
           id: `visitor:${v.id}`,
@@ -5323,39 +5364,55 @@ export default function AdminPanelPage() {
 
   // Overview cards: prefer unique-customer list when heavy data is loaded;
   // otherwise use GET /admin/statistics so Overview is not blocked on full quotations fan-out.
+  const overviewAggregates = useMemo(() => {
+    if (quotations.length === 0) {
+      return {
+        unique: [] as Quotation[],
+        approved: [] as Quotation[],
+        thisMonthAll: [] as Quotation[],
+        thisMonthApproved: [] as Quotation[],
+        listTotalRevenue: 0,
+        listThisMonthRevenue: 0,
+        listThisMonthTotalKw: 0,
+      }
+    }
+    const unique = uniqueQuotationsByCustomer(quotations)
+    const approved = uniqueQuotationsByCustomer(
+      quotations.filter((q) => String(q.status || "").toLowerCase() === "approved"),
+    )
+    const bounds = getJourneyDateRangeBounds("this_month", "", "")
+    const inMonth = (date: Date | null) => {
+      if (!date || !bounds || Number.isNaN(date.getTime())) return false
+      const t = date.getTime()
+      return t >= bounds.start.getTime() && t <= bounds.end.getTime()
+    }
+    const thisMonthAll = uniqueQuotationsByCustomer(
+      quotations.filter((q) => inMonth(new Date(q.createdAt))),
+    )
+    const thisMonthApproved = uniqueQuotationsByCustomer(
+      quotations.filter((q) => {
+        if (String(q.status || "").toLowerCase() !== "approved") return false
+        return inMonth(getQuotationApprovalDate(q))
+      }),
+    )
+    return {
+      unique,
+      approved,
+      thisMonthAll,
+      thisMonthApproved,
+      listTotalRevenue: approved.reduce((sum, q) => sum + getQuotationDisplayAmount(q), 0),
+      listThisMonthRevenue: thisMonthApproved.reduce((sum, q) => sum + getQuotationDisplayAmount(q), 0),
+      listThisMonthTotalKw: sumQuotationsSystemKw(thisMonthApproved),
+    }
+  }, [quotations])
   const overviewListReady = quotations.length > 0
-  const overviewUniqueQuotations = overviewListReady ? uniqueQuotationsByCustomer(quotations) : []
-  const approvedQuotations = overviewListReady
-    ? uniqueQuotationsByCustomer(quotations.filter((q) => String(q.status || "").toLowerCase() === "approved"))
-    : []
-  const listTotalRevenue = approvedQuotations.reduce((sum, q) => sum + getQuotationDisplayAmount(q), 0)
-
-  const thisMonthBounds = getJourneyDateRangeBounds("this_month", "", "")
-  const isInCurrentCalendarMonth = (date: Date) => {
-    if (!thisMonthBounds) return false
-    const t = date.getTime()
-    return t >= thisMonthBounds.start.getTime() && t <= thisMonthBounds.end.getTime()
-  }
-
-  const thisMonthAllQuotations = overviewListReady
-    ? uniqueQuotationsByCustomer(
-        quotations.filter((q) => {
-        const created = new Date(q.createdAt)
-        return !Number.isNaN(created.getTime()) && isInCurrentCalendarMonth(created)
-        }),
-      )
-    : []
-  const thisMonthApprovedQuotations = overviewListReady
-    ? uniqueQuotationsByCustomer(
-        quotations.filter((q) => {
-          if (String(q.status || "").toLowerCase() !== "approved") return false
-        const approvedDate = getQuotationApprovalDate(q)
-        return approvedDate ? isInCurrentCalendarMonth(approvedDate) : false
-        }),
-      )
-    : []
-  const listThisMonthRevenue = thisMonthApprovedQuotations.reduce((sum, q) => sum + getQuotationDisplayAmount(q), 0)
-  const listThisMonthTotalKw = sumQuotationsSystemKw(thisMonthApprovedQuotations)
+  const overviewUniqueQuotations = overviewAggregates.unique
+  const approvedQuotations = overviewAggregates.approved
+  const listTotalRevenue = overviewAggregates.listTotalRevenue
+  const thisMonthAllQuotations = overviewAggregates.thisMonthAll
+  const thisMonthApprovedQuotations = overviewAggregates.thisMonthApproved
+  const listThisMonthRevenue = overviewAggregates.listThisMonthRevenue
+  const listThisMonthTotalKw = overviewAggregates.listThisMonthTotalKw
 
   const totalQuotations = overviewListReady
     ? overviewUniqueQuotations.length
@@ -9392,14 +9449,6 @@ export default function AdminPanelPage() {
         })
         return
       }
-      if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscRaw)) {
-        toast({
-          title: "Invalid IFSC",
-          description: "Use 11 characters: 4 letters, 0, then 6 letters or digits (e.g. SBIN0001234).",
-          variant: "destructive",
-        })
-        return
-      }
       await updateQuotationStatus(approvingQuotationId, "approved", {
         paymentType: approvalPaymentType,
         bankName,
@@ -9814,19 +9863,10 @@ export default function AdminPanelPage() {
     const subsidyTrim = fileLoginSubsidyCheque.trim()
     if (needsBank) {
       const bankName = fileLoginBankName.trim()
-      const ifscRaw = fileLoginBankIfsc.trim().toUpperCase().replace(/\s/g, "")
       if (!bankName) {
         toast({
           title: "Bank name required",
           description: "Enter the customer’s bank for loan or cash + loan file login.",
-          variant: "destructive",
-        })
-        return
-      }
-      if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscRaw)) {
-        toast({
-          title: "Invalid IFSC",
-          description: "Use 11 characters: 4 letters, 0, then 6 letters or digits (e.g. SBIN0001234).",
           variant: "destructive",
         })
         return
@@ -10257,7 +10297,11 @@ export default function AdminPanelPage() {
                     ? "Same Metering screen as Admin."
                   : activeTab === "banking"
                   ? "Banking files assigned to you — same layout as Admin Banking."
-                  : "View-only reports assigned to you — same layout as your other dashboards."}
+                  : activeTab === "quotations"
+                    ? "Quotations assigned to you — same list as Admin."
+                    : activeTab === "pi-upload"
+                      ? "PI Upload assigned to you — same screen as Admin."
+                  : "Sections assigned to you — same layout as Admin."}
               </p>
             </div>
           </div>
@@ -15088,11 +15132,14 @@ export default function AdminPanelPage() {
                                     {((am as any).role || "account-management").replace("-", " ")}
                                   </Badge>
                                   {accessLabels(
-                                    normalizeAccessList(
-                                      (am as any).access ||
-                                        (am as any).permissions ||
-                                        getAccessOverride(am.username),
-                                    ),
+                                    resolveEffectiveAccess({
+                                      username: am.username,
+                                      role: (am as any).role,
+                                      access: (am as any).access,
+                                      permissions: (am as any).permissions,
+                                      modulePermissions:
+                                        (am as any).moduleFieldPermissions ?? (am as any).modulePermissions,
+                                    }),
                                   ).map((label) => (
                                     <Badge key={label} variant="secondary" className="text-xs">
                                       {label}
@@ -15184,24 +15231,14 @@ export default function AdminPanelPage() {
                                     size="sm"
                                     onClick={() => {
                                       const roleValue = (am as any).role || "account-management"
-                                      const fromStored = normalizeAccessList(
-                                        (am as any).access || (am as any).permissions,
-                                      )
-                                      const fromOverride = getAccessOverride(am.username)
-                                      const accessValue =
-                                        fromStored.length > 0
-                                          ? fromStored
-                                          : fromOverride.length > 0
-                                            ? fromOverride
-                                            : roleValue === "installer"
-                                              ? (["installation"] as UserAccessKey[])
-                                              : roleValue === "metering"
-                                                ? (["metering"] as UserAccessKey[])
-                                                : roleValue === "baldev"
-                                                  ? (["final_confirmation"] as UserAccessKey[])
-                                                  : roleValue === "hr"
-                                                    ? (["hr"] as UserAccessKey[])
-                                                    : (["accounts"] as UserAccessKey[])
+                                      const accessValue = resolveEffectiveAccess({
+                                        username: am.username,
+                                        role: roleValue,
+                                        access: (am as any).access,
+                                        permissions: (am as any).permissions,
+                                        modulePermissions:
+                                          (am as any).moduleFieldPermissions ?? (am as any).modulePermissions,
+                                      })
                                       openManagedUserEdit({
                                         id: `ops:${am.id}`,
                                         kind: "operations",
@@ -16765,18 +16802,15 @@ export default function AdminPanelPage() {
                     variant="outline"
                     onClick={() => {
                       setDealerDialogOpen(false)
-                      const fromStored = normalizeAccessList(
-                        (selectedDealer as any).access || (selectedDealer as any).permissions,
-                      )
-                      const fromOverride = getAccessOverride(selectedDealer.username)
-                      const access =
-                        fromStored.length > 0
-                          ? fromStored
-                          : fromOverride.length > 0
-                            ? fromOverride
-                            : selectedDealer.username === ADMIN_USERNAME
-                              ? (["admin"] as UserAccessKey[])
-                              : (["quotation"] as UserAccessKey[])
+                      const access = resolveEffectiveAccess({
+                        username: selectedDealer.username,
+                        role: selectedDealer.username === ADMIN_USERNAME ? "admin" : "dealer",
+                        access: (selectedDealer as any).access,
+                        permissions: (selectedDealer as any).permissions,
+                        modulePermissions:
+                          (selectedDealer as any).moduleFieldPermissions ??
+                          (selectedDealer as any).modulePermissions,
+                      })
                       openManagedUserEdit({
                         id: `dealer:${selectedDealer.id}`,
                         kind: "dealer",
@@ -17983,6 +18017,7 @@ export default function AdminPanelPage() {
                       return
                     }
 
+                    const accessForApi = accessAcceptedByLiveApi(selectedAccess)
                     const profilePayload = {
                       firstName: newAccountManager.firstName.trim(),
                       lastName: newAccountManager.lastName.trim(),
@@ -17999,10 +18034,12 @@ export default function AdminPanelPage() {
                         city: newAccountManager.address.city.trim(),
                         state: newAccountManager.address.state,
                         pincode: newAccountManager.address.pincode,
+                        // Kept on the user row so Quotations / PI Upload survive a reload.
+                        dashboardAccess: selectedAccess,
                       },
                       employeeId: newAccountManager.employeeId.trim() || undefined,
-                      access: selectedAccess,
-                      permissions: selectedAccess,
+                      access: accessForApi,
+                      permissions: accessForApi,
                       role: primaryRole,
                       isActive: newAccountManager.isActive,
                       emailVerified: newAccountManager.emailVerified,
@@ -18015,72 +18052,110 @@ export default function AdminPanelPage() {
                     const persistLocalUserPermissionOverrides = () => {
                       const username = newAccountManager.username.trim()
                       if (!username) return
-                      saveAccessOverride(username, selectedAccess)
-                      saveModulePermissionOverride(username, syncedModulePermissions)
                       saveOfficeLocationOverride(username, newAccountManager.officeLocation)
                       if (editingManagedKind === "operations") {
                         saveOperationsRoleOverride(username, primaryRole)
-                      }
-                      // If this user is the current session (or will log in on this browser), keep reports in user blob.
-                      try {
-                        const raw = localStorage.getItem("user")
-                        if (raw) {
-                          const user = JSON.parse(raw)
-                          if (
-                            String(user.username || "")
-                              .trim()
-                              .toLowerCase() === username.toLowerCase()
-                          ) {
-                            localStorage.setItem(
-                              "user",
-                              JSON.stringify({
-                                ...user,
-                                access: selectedAccess,
-                                permissions: selectedAccess,
-                                moduleFieldPermissions: syncedModulePermissions,
-                                modulePermissions: syncedModulePermissions,
-                              }),
-                            )
-                          }
-                        }
-                      } catch {
-                        /* ignore */
                       }
                     }
 
                     /** When PUT is blocked by AUTH_004 or Zod access enum, keep changes in this browser and finish as soft-success. */
                     let serverAuthBlockedLocalSave = false
                     let serverAccessEnumCompatSave = false
+                    let enumCompatRejectedLabels: string[] = []
+                    let enumCompatStoredOnFieldAccess = false
 
                     const apiErrorText = (err: unknown) => {
                       if (!(err instanceof ApiError)) return String((err as Error)?.message || "")
-                      const detail = err.details?.[0]?.message || ""
+                      const detail = err.details?.map((item) => item.message).filter(Boolean).join(" ") || ""
                       return `${err.message || ""} ${detail}`
                     }
                     const isAccessEnumRejected = (err: unknown) =>
                       looksLikeAccessEnumValidationMessage(apiErrorText(err))
-
-                    const stripReportModules = (mfp: ModuleFieldPermissions): ModuleFieldPermissions => {
-                      const next = { ...(mfp || {}) }
-                      delete (next as any).visitor_reports
-                      delete (next as any).calling_reports
-                      delete (next as any).banking
-                      delete (next as any).admin_quotations
-                      delete (next as any).project_estimated_cost
-                      delete (next as any).pi_upload
-                      delete (next as any).customer_journey
-                      delete (next as any).customers
-                      delete (next as any).meta_lead_ads
-                      delete (next as any).catalog
-                      delete (next as any).subvendor
+                    const isSchemaRejected = (err: unknown) => {
+                      const text = apiErrorText(err)
+                      return isAccessEnumRejected(err) || /unrecognized key/i.test(text)
+                    }
+                    const omitModuleKeys = (permissions: ModuleFieldPermissions, keys: string[]) => {
+                      const drop = new Set(keys)
+                      const next = { ...(permissions || {}) }
+                      for (const key of drop) delete (next as Record<string, unknown>)[key]
                       return next
                     }
+                    const echoedModulePermissions = (result: unknown) => {
+                      if (!result || typeof result !== "object") return null
+                      const row = result as Record<string, any>
+                      const user = row.dealer || row.accountManager || row.user || row.data || row
+                      const permissions = user?.moduleFieldPermissions ?? user?.modulePermissions
+                      if (!permissions || typeof permissions !== "object") return null
+                      return permissions as ModuleFieldPermissions
+                    }
+                    /**
+                     * Live API access enum is smaller than the checkboxes.
+                     * Save the keys it accepts, and keep the refused sections on
+                     * moduleFieldPermissions so login can still open those dashboards.
+                     */
+                    const saveDespiteAccessEnum = async (
+                      put: (body: typeof profilePayload, quiet?: boolean) => Promise<unknown>,
+                      firstError: unknown,
+                    ) => {
+                      const { accepted, rejected } = splitAccessForLiveApiEnum(
+                        selectedAccess,
+                        apiErrorText(firstError),
+                      )
+                      if (accepted.length === 0) throw firstError
+                      const withFieldAccess = {
+                        ...profilePayload,
+                        access: accepted,
+                        permissions: accepted,
+                      }
+                      let storedOnFieldAccess = rejected.length > 0
+                      try {
+                        const saved = await put(withFieldAccess, true)
+                        const echoed = echoedModulePermissions(saved)
+                        if (echoed && rejected.length > 0) {
+                          storedOnFieldAccess = rejected.some((key) => {
+                            const level = String((echoed as Record<string, { level?: string }>)[key]?.level || "")
+                              .trim()
+                              .toLowerCase()
+                            return level && level !== "none"
+                          })
+                        }
+                      } catch (secondError) {
+                        if (!isSchemaRejected(secondError)) throw secondError
+                        storedOnFieldAccess = false
+                        const namedInError = [
+                          ...apiErrorText(secondError).matchAll(/['"]([a-z0-9_]+)['"]/g),
+                        ].map((match) => match[1])
+                        const slim = omitModuleKeys(syncedModulePermissions, [...rejected, ...namedInError])
+                        const address = { ...(withFieldAccess.address || {}) } as Record<string, unknown>
+                        if (namedInError.includes("dashboardAccess")) delete address.dashboardAccess
+                        await put(
+                          {
+                            ...withFieldAccess,
+                            address,
+                            moduleFieldPermissions: slim,
+                            modulePermissions: slim,
+                          },
+                          true,
+                        )
+                      }
+                      if (rejected.length > 0) {
+                        serverAccessEnumCompatSave = true
+                        enumCompatRejectedLabels = accessLabels(rejected)
+                        enumCompatStoredOnFieldAccess = storedOnFieldAccess
+                      }
+                    }
 
+                    setIsSavingManagedUser(true)
                     try {
+                      // Close first so the button is not stuck while the user record is saved.
+                      if (isEditing) setAccountManagerDialogOpen(false)
                       if (useApi) {
                         if (editingManagedKind === "dealer" && editingDealer) {
                           try {
-                            await api.admin.dealers.update(editingDealer.id, profilePayload)
+                            await api.admin.dealers.update(editingDealer.id, profilePayload, {
+                              suppressErrorLog: true,
+                            })
                           } catch (firstError) {
                             // AUTH_004 = middleware rejected — retrying a smaller body will not help.
                             if (firstError instanceof ApiError && firstError.code === "AUTH_004") {
@@ -18130,49 +18205,17 @@ export default function AdminPanelPage() {
                                 /* ignore */
                               }
                               serverAuthBlockedLocalSave = true
-                            } else if (isAccessEnumRejected(firstError)) {
-                              // Live Zod still missing visitor_reports / calling_reports / banking — strip & retry.
-                              const serverAccess = accessWithoutReportOnlyKeys(selectedAccess)
-                              const mfp = stripReportModules(syncedModulePermissions)
-                              if (serverAccess.length === 0) {
-                                persistLocalUserPermissionOverrides()
-                                serverAccessEnumCompatSave = true
-                              } else {
-                                try {
-                                  await api.admin.dealers.update(editingDealer.id, {
-                                    ...profilePayload,
-                                    access: serverAccess,
-                                    permissions: serverAccess,
-                                    moduleFieldPermissions: mfp,
-                                    modulePermissions: mfp,
-                                  })
-                                } catch {
-                                  await api.admin.dealers.update(editingDealer.id, {
-                                    firstName: profilePayload.firstName,
-                                    lastName: profilePayload.lastName,
-                                    email: profilePayload.email,
-                                    mobile: profilePayload.mobile,
-                                    gender: profilePayload.gender,
-                                    dateOfBirth: profilePayload.dateOfBirth,
-                                    fatherName: profilePayload.fatherName,
-                                    fatherContact: profilePayload.fatherContact,
-                                    governmentIdType: profilePayload.governmentIdType,
-                                    governmentIdNumber: profilePayload.governmentIdNumber,
-                                    address: profilePayload.address,
-                                    isActive: profilePayload.isActive,
-                                    emailVerified: profilePayload.emailVerified,
-                                    access: serverAccess,
-                                    permissions: serverAccess,
-                                  })
-                                }
-                                persistLocalUserPermissionOverrides()
-                                serverAccessEnumCompatSave = true
-                              }
+                            } else if (isSchemaRejected(firstError)) {
+                              await saveDespiteAccessEnum(
+                                (body, quiet) =>
+                                  api.admin.dealers.update(
+                                    editingDealer.id,
+                                    body,
+                                    quiet ? { suppressErrorLog: true } : undefined,
+                                  ),
+                                firstError,
+                              )
                             } else {
-                              // Compatibility: older APIs reject unknown fields (office/module permissions).
-                              const serverAccess = accessWithoutReportOnlyKeys(selectedAccess)
-                              const accessForApi =
-                                serverAccess.length > 0 ? serverAccess : selectedAccess
                               await api.admin.dealers.update(editingDealer.id, {
                                 firstName: profilePayload.firstName,
                                 lastName: profilePayload.lastName,
@@ -18189,16 +18232,10 @@ export default function AdminPanelPage() {
                                 emailVerified: profilePayload.emailVerified,
                                 access: accessForApi,
                                 permissions: accessForApi,
+                                moduleFieldPermissions: syncedModulePermissions,
+                                modulePermissions: syncedModulePermissions,
                               })
-                              // Profile saved without module permissions — keep read-only locally.
-                              persistLocalUserPermissionOverrides()
-                              if (serverAccess.length < selectedAccess.length) {
-                                serverAccessEnumCompatSave = true
-                              }
                             }
-                          }
-                          if (!serverAuthBlockedLocalSave) {
-                            saveAccessOverride(newAccountManager.username, selectedAccess)
                           }
                         } else if (editingManagedKind === "visitor" && editingVisitor) {
                           await api.admin.visitors.update(editingVisitor.id, {
@@ -18208,10 +18245,11 @@ export default function AdminPanelPage() {
                           if (newAccountManager.password) {
                             await api.admin.visitors.updatePassword(editingVisitor.id, newAccountManager.password)
                           }
-                          saveAccessOverride(newAccountManager.username, selectedAccess)
                         } else if (editingManagedKind === "operations" && editingAccountManager) {
                           try {
-                            await api.admin.accountManagers.update(editingAccountManager.id, profilePayload)
+                            await api.admin.accountManagers.update(editingAccountManager.id, profilePayload, {
+                              suppressErrorLog: true,
+                            })
                           } catch (firstError) {
                             if (firstError instanceof ApiError && firstError.code === "AUTH_004") {
                               persistLocalUserPermissionOverrides()
@@ -18235,39 +18273,17 @@ export default function AdminPanelPage() {
                                 ),
                               )
                               serverAuthBlockedLocalSave = true
-                            } else if (isAccessEnumRejected(firstError)) {
-                              const serverAccess = accessWithoutReportOnlyKeys(selectedAccess)
-                              const mfp = stripReportModules(syncedModulePermissions)
-                              if (serverAccess.length === 0) {
-                                persistLocalUserPermissionOverrides()
-                                serverAccessEnumCompatSave = true
-                              } else {
-                                try {
-                                  await api.admin.accountManagers.update(editingAccountManager.id, {
-                                    ...profilePayload,
-                                    access: serverAccess,
-                                    permissions: serverAccess,
-                                    moduleFieldPermissions: mfp,
-                                    modulePermissions: mfp,
-                                  })
-                                } catch {
-                                  await api.admin.accountManagers.update(editingAccountManager.id, {
-                                    firstName: profilePayload.firstName,
-                                    lastName: profilePayload.lastName,
-                                    email: profilePayload.email,
-                                    mobile: profilePayload.mobile,
-                                    access: serverAccess,
-                                    permissions: serverAccess,
-                                    role: primaryRole,
-                                  })
-                                }
-                                persistLocalUserPermissionOverrides()
-                                serverAccessEnumCompatSave = true
-                              }
+                            } else if (isSchemaRejected(firstError)) {
+                              await saveDespiteAccessEnum(
+                                (body, quiet) =>
+                                  api.admin.accountManagers.update(
+                                    editingAccountManager.id,
+                                    body,
+                                    quiet ? { suppressErrorLog: true } : undefined,
+                                  ),
+                                firstError,
+                              )
                             } else {
-                              const serverAccess = accessWithoutReportOnlyKeys(selectedAccess)
-                              const accessForApi =
-                                serverAccess.length > 0 ? serverAccess : selectedAccess
                               await api.admin.accountManagers.update(editingAccountManager.id, {
                                 firstName: profilePayload.firstName,
                                 lastName: profilePayload.lastName,
@@ -18276,11 +18292,9 @@ export default function AdminPanelPage() {
                                 access: accessForApi,
                                 permissions: accessForApi,
                                 role: primaryRole,
+                                moduleFieldPermissions: syncedModulePermissions,
+                                modulePermissions: syncedModulePermissions,
                               })
-                              persistLocalUserPermissionOverrides()
-                              if (serverAccess.length < selectedAccess.length) {
-                                serverAccessEnumCompatSave = true
-                              }
                             }
                           }
                           if (!serverAuthBlockedLocalSave) {
@@ -18290,7 +18304,6 @@ export default function AdminPanelPage() {
                                 newAccountManager.password,
                               )
                             }
-                            saveAccessOverride(newAccountManager.username, selectedAccess)
                             saveOperationsRoleOverride(newAccountManager.username, primaryRole)
                           }
                         } else if (!isEditing) {
@@ -18381,9 +18394,50 @@ export default function AdminPanelPage() {
                             }
                             saveOperationsRoleOverride(newAccountManager.username, primaryRole)
                           }
-                          saveAccessOverride(newAccountManager.username, selectedAccess)
                         }
-                        await loadData()
+                        if (isEditing) {
+                          const patch = {
+                            firstName: String(profilePayload.firstName || ""),
+                            lastName: String(profilePayload.lastName || ""),
+                            email: String(profilePayload.email || ""),
+                            mobile: String(profilePayload.mobile || ""),
+                            gender: profilePayload.gender || "",
+                            dateOfBirth: profilePayload.dateOfBirth || "",
+                            fatherName: profilePayload.fatherName || "",
+                            fatherContact: profilePayload.fatherContact || "",
+                            governmentIdType: profilePayload.governmentIdType || "",
+                            governmentIdNumber: profilePayload.governmentIdNumber || "",
+                            address: profilePayload.address,
+                            employeeId: profilePayload.employeeId,
+                            isActive: profilePayload.isActive,
+                            emailVerified: profilePayload.emailVerified,
+                            access: selectedAccess,
+                            permissions: selectedAccess,
+                            role: primaryRole,
+                            officeLocation: newAccountManager.officeLocation || undefined,
+                            moduleFieldPermissions: syncedModulePermissions,
+                            modulePermissions: syncedModulePermissions,
+                          }
+                          startTransition(() => {
+                            if (editingManagedKind === "dealer" && editingDealer) {
+                              setDealers((prev) =>
+                                prev.map((row) => (row.id === editingDealer.id ? { ...row, ...patch } : row)),
+                              )
+                            } else if (editingManagedKind === "operations" && editingAccountManager) {
+                              setAccountManagers((prev) =>
+                                prev.map((row) =>
+                                  row.id === editingAccountManager.id ? { ...row, ...patch } : row,
+                                ),
+                              )
+                            } else if (editingManagedKind === "visitor" && editingVisitor) {
+                              setVisitors((prev) =>
+                                prev.map((row) => (row.id === editingVisitor.id ? { ...row, ...patch } : row)),
+                              )
+                            }
+                          })
+                        } else {
+                          await loadData()
+                        }
                       } else {
                         // localStorage fallback — mirror previous behaviour for ops; dealers/visitors too
                         if (editingManagedKind === "dealer" && editingDealer) {
@@ -18475,6 +18529,7 @@ export default function AdminPanelPage() {
                         }
                       }
 
+                      saveAccessOverride(newAccountManager.username, selectedAccess)
                       saveModulePermissionOverride(
                         newAccountManager.username,
                         syncedModulePermissions,
@@ -18494,10 +18549,12 @@ export default function AdminPanelPage() {
                             "Server blocked Update User (Admin access required). Metering read-only and profile changes apply here until backend fixes PUT /admin/dealers/:id with requireAccess(\"admin\") — BACKEND_USER_ACCESS.ts / HANDOFF §46.",
                         })
                       } else if (serverAccessEnumCompatSave) {
+                        const refused = enumCompatRejectedLabels.join(", ")
                         toast({
-                          title: "Saved (reports access local)",
-                          description:
-                            "Profile saved. Banking / Visitor / Calling Reports keys are not on the API Zod enum yet — kept in this browser. Backend: add banking + visitor_reports + calling_reports to access enum — BACKEND_USER_ACCESS.ts / REQUIRED §AU.",
+                          title: enumCompatStoredOnFieldAccess ? "User updated" : "Saved the sections the server accepts",
+                          description: enumCompatStoredOnFieldAccess
+                            ? `${refused} ${enumCompatRejectedLabels.length === 1 ? "is" : "are"} not in the server access list, so ${enumCompatRejectedLabels.length === 1 ? "it was" : "they were"} saved on this user's field permissions. They will see those sections after the next login.`
+                            : `The server refused ${refused}. Add those keys to the API access enum in BACKEND_USER_ACCESS.ts, then save this user again.`,
                         })
                       } else {
                         toast({
@@ -18506,6 +18563,7 @@ export default function AdminPanelPage() {
                         })
                       }
                     } catch (error) {
+                      if (isEditing) setAccountManagerDialogOpen(true)
                       console.error("Error saving user:", error)
                       let detailedMessage = "Failed to save user"
                       if (error instanceof ApiError) {
@@ -18517,11 +18575,22 @@ export default function AdminPanelPage() {
                         description: detailedMessage,
                         variant: "destructive",
                       })
+                    } finally {
+                      setIsSavingManagedUser(false)
                     }
                   }}
+                  disabled={isSavingManagedUser}
                 >
-                  <Save className="w-4 h-4 mr-2" />
-                  {editingManagedKind ? "Update User" : "Create User ID"}
+                  {isSavingManagedUser ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <Save className="w-4 h-4 mr-2" />
+                  )}
+                  {isSavingManagedUser
+                    ? "Saving..."
+                    : editingManagedKind
+                      ? "Update User"
+                      : "Create User ID"}
                 </Button>
               </div>
             </div>

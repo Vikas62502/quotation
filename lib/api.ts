@@ -5039,10 +5039,15 @@ export const api = {
         return apiRequest(`/admin/dealers${query ? `?${query}` : ""}`)
       },
       
-      update: async (dealerId: string, dealerData: any) => {
+      update: async (
+        dealerId: string,
+        dealerData: any,
+        options?: { suppressErrorLog?: boolean },
+      ) => {
         return apiRequest(`/admin/dealers/${dealerId}`, {
           method: "PUT",
           body: dealerData,
+          suppressErrorLog: options?.suppressErrorLog,
         })
       },
       
@@ -5309,10 +5314,15 @@ export const api = {
         return apiRequest(`/admin/account-managers/${accountManagerId}/history${query ? `?${query}` : ""}`)
       },
 
-      update: async (accountManagerId: string, accountManagerData: any) => {
+      update: async (
+        accountManagerId: string,
+        accountManagerData: any,
+        options?: { suppressErrorLog?: boolean },
+      ) => {
         return apiRequest(`/admin/account-managers/${accountManagerId}`, {
           method: "PUT",
           body: accountManagerData,
+          suppressErrorLog: options?.suppressErrorLog,
         })
       },
 

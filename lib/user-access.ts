@@ -3,6 +3,8 @@
  * Admin assigns one or more; after login the user only sees granted sections.
  */
 
+import { WORKFLOW_MODULE_KEYS } from "@/lib/module-field-permissions"
+
 export type UserAccessKey =
   | "admin"
   | "quotation"
@@ -292,12 +294,67 @@ export function accessWithoutReportOnlyKeys(access: UserAccessKey[]): UserAccess
   return normalizeAccessList(access).filter((k) => !REPORT_ONLY_ACCESS_KEYS.includes(k))
 }
 
+/**
+ * Keys the deployed API access enum accepts.
+ * Newer dashboard sections stay on moduleFieldPermissions and are restored at login.
+ */
+export const LIVE_API_ACCESS_KEYS: readonly UserAccessKey[] = [
+  "admin",
+  "quotation",
+  "accounts",
+  "banking",
+  "installation",
+  "metering",
+  "final_confirmation",
+  "hr",
+  "visitor",
+  "visitor_reports",
+  "calling_reports",
+]
+
+/** Access array safe for the current API enum. Falls back to the full list if nothing matches. */
+export function accessAcceptedByLiveApi(access: UserAccessKey[]): UserAccessKey[] {
+  const allowed = new Set<string>(LIVE_API_ACCESS_KEYS)
+  const accepted = normalizeAccessList(access).filter((key) => allowed.has(key))
+  return accepted.length > 0 ? accepted : normalizeAccessList(access)
+}
+
 /** True when API rejected `access` / enum (Zod: Invalid option: expected one of "admin"|…). */
 export function looksLikeAccessEnumValidationMessage(text: string): boolean {
   const m = String(text || "")
   if (/Invalid option:\s*expected one of/i.test(m)) return true
   if (/visitor_reports|calling_reports|banking/i.test(m) && /invalid|expected one of|enum/i.test(m)) return true
   return false
+}
+
+/** Keys named inside a Zod `expected one of "admin"|"quotation"|…` message. */
+export function accessKeysNamedInEnumError(text: string): UserAccessKey[] {
+  const names = [...String(text || "").matchAll(/"([a-z0-9_]+)"/g)].map((match) => match[1])
+  return normalizeAccessList(names)
+}
+
+/**
+ * Split a checkbox selection into keys the live API enum just accepted
+ * and keys it refused. Uses the option list in the error when present.
+ */
+export function splitAccessForLiveApiEnum(
+  selected: UserAccessKey[],
+  errorText: string,
+): { accepted: UserAccessKey[]; rejected: UserAccessKey[] } {
+  const allowed = new Set(accessKeysNamedInEnumError(errorText))
+  const normalized = normalizeAccessList(selected)
+  if (allowed.size === 0) {
+    const accepted = accessWithoutReportOnlyKeys(normalized)
+    const acceptedSet = new Set(accepted)
+    return {
+      accepted,
+      rejected: normalized.filter((key) => !acceptedSet.has(key)),
+    }
+  }
+  return {
+    accepted: normalized.filter((key) => allowed.has(key)),
+    rejected: normalized.filter((key) => !allowed.has(key)),
+  }
 }
 
 export function getAccessOverrides(): Record<string, UserAccessKey[]> {
@@ -373,8 +430,8 @@ function isPrimaryAdminAccount(role?: string | null, username?: string | null): 
 }
 
 /**
- * Resolve granted access for a user.
- * Union of local override + API access/permissions (so report keys saved locally are not lost).
+ * Resolve granted access for a user from the API record only.
+ * Dashboard access is stored on the user row, not in this browser.
  * Primary admin accounts always get Admin Panel only (no Quotation / workspace).
  */
 export function resolveUserAccess(input: {
@@ -387,10 +444,14 @@ export function resolveUserAccess(input: {
     return ["admin"]
   }
 
-  const fromOverride = getAccessOverride(input.username)
-  const fromApi = normalizeAccessList(input.access ?? input.permissions)
-  const merged = normalizeAccessList([...fromOverride, ...fromApi])
-  if (merged.length > 0) return merged
+  const fromAccess = Array.isArray(input.access) ? input.access : input.access ? [input.access] : []
+  const fromPermissions = Array.isArray(input.permissions)
+    ? input.permissions
+    : input.permissions
+      ? [input.permissions]
+      : []
+  const fromApi = normalizeAccessList([...fromAccess, ...fromPermissions])
+  if (fromApi.length > 0) return fromApi
 
   return accessFromRole(input.role)
 }
@@ -442,37 +503,85 @@ export function getAccessOptions(access: UserAccessKey[]): UserAccessOption[] {
 export function mergeAccessFromModulePermissions(
   access: UserAccessKey[],
   modulePermissions: Partial<
-    Record<"visitor_reports" | "calling_reports" | "banking", { level?: string } | null | undefined>
+    Record<string, { level?: string } | null | undefined>
   > | null | undefined,
 ): UserAccessKey[] {
   const next = normalizeAccessList(access)
   if (!modulePermissions) return next
-  const add = (key: UserAccessKey) => {
-    if (!next.includes(key)) next.push(key)
-  }
-  const granted = (key: "visitor_reports" | "calling_reports" | "banking") => {
+  for (const key of WORKFLOW_MODULE_KEYS) {
     const level = String(modulePermissions[key]?.level || "")
       .trim()
       .toLowerCase()
-    return Boolean(level && level !== "none")
+    if (!level || level === "none") continue
+    if (!next.includes(key)) next.push(key)
   }
-  if (granted("visitor_reports")) add("visitor_reports")
-  if (granted("calling_reports")) add("calling_reports")
-  if (granted("banking")) add("banking")
   return next
 }
 
-/** Session access for nav / workspace: resolve + restore report keys from Field access. */
+function valuesAsAccessList(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value
+  if (typeof value === "string" && value.trim()) {
+    try {
+      const parsed = JSON.parse(value)
+      if (Array.isArray(parsed)) return parsed
+    } catch {
+      /* single token */
+    }
+    return [value]
+  }
+  return []
+}
+
+/**
+ * Every access list stored on a user row.
+ * `address.dashboardAccess` is written with the profile because the live access
+ * enum drops newer sections, while address is saved and returned as JSON.
+ */
+export function accessGrantsFromRecord(row: unknown): UserAccessKey[] {
+  if (!row || typeof row !== "object") return []
+  const record = row as Record<string, any>
+  const address =
+    record.address && typeof record.address === "object" ? (record.address as Record<string, unknown>) : {}
+  return normalizeAccessList([
+    ...valuesAsAccessList(record.access),
+    ...valuesAsAccessList(record.permissions),
+    ...valuesAsAccessList(record.dashboardAccess),
+    ...valuesAsAccessList(record.dashboard_access),
+    ...valuesAsAccessList(address.dashboardAccess),
+    ...valuesAsAccessList(address.dashboard_access),
+  ])
+}
+
+/** Session access for nav / workspace: API record, field permissions, and the last saved grant. */
 export function resolveEffectiveAccess(input: {
   username?: string | null
   role?: string | null
   access?: unknown
   permissions?: unknown
+  address?: unknown
   modulePermissions?: Partial<
-    Record<"visitor_reports" | "calling_reports" | "banking", { level?: string } | null | undefined>
+    Record<string, { level?: string } | null | undefined>
   > | null
 }): UserAccessKey[] {
-  return mergeAccessFromModulePermissions(resolveUserAccess(input), input.modulePermissions)
+  const base = resolveUserAccess(input)
+  const role = String(input.role || "")
+    .trim()
+    .toLowerCase()
+    .replace(/_/g, "-")
+  const username = String(input.username || "")
+    .trim()
+    .toLowerCase()
+  if (role === "admin" || role === "super-admin" || role === "superadmin" || username === "admin") {
+    return base
+  }
+  return mergeAccessFromModulePermissions(
+    normalizeAccessList([
+      ...base,
+      ...accessGrantsFromRecord(input),
+      ...getAccessOverride(input.username),
+    ]),
+    input.modulePermissions,
+  )
 }
 
 /** Backend single-role field for create API compatibility. */

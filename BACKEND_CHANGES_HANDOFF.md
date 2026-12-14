@@ -1,6 +1,6 @@
 # Backend changes handoff (May 2026)
 
-Action items for the backend team from recent frontend work. Full detail lives in `BACKEND_CHANGES_REQUIRED.md` (**§7.8**, **§7.9**, dealer calling queue **§E / §E.1 / §E.2 / §H / §J**, **§J.1**, **§X**, **§Z**). **Calling queue:** current lead until Submit — **§4.5.1** / **§E.1**; **reschedule 500** — **§4.5.2** / **§E.2**. **Calling Reports:** echo Social vs Calling data source — **§64** / **§BR**; Filter `source` / `connection` / `search` — **§65** / **§BS**. **Vendor Outside bill ₹0 → GST / profit / remaining ₹0** — **§66** / **§BT**. **Jaipur/Ajmer sheet + 10-min pull + 2-hour write-back** — **§67** / **§BU**. **Approve proposal amount (loan / cash+loan; cash = subtotal)** — **§68** / **§BV**. **Fast list GETs (`includeMedia=false`)** — **§69** / **§BW**. **Bank fees (loan / cash+loan; DB not localStorage)** — **§70** / **§BX**. **Bank fees Submit must persist (refresh)** — **§104** / **§DI**. **Custom calling lead source** — **§105** / **§DJ**. **Customer Journey complete flow** — **§106** / **§DK**. **Customer Journey approved only + calling history** — **§107** / **§DL**. **Accounts Vendor expenses and Others** — **§108** / **§DM**. **Approve proposal 400 even when filled** — **§71** / **§BY**. **SMS + approval email (proposal PDF)** — **§72** / **§BZ**. **Approval OTP + consent on file login** — **§73** / **§CA**. **Dealer Payments — all agent approved files** — **§74** / **§CB**. **Status timeline OTP approver name** — **§75** / **§CC**. **Dealer Payments remaining = Accounts** — **§76** / **§CD**. **Proposal PDF system Chrome (consent email)** — **§77** / **§CE**. **Dealer current quotation → Admin** — **§78** / **§CF**. **Consent email from Actions (Done / resend)** — **§79** / **§CG**. **HDGI structure** — **§80** / **§CH**. **File login unlock OTP** — **§81** / **§CI**. **Dealer custom calling lead** — **§82** / **§CJ**. **Calling Reports approved quotations** — **§83** / **§CK**. **Quotation Ad Source** — **§84** / **§CL**. **ACDB/DCDB catalog** — **§85** / **§CN**. **Admin load performance** — **§86** / **§CQ**. **Subvendor fileCostPerKw allow 0** — **§87** / **§CR**. **Accounts Expenses / cost of site addition** — **§88** / **§CS**. **Calling Submit → different next lead** — **§89** / **§CT**. Reference implementations: `BACKEND_ADMIN_QUOTATION_STATUS.ts` (HR uploads, `patchDealerCallingQueueAction`), `lib/quotation-pdf-display.ts` (PDF wording), `lib/calling-remark-payload.ts` (remark PATCH body), `lib/api.ts` (HR/admin calling-actions query params), `BACKEND_CALLING_SOCIAL_SOURCE.ts`, `lib/visit-report.ts` (admin visit list mapping).
+Action items for the backend team from recent frontend work. Full detail lives in `BACKEND_CHANGES_REQUIRED.md` (**§7.8**, **§7.9**, dealer calling queue **§E / §E.1 / §E.2 / §H / §J**, **§J.1**, **§X**, **§Z**). **Calling queue:** current lead until Submit — **§4.5.1** / **§E.1**; **reschedule 500** — **§4.5.2** / **§E.2**. **Calling Reports:** echo Social vs Calling data source — **§64** / **§BR**; Filter `source` / `connection` / `search` — **§65** / **§BS**. **Vendor Outside bill ₹0 → GST / profit / remaining ₹0** — **§66** / **§BT**. **Jaipur/Ajmer sheet + 10-min pull + 2-hour write-back** — **§67** / **§BU**. **Approve proposal amount (loan / cash+loan; cash = subtotal)** — **§68** / **§BV**. **Fast list GETs (`includeMedia=false`)** — **§69** / **§BW**. **Bank fees (loan / cash+loan; DB not localStorage)** — **§70** / **§BX**. **Bank fees Submit must persist (refresh)** — **§104** / **§DI**. **Custom calling lead source** — **§105** / **§DJ**. **Customer Journey complete flow** — **§106** / **§DK**. **Customer Journey approved only + calling history** — **§107** / **§DL**. **Accounts Vendor expenses and Others** — **§108** / **§DM**. **Users access stays after reload (Quotations, PI Upload)** — **§109** / **§DN**. **PI Upload Uploaded tab + Send to uploaded** — **§110** / **§DO**. **IFSC saved as typed** — **§111** / **§DP**. **Approve proposal 400 even when filled** — **§71** / **§BY**. **SMS + approval email (proposal PDF)** — **§72** / **§BZ**. **Approval OTP + consent on file login** — **§73** / **§CA**. **Dealer Payments — all agent approved files** — **§74** / **§CB**. **Status timeline OTP approver name** — **§75** / **§CC**. **Dealer Payments remaining = Accounts** — **§76** / **§CD**. **Proposal PDF system Chrome (consent email)** — **§77** / **§CE**. **Dealer current quotation → Admin** — **§78** / **§CF**. **Consent email from Actions (Done / resend)** — **§79** / **§CG**. **HDGI structure** — **§80** / **§CH**. **File login unlock OTP** — **§81** / **§CI**. **Dealer custom calling lead** — **§82** / **§CJ**. **Calling Reports approved quotations** — **§83** / **§CK**. **Quotation Ad Source** — **§84** / **§CL**. **ACDB/DCDB catalog** — **§85** / **§CN**. **Admin load performance** — **§86** / **§CQ**. **Subvendor fileCostPerKw allow 0** — **§87** / **§CR**. **Accounts Expenses / cost of site addition** — **§88** / **§CS**. **Calling Submit → different next lead** — **§89** / **§CT**. Reference implementations: `BACKEND_ADMIN_QUOTATION_STATUS.ts` (HR uploads, `patchDealerCallingQueueAction`), `lib/quotation-pdf-display.ts` (PDF wording), `lib/calling-remark-payload.ts` (remark PATCH body), `lib/api.ts` (HR/admin calling-actions query params), `BACKEND_CALLING_SOCIAL_SOURCE.ts`, `lib/visit-report.ts` (admin visit list mapping).
 
 ---
 
@@ -5371,3 +5371,55 @@ inventorybackend is already patched — **redeploy** if live still rejects HDGI 
 **Accept:** Enter Vendor expense ₹500 and Others ₹200, refresh Manage, both amounts are still there, Others still last. A Dealer Office expense appears only under Expenses → Vendor expenses and increases profit. A visitor expense appears only under Expenses → Office expenses and, once approved, increases cost of site.
 
 **Copy-paste:** `BACKEND_DEALER_OFFICE_OTHER_EXPENSES.ts` · `BACKEND_SITE_ADDITION_EXPENSES.ts` · REQUIRED **§DM** · earlier **§102** / **§DG** and **§88** / **§CS**
+
+---
+
+## 109. Users access stays after reload — Quotations and PI Upload (**§DN**) — Dec 14 2026
+
+**Frontend (shipped):** Admin → Users badges (Baldev: Dealer, Installation, Metering, Final confirmation, Banking, **Quotations**, **PI Upload**) disappear on refresh. The live `access` Zod enum is only `admin|quotation|accounts|banking|installation|metering|final_confirmation|hr|visitor|visitor_reports|calling_reports`. `PUT` with `admin_quotations` or `pi_upload` returns `Invalid option: expected one of …`. FE therefore sends the accepted keys in `access` / `permissions`, the full checkbox list in `address.dashboardAccess`, and the same grants on `moduleFieldPermissions` (`admin_quotations`, `pi_upload`, and the other section keys). FE: `lib/user-access.ts`, `app/dashboard/admin/page.tsx`, `lib/auth-context.tsx`.
+
+**Backend (must):**
+
+1. Zod / Joi for `access` and `permissions` on dealer, account-manager, and visitor create/update must allow every key in `BACKEND_USER_ACCESS.ts` `ACCESS_KEYS`, including `admin_quotations`, `project_estimated_cost`, `pi_upload`, `customer_journey`, `customers`, `meta_lead_ads`, `catalog`, and `subvendor`. A 400 must not be returned for those keys.
+2. Persist the array on the user row. `GET /admin/dealers`, `GET /admin/account-managers`, `GET /admin/visitors`, and `POST /auth/login` echo the same `access` and `permissions`. Do not filter the array back down to the old enum on read.
+3. `address` is stored as JSON. Keep `address.dashboardAccess` (string array of the same keys). Do not strip it as an unknown address field. Echo `address` unchanged on list, get, update, and login.
+4. `moduleFieldPermissions` / `modulePermissions` accept `admin_quotations` and `pi_upload` (level `read` or `write`). Do not reject the body for those keys. Echo them on list and login.
+5. Login `user.access` is the stored array. A dealer with Quotations and PI Upload can open `/dashboard/admin?tab=quotations` and `?tab=pi-upload` with the same JWT.
+
+**Accept:** Update Baldev with Quotations and PI Upload, refresh Users, both badges are still there. Log out and log in as Baldev on another browser: workspace shows Quotations and PI Upload, and those screens load. The PUT does not return `Invalid option`.
+
+**Copy-paste:** `BACKEND_USER_ACCESS.ts` · `BACKEND_USER_ACCESS.md` · REQUIRED **§DN**
+
+---
+
+## 110. PI Upload — Uploaded tab and Send to uploaded (**§DO**) — Dec 14 2026
+
+**Frontend (shipped):** Admin → PI Upload has **Not uploaded** and **Uploaded**. A row with a saved PI document belongs on **Uploaded**. **Not uploaded** has **Send to uploaded** (no file) and **Move back**. Real uploads use the existing PI upload routes. The custom mark is still in this browser (`localStorage` `adminPiMarkedUploaded`) until the API stores it. FE: `components/admin-pi-upload-panel.tsx`. The list request is `GET /admin/quotations?status=approved&limit=500&includeMedia=true`.
+
+**Backend (must):**
+
+1. Approved quotation list and Office Outside sent/outside lists echo `piUploadUrls[]` and `piUploadUrl` as openable https, including when `includeMedia=true`. A successful `POST …/pi-upload` returns those URLs. After refresh, a file that was uploaded is still on the row so the SPA can put it on **Uploaded**.
+2. Add `piMarkedUploaded` (boolean, default false) on dealer quotations and Office Outside records. Aliases: `pi_marked_uploaded`.
+3. `PATCH /quotations/:id` and `PATCH /admin/office-outside/:id` accept `{ "piMarkedUploaded": true | false }` with no file. Do not clear `piUploadUrls` when the flag changes.
+4. Echo `piMarkedUploaded` on the same list GETs and on get-by-id. **Uploaded** = `piUploadUrls.length > 0` OR `piMarkedUploaded === true`. **Not uploaded** = neither.
+5. Auth: `admin` | `superadmin` | `account-management`, same as PI upload.
+
+**Accept:** Upload a PI, refresh, the row is under **Uploaded** and View opens the file. On a row with no file, **Send to uploaded** still shows it under **Uploaded** after refresh on another browser. **Move back** returns it to **Not uploaded** and does not delete other PI files.
+
+**Copy-paste:** `BACKEND_ACCOUNTS_PI_UPLOAD_TAB.ts` · REQUIRED **§DO** · earlier **§99** / **§DD** and **§DB**
+
+---
+
+## 111. IFSC saved as typed (**§DP**) — Dec 14 2026
+
+**Frontend (shipped):** File login and approval no longer reject an IFSC that is not `4 letters + 0 + 6 characters`. Example that must save: `BARBOBEGASX`. Bank name is still required for loan and cash + loan. FE: `app/dashboard/admin/page.tsx`, `app/dashboard/quotations/page.tsx`.
+
+**Backend (must):**
+
+1. Remove `^[A-Z]{4}0[A-Z0-9]{6}$` from approve and file-login. Do not return `VAL_005` / `VAL_009` with “Valid 11-char IFSC”.
+2. Store the trimmed, uppercased value from `bankIfsc` / `fileBankIfsc` (spaces removed). Empty IFSC on loan or cash + loan can still 400. A non-empty code that does not match the old pattern must 200.
+3. Echo the same string on quotation GET list and detail (`bankIfsc`, `fileBankIfsc`).
+
+**Accept:** Save file login as Cash + loan with bank Bank of Baroda and IFSC `BARBOBEGASX`. No Invalid IFSC error. Refresh shows `BARBOBEGASX`.
+
+**Copy-paste:** `BACKEND_ADMIN_QUOTATION_STATUS.ts` `normalizeIfsc` · REQUIRED **§DP**

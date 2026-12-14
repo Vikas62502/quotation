@@ -616,9 +616,9 @@ export function buildSpecRows(products: ProductSelection | ProductsLike): SpecRo
       specification: (() => {
         const wire = String(p.earthingWireSize || p.earthing_wire_size || "").trim()
         if (!wire || isAsPerTheSetLabel(wire)) {
-          return "Copper-bonded lightning protection with green earthing wire (As per the set)"
+          return "Copper lightning protection with green earthing wire (As per the set)"
         }
-        return `Copper-bonded lightning protection with green earthing wire (${wire})`
+        return `Copper lightning protection with green earthing wire (${wire})`
       })(),
       brandModel: (() => {
         const brand = String(p.earthingWireBrand || p.earthing_wire_brand || "").trim()

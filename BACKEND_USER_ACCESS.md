@@ -26,7 +26,11 @@ Admin manages **all login users** in one **Users** tab:
 
 One login (`POST /auth/login`). User only sees dashboards in their `access[]`.
 
-Until backend ships, FE keeps `localStorage.userAccessOverrides` (browser-only).
+Until the `access` column stores the full array, other browsers only see the old keys. Do not keep dashboard access in `localStorage`.
+
+The Zod enum on `access` and `permissions` must include every key in the table below, including `banking`, `admin_quotations`, `pi_upload`, `project_estimated_cost`, `customer_journey`, `customers`, `meta_lead_ads`, `catalog`, and `subvendor`. `PUT /admin/dealers/:id` and `PUT /admin/account-managers/:id` persist that array. `GET` list and `POST /auth/login` echo the same array. A 400 `Invalid option` must not be treated as a successful save.
+
+Until that enum ships, the SPA also sends the full checkbox list as `address.dashboardAccess` and the section rules on `moduleFieldPermissions`. Store both and echo them on list, update, and login. Do not strip `dashboardAccess` from `address`. HANDOFF **§109** / REQUIRED **§DN**.
 
 ---
 
@@ -99,6 +103,14 @@ Primary JWT `role` may stay `hr`. Do **not** force login to rewrite role to `dea
 | `quotation` | `dealer` | Quotation / customers / payments (dealer nav) |
 | `accounts` | `account-management` | Accounts |
 | `banking` | *(keep existing role; not a primary role)* | Admin **Banking** tab (`?tab=banking`) |
+| `admin_quotations` | *(not a primary role)* | Admin **Quotations** |
+| `project_estimated_cost` | *(not a primary role)* | Admin **Project Estimated Cost** |
+| `pi_upload` | *(not a primary role)* | Admin **PI Upload** |
+| `customer_journey` | *(not a primary role)* | Admin **Customer Journey** |
+| `customers` | *(not a primary role)* | Admin **Customers** |
+| `meta_lead_ads` | *(not a primary role)* | Admin **Meta Lead Ads** |
+| `catalog` | *(not a primary role)* | Admin **Catalog** |
+| `subvendor` | *(not a primary role)* | Admin **Subvendor** |
 | `installation` | `installer` | Installation |
 | `metering` | `metering` | Metering |
 | `final_confirmation` | `baldev` | Final confirmation |

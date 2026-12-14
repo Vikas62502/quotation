@@ -10,6 +10,11 @@ const nextConfig = {
     unoptimized: true,
   },
 
+  // Smaller client bundles for icon and chart imports.
+  experimental: {
+    optimizePackageImports: ["lucide-react", "recharts", "date-fns"],
+  },
+
   // Standalone output for Docker (best practice)
   output: 'standalone',
 };

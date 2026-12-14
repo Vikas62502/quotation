@@ -7911,6 +7911,26 @@ Honor `includeMedia=false` / `includeVisits=false`, lean list projection, always
 
 ---
 
+## §DO — PI Upload Uploaded tab + Send to uploaded — Dec 14 2026
+
+**Status: frontend shipped** — HANDOFF **§110** · `BACKEND_ACCOUNTS_PI_UPLOAD_TAB.ts` · `components/admin-pi-upload-panel.tsx`
+
+**Not uploaded** vs **Uploaded**. A saved PI file must land on **Uploaded** after refresh. **Send to uploaded** marks a row with no file. That mark is in `localStorage` (`adminPiMarkedUploaded`) until this column exists.
+
+| # | Deliverable |
+|---|-------------|
+| **A** | Approved QT list (`includeMedia=true`) and OO sent/outside lists echo `piUploadUrls[]` + `piUploadUrl` (openable https) |
+| **B** | `POST /quotations/:id/pi-upload` and `POST /admin/office-outside/:id/pi-upload` return those URLs |
+| **C** | Column `piMarkedUploaded` / `pi_marked_uploaded` (boolean, default false) on QT and OO |
+| **D** | `PATCH /quotations/:id` and `PATCH /admin/office-outside/:id` set the flag with no file and do not wipe `piUploadUrls` |
+| **E** | List + get-by-id echo the flag. Uploaded = urls present OR flag true |
+
+**Accept:** Upload, refresh, row is on **Uploaded**. Send to uploaded with no file survives refresh on another browser. Move back clears only the flag.
+
+**Copy-paste:** `BACKEND_ACCOUNTS_PI_UPLOAD_TAB.ts`
+
+---
+
 ## §DE — Admin Completion details: Row diagram + Visitor geotag openable — Dec 10 2026
 
 **Status: frontend shipped** — HANDOFF **§100** · `BACKEND_VISIT_COMPLETION_MEDIA_OPEN.ts` · `components/admin-visit-details-dialog.tsx`
@@ -8089,6 +8109,48 @@ Four amounts. Do not merge them because the labels changed.
 **Accept:** Vendor expense ₹500 and Others ₹200 both survive refresh. A Dealer Office row is only on Vendor expenses and increases profit. An approved visitor row is only on Office expenses and increases cost of site.
 
 **Copy-paste:** `BACKEND_DEALER_OFFICE_OTHER_EXPENSES.ts` · `BACKEND_SITE_ADDITION_EXPENSES.ts`
+
+---
+
+## §DN — Users access stays after reload (Quotations, PI Upload) — Dec 14 2026
+
+**Status: frontend shipped** — HANDOFF **§109** · `BACKEND_USER_ACCESS.ts`
+
+Live PUT error when Quotations or PI Upload is checked:
+
+`Invalid option: expected one of "admin"|"quotation"|"accounts"|"banking"|"installation"|"metering"|"final_confirmation"|"hr"|"visitor"|"visitor_reports"|"calling_reports"`
+
+The SPA still saves. It sends the keys that enum allows on `access` / `permissions`, the full checkbox list on `address.dashboardAccess`, and the section rules on `moduleFieldPermissions`.
+
+| # | Deliverable |
+|---|-------------|
+| **A** | `access` and `permissions` enums include every `ACCESS_KEYS` value, including `admin_quotations` and `pi_upload` |
+| **B** | PUT persists that array. GET list and `POST /auth/login` echo it. Read path does not drop keys outside the old enum |
+| **C** | `address.dashboardAccess` is stored and echoed with `address` (dealers, account-managers, visitors, login `user`) |
+| **D** | `moduleFieldPermissions.admin_quotations` and `.pi_upload` are stored and echoed. Unknown section keys do not 400 the user update |
+| **E** | Same JWT can call the quotations list and PI Upload APIs when those keys are present |
+
+**Accept:** Refresh Users after Update User and Quotations + PI Upload are still on the row. A second browser login as that user opens both sections.
+
+**Copy-paste:** `BACKEND_USER_ACCESS.ts`
+
+---
+
+## §DP — IFSC saved as typed — Dec 14 2026
+
+**Status: frontend shipped** — HANDOFF **§111** · `BACKEND_ADMIN_QUOTATION_STATUS.ts`
+
+File login and approval accept any non-empty IFSC. `BARBOBEGASX` must not 400.
+
+| # | Deliverable |
+|---|-------------|
+| **A** | Drop the `^[A-Z]{4}0[A-Z0-9]{6}$` check on approve and `PATCH /admin/quotations/:id/file-login` |
+| **B** | Persist trimmed uppercase `bankIfsc` / `fileBankIfsc`. Loan and cash + loan still require a non-empty IFSC and bank name |
+| **C** | GET list and detail echo the stored code unchanged |
+
+**Accept:** Cash + loan file login with IFSC `BARBOBEGASX` returns 200 and the same code after refresh.
+
+**Copy-paste:** `BACKEND_ADMIN_QUOTATION_STATUS.ts`
 
 ---
 
