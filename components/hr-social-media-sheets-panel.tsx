@@ -602,11 +602,12 @@ export function HrSocialMediaSheetsPanel({
 
   if (sources.length === 0) {
     return (
-      <Card className="rounded-2xl border-sky-200/80 bg-gradient-to-b from-white to-sky-50/50 shadow-sm">
-        <CardContent className="py-8 text-center space-y-3">
+      <Card className="gap-0 overflow-hidden rounded-xl border-sky-200/80 bg-white py-0 shadow-sm">
+        <div className="h-1 w-full bg-gradient-to-r from-sky-400 to-violet-400" />
+        <CardContent className="space-y-2 py-6 text-center">
           <p className="text-sm text-muted-foreground">No sheet tabs configured.</p>
-          <Button onClick={() => void handleDiscover()} disabled={isDiscovering} className="gap-2">
-            {isDiscovering ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+          <Button size="sm" onClick={() => void handleDiscover()} disabled={isDiscovering} className="h-8 gap-1.5 text-xs">
+            {isDiscovering ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
             Discover spreadsheet tabs
           </Button>
         </CardContent>
@@ -617,72 +618,75 @@ export function HrSocialMediaSheetsPanel({
   const currentTab = activeSource?.sheetTabName || sources[0].sheetTabName
 
   return (
-    <div className="space-y-4">
-      <Card className="rounded-2xl border-sky-200/80 bg-gradient-to-b from-white to-sky-50/50 shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2 text-sky-950">
-            <span className="w-7 h-7 rounded-lg bg-sky-100 border border-sky-200 flex items-center justify-center">
-              <Sheet className="w-4 h-4 text-sky-700" />
-            </span>
-            Meta / Social Media Leads (Google Sheet)
-          </CardTitle>
-          <CardDescription>
-            Sub-tabs match the live spreadsheet. Enable a tab, pick dealers, then sync once — data refreshes
-            automatically every <span className="font-medium text-foreground">10 minutes</span> (same as Sync now)
-            and instantly when the backend emits{" "}
-            <span className="font-medium text-foreground">calling:uploads-updated</span> over socket. Use{" "}
-            <span className="font-medium text-foreground">Sync now</span> for an immediate pull.
-          </CardDescription>
+    <div className="space-y-2">
+      <Card className="gap-0 overflow-hidden rounded-xl border-sky-200/80 bg-white py-0 shadow-sm">
+        <div className="h-1.5 w-full bg-gradient-to-r from-sky-400 via-cyan-400 to-violet-400" />
+        <CardHeader className="space-y-2 border-b border-sky-100/80 p-3 sm:px-4 sm:py-2.5">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-start gap-2.5">
+              <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-sky-500 to-cyan-600 text-white shadow-sm">
+                <Sheet className="size-3.5" />
+              </span>
+              <div className="min-w-0">
+                <CardTitle className="text-sm text-sky-950 sm:text-base">Social Media Leads</CardTitle>
+                <CardDescription className="text-[11px] leading-snug">
+                  Google Sheet tabs · auto-sync every 10 min + socket · Sync now for immediate pull
+                </CardDescription>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 gap-1 border-sky-200 px-2 text-[11px] text-sky-900"
+                onClick={() => void handleDiscover()}
+                disabled={isDiscovering}
+              >
+                {isDiscovering ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+                Discover
+              </Button>
+              <a
+                href={SPREADSHEET_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[11px] font-medium text-sky-700 hover:underline"
+              >
+                Open sheet
+              </a>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            <Badge variant="outline" className="h-5 border-sky-200 bg-sky-50 px-1.5 text-[10px] font-medium text-sky-900">
+              {isAutoSyncing
+                ? "Auto-syncing…"
+                : lastAutoSyncAt
+                  ? `Auto-sync ${new Date(lastAutoSyncAt).toLocaleTimeString()}`
+                  : "Auto-sync 10 min + socket"}
+            </Badge>
+            {googleCredentialsPending ? (
+              <Badge variant="outline" className="h-5 border-amber-200 bg-amber-50 px-1.5 text-[10px] text-amber-900">
+                Google credentials pending
+              </Badge>
+            ) : apiUnavailable ? (
+              <Badge variant="outline" className="h-5 border-amber-200 bg-amber-50 px-1.5 text-[10px] text-amber-900">
+                API pending — saved locally
+              </Badge>
+            ) : null}
+          </div>
         </CardHeader>
-        <CardContent className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            className="gap-2"
-            onClick={() => void handleDiscover()}
-            disabled={isDiscovering}
-          >
-            {isDiscovering ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-            Discover tabs
-          </Button>
-          <a
-            href={SPREADSHEET_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-xs text-primary hover:underline"
-          >
-            Open spreadsheet
-          </a>
-          <Badge variant="outline" className="text-xs font-normal text-muted-foreground">
-            {isAutoSyncing
-              ? "Auto-syncing from sheet…"
-              : lastAutoSyncAt
-                ? `Auto-sync ${new Date(lastAutoSyncAt).toLocaleTimeString()}`
-                : "Auto-sync every 10 min + socket"}
-          </Badge>
-          {googleCredentialsPending ? (
-            <Badge variant="outline" className="text-sky-800 border-sky-200 bg-sky-50">
-              Google credentials pending — default tabs loaded; sync after backend .env
-            </Badge>
-          ) : apiUnavailable ? (
-            <Badge variant="outline" className="text-amber-800 border-amber-200 bg-amber-50">
-              API pending — config saved locally until backend ships
-            </Badge>
-          ) : null}
-        </CardContent>
       </Card>
 
-      <Tabs value={currentTab} onValueChange={setActiveSheetTab} className="space-y-4">
-        <TabsList className="flex w-full justify-start overflow-x-auto whitespace-nowrap rounded-xl border border-sky-100 bg-gradient-to-r from-sky-50/80 via-white to-violet-50/70 p-1">
+      <Tabs value={currentTab} onValueChange={setActiveSheetTab} className="space-y-2">
+        <TabsList className="flex h-auto w-full justify-start gap-0.5 overflow-x-auto whitespace-nowrap rounded-xl border border-sky-100 bg-sky-50/40 p-1">
           {orderedSources.map((source) => (
             <TabsTrigger
               key={source.id}
               value={source.sheetTabName}
-              className="shrink-0 text-xs sm:text-sm gap-1 text-sky-800/80 data-[state=active]:!bg-sky-100 data-[state=active]:!text-sky-800"
+              className="h-7 shrink-0 gap-1 rounded-lg px-2 text-[11px] font-semibold text-sky-800/80 data-[state=active]:!bg-sky-100 data-[state=active]:!text-sky-900"
             >
               {source.displayName}
               {source.enabled ? (
-                <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                <span className="inline-block size-1.5 rounded-full bg-emerald-500" />
               ) : null}
             </TabsTrigger>
           ))}
@@ -693,18 +697,19 @@ export function HrSocialMediaSheetsPanel({
           const isSyncing = syncingId === source.id
 
           return (
-            <TabsContent key={source.id} value={source.sheetTabName} className="space-y-4">
-              <Card className="rounded-2xl border-violet-200/80 bg-gradient-to-b from-white to-violet-50/45 shadow-sm">
-                <CardHeader className="pb-3">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <CardTitle className="text-base">{source.displayName}</CardTitle>
-                      <CardDescription className="text-xs mt-1">
-                        Sheet tab: <code className="text-foreground">{source.sheetTabName}</code>
+            <TabsContent key={source.id} value={source.sheetTabName} className="mt-0 space-y-2">
+              <Card className="gap-0 overflow-hidden rounded-xl border-violet-200/80 bg-white py-0 shadow-sm">
+                <div className="h-1 w-full bg-gradient-to-r from-violet-400 to-sky-400" />
+                <CardHeader className="space-y-0 border-b border-violet-100/80 p-3 sm:px-4 sm:py-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <CardTitle className="truncate text-sm text-violet-950">{source.displayName}</CardTitle>
+                      <CardDescription className="text-[10px]">
+                        Tab <code className="text-foreground">{source.sheetTabName}</code>
                       </CardDescription>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <label className="flex items-center gap-2 text-sm">
+                    <div className="flex items-center gap-2">
+                      <label className="flex items-center gap-1.5 text-[11px] font-medium text-violet-900">
                         <Switch
                           checked={source.enabled}
                           onCheckedChange={(checked) => void toggleEnabled(source, checked)}
@@ -713,39 +718,41 @@ export function HrSocialMediaSheetsPanel({
                       </label>
                       <Button
                         size="sm"
-                        className="gap-2"
+                        className="h-7 gap-1 bg-gradient-to-r from-violet-600 to-sky-600 px-2.5 text-[11px] text-white"
                         disabled={!source.enabled || isSyncing}
                         onClick={() => void syncSource(source)}
                       >
-                        {isSyncing ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                        {isSyncing ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
                         Sync now
                       </Button>
                     </div>
                   </div>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="flex flex-wrap gap-2 text-xs">
+                <CardContent className="space-y-2 p-3 sm:px-4 sm:pb-3">
+                  <div className="flex flex-wrap items-center gap-1 text-[10px]">
                     {source.rowCount != null ? (
-                      <Badge variant="outline">{source.rowCount} rows</Badge>
+                      <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
+                        {source.rowCount} rows
+                      </Badge>
                     ) : null}
                     {source.assignedCount != null ? (
-                      <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-900">
+                      <Badge variant="outline" className="h-5 border-sky-200 bg-sky-50 px-1.5 text-[10px] text-sky-900">
                         Assigned {source.assignedCount}
                       </Badge>
                     ) : null}
                     {source.unassignedCount != null ? (
-                      <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-900">
+                      <Badge variant="outline" className="h-5 border-amber-200 bg-amber-50 px-1.5 text-[10px] text-amber-900">
                         Unassigned {source.unassignedCount}
                       </Badge>
                     ) : null}
                     {source.completedCount != null ? (
-                      <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-900">
+                      <Badge variant="outline" className="h-5 border-emerald-200 bg-emerald-50 px-1.5 text-[10px] text-emerald-900">
                         Completed {source.completedCount}
                       </Badge>
                     ) : null}
                     {source.lastSyncedAt ? (
                       <span className="text-muted-foreground">
-                        Last sync: {new Date(source.lastSyncedAt).toLocaleString()}
+                        Last {new Date(source.lastSyncedAt).toLocaleString()}
                       </span>
                     ) : null}
                     {source.lastSyncStatus === "error" && source.lastSyncError ? (
@@ -754,19 +761,21 @@ export function HrSocialMediaSheetsPanel({
                   </div>
 
                   {source.enabled ? (
-                    <div className="space-y-3 rounded-xl border border-violet-100 bg-white/70 p-3">
-                      <p className="text-sm font-medium">Dealer pool (round-robin, 1 active lead each)</p>
+                    <div className="space-y-2 rounded-lg border border-violet-100 bg-violet-50/30 p-2.5">
+                      <p className="text-[11px] font-semibold text-violet-950">
+                        Dealer pool · round-robin · 1 active lead each
+                      </p>
                       {dealers.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">No dealers with Quotation access.</p>
+                        <p className="text-xs text-muted-foreground">No dealers with Quotation access.</p>
                       ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                        <div className="grid grid-cols-1 gap-1.5 md:grid-cols-2 xl:grid-cols-3">
                           {dealers.map((dealer) => (
                             <label
                               key={dealer.id}
-                              className={`flex items-center gap-2 rounded-xl border px-3 py-2 cursor-pointer shadow-sm transition-colors ${
+                              className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2 py-1.5 transition-colors ${
                                 dealerIds.includes(dealer.id)
-                                  ? "border-violet-300 bg-gradient-to-r from-violet-50 to-sky-50/60"
-                                  : "border-violet-100 bg-white/85 hover:bg-violet-50/60"
+                                  ? "border-violet-300 bg-white shadow-sm ring-1 ring-violet-200/60"
+                                  : "border-violet-100 bg-white hover:border-violet-200 hover:bg-violet-50/50"
                               }`}
                             >
                               <Checkbox
@@ -774,20 +783,22 @@ export function HrSocialMediaSheetsPanel({
                                 onCheckedChange={() => toggleDealer(source.id, dealer.id)}
                               />
                               <div className="min-w-0">
-                                <p className="text-sm font-medium truncate">
+                                <p className="truncate text-[12px] font-semibold leading-tight text-violet-950">
                                   {dealer.firstName} {dealer.lastName}
                                 </p>
-                                <p className="text-xs text-muted-foreground truncate">
-                                  {dealer.mobile} • {dealer.email}
+                                <p className="truncate text-[10px] text-muted-foreground">
+                                  {dealer.mobile}
+                                  {dealer.email ? ` · ${dealer.email}` : ""}
                                 </p>
                               </div>
                             </label>
                           ))}
                         </div>
                       )}
-                      <div className="flex justify-end">
+                      <div className="flex justify-end border-t border-violet-100 pt-2">
                         <Button
                           size="sm"
+                          className="h-7 px-2.5 text-[11px]"
                           disabled={isSaving}
                           onClick={() => void applyDealerPool(source)}
                         >
@@ -796,35 +807,33 @@ export function HrSocialMediaSheetsPanel({
                       </div>
                     </div>
                   ) : (
-                    <p className="text-sm text-muted-foreground">
-                      Turn on <span className="font-medium text-foreground">Enabled</span> to configure dealers and
-                      sync leads from this sheet tab.
+                    <p className="text-xs text-muted-foreground">
+                      Turn on <span className="font-medium text-foreground">Enabled</span> to configure dealers and sync.
                     </p>
                   )}
                 </CardContent>
               </Card>
 
-              <Card className="rounded-2xl border-emerald-200/80 bg-gradient-to-b from-white to-emerald-50/45 shadow-sm">
-                <CardHeader>
-                  <div className="flex flex-wrap items-start justify-between gap-2">
+              <Card className="gap-0 overflow-hidden rounded-xl border-emerald-200/80 bg-white py-0 shadow-sm">
+                <div className="h-1 w-full bg-gradient-to-r from-emerald-400 to-teal-400" />
+                <CardHeader className="space-y-0 border-b border-emerald-100/80 p-3 sm:px-4 sm:py-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <CardTitle className="text-base">Leads from sheet</CardTitle>
-                      <CardDescription>
-                        Filter by status: New (sky), Pending (amber), Not interested (rose), Interested / Visit
-                        (green). Sheet rows with empty Final Decision (CREATED) are imported and assigned on
-                        Sync — list updates every 10 minutes and on socket sync.
+                      <CardTitle className="text-sm text-emerald-950">Leads from sheet</CardTitle>
+                      <CardDescription className="text-[10px] leading-snug">
+                        New · Pending · Not interested · Interested / Visit
                       </CardDescription>
                     </div>
                     {isAutoSyncing || isLoadingLeads ? (
-                      <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        {isAutoSyncing ? "Syncing sheet…" : "Loading…"}
+                      <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
+                        <Loader2 className="size-3 animate-spin" />
+                        {isAutoSyncing ? "Syncing…" : "Loading…"}
                       </span>
                     ) : null}
                   </div>
                 </CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="flex flex-wrap gap-1.5">
+                <CardContent className="space-y-2 p-3 sm:px-4 sm:pb-3">
+                  <div className="flex flex-wrap gap-1">
                     {SOCIAL_LEAD_STATUS_TABS.map((tab) => {
                       const active = leadStatusFilter === tab.key
                       const count = leadStatusCounts[tab.key]
@@ -834,7 +843,7 @@ export function HrSocialMediaSheetsPanel({
                           type="button"
                           size="sm"
                           variant="outline"
-                          className={`h-8 text-xs ${active ? tab.activeClass : ""}`}
+                          className={`h-7 px-2 text-[11px] ${active ? tab.activeClass : ""}`}
                           onClick={() => setLeadStatusFilter(tab.key)}
                         >
                           {tab.label}
@@ -866,7 +875,7 @@ export function HrSocialMediaSheetsPanel({
                       No leads in this status. Try another filter tab.
                     </p>
                   ) : (
-                    <div className="space-y-2 max-h-[480px] overflow-auto pr-1">
+                    <div className="max-h-[420px] space-y-1.5 overflow-auto pr-0.5">
                       {filteredLeads.map((row, idx) => {
                         const display = getSocialLeadStatusDisplay(row)
                         const transferred = rowHasTransferFromNotConnected(row)
@@ -884,24 +893,24 @@ export function HrSocialMediaSheetsPanel({
                         return (
                           <div
                             key={row.id || `${row.mobile}-${idx}`}
-                            className={`rounded-md border border-border/60 border-l-4 ${display.cardAccentClassName} p-3 space-y-1`}
+                            className={`space-y-0.5 rounded-lg border border-l-[3px] border-border/50 p-2 ${display.cardAccentClassName}`}
                           >
-                            <div className="flex flex-wrap items-start justify-between gap-2">
-                              <div>
-                                <p className="text-sm font-medium">{row.name || "—"}</p>
-                                <p className="text-xs text-muted-foreground">
+                            <div className="flex flex-wrap items-start justify-between gap-1.5">
+                              <div className="min-w-0">
+                                <p className="truncate text-[13px] font-semibold leading-tight">{row.name || "—"}</p>
+                                <p className="text-[10px] text-muted-foreground">
                                   {row.mobile}
                                   {row.platform ? ` · ${row.platform}` : ""}
                                   {row.campaignName ? ` · ${row.campaignName}` : ""}
                                 </p>
                               </div>
-                              <div className="flex flex-wrap items-center gap-1.5 justify-end">
+                              <div className="flex flex-wrap items-center justify-end gap-1">
                                 {transferred ? (
                                   <Badge
                                     variant="outline"
-                                    className="h-5 px-1.5 text-[10px] border-amber-200 bg-amber-50 text-amber-900 gap-0.5"
+                                    className="h-5 gap-0.5 border-amber-200 bg-amber-50 px-1.5 text-[10px] text-amber-900"
                                   >
-                                    <ArrowLeftRight className="w-2.5 h-2.5" />
+                                    <ArrowLeftRight className="size-2.5" />
                                     From Not Connected
                                   </Badge>
                                 ) : null}
@@ -910,23 +919,31 @@ export function HrSocialMediaSheetsPanel({
                                 </Badge>
                               </div>
                             </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                            <div className="grid grid-cols-1 gap-x-3 gap-y-0.5 text-[11px] sm:grid-cols-2">
                               {row.address ? (
-                                <p><span className="text-muted-foreground">Address:</span> {row.address}</p>
+                                <p className="line-clamp-1">
+                                  <span className="text-muted-foreground">Address:</span> {row.address}
+                                </p>
                               ) : null}
                               {email ? (
-                                <p className="break-all">
+                                <p className="truncate">
                                   <span className="text-muted-foreground">Email:</span> {email}
                                 </p>
                               ) : null}
                               {row.kw ? (
-                                <p><span className="text-muted-foreground">KW:</span> {row.kw}</p>
+                                <p>
+                                  <span className="text-muted-foreground">KW:</span> {row.kw}
+                                </p>
                               ) : null}
                               {row.assignedPersonName ? (
-                                <p><span className="text-muted-foreground">Sheet assignee:</span> {row.assignedPersonName}</p>
+                                <p className="truncate">
+                                  <span className="text-muted-foreground">Sheet:</span> {row.assignedPersonName}
+                                </p>
                               ) : null}
                               {row.assignedDealerName ? (
-                                <p><span className="text-muted-foreground">Dealer:</span> {row.assignedDealerName}</p>
+                                <p className="truncate">
+                                  <span className="text-muted-foreground">Dealer:</span> {row.assignedDealerName}
+                                </p>
                               ) : null}
                               {formAnswers.map((qa) => (
                                 <p key={`${qa.question}-${qa.answer}`} className="sm:col-span-2">
@@ -934,23 +951,28 @@ export function HrSocialMediaSheetsPanel({
                                 </p>
                               ))}
                               {row.firstCallResponse ? (
-                                <p><span className="text-muted-foreground">1st call:</span> {row.firstCallResponse}</p>
+                                <p>
+                                  <span className="text-muted-foreground">1st:</span> {row.firstCallResponse}
+                                </p>
                               ) : null}
                               {row.secondCallResponse ? (
-                                <p><span className="text-muted-foreground">2nd call:</span> {row.secondCallResponse}</p>
+                                <p>
+                                  <span className="text-muted-foreground">2nd:</span> {row.secondCallResponse}
+                                </p>
                               ) : null}
                               {row.remarks ? (
-                                <p><span className="text-muted-foreground">Remarks:</span> {row.remarks}</p>
+                                <p className="line-clamp-1 sm:col-span-2">
+                                  <span className="text-muted-foreground">Remarks:</span> {row.remarks}
+                                </p>
                               ) : null}
                               {row.finalDecision ? (
-                                <p>
+                                <p className="sm:col-span-2">
                                   <span className="text-muted-foreground">Final:</span>{" "}
                                   {sheetFinalStale ? (
                                     <span>
-                                      <span className="line-through text-muted-foreground">{row.finalDecision}</span>
+                                      <span className="text-muted-foreground line-through">{row.finalDecision}</span>
                                       {" → "}
                                       <span className="font-medium text-emerald-800">{display.label}</span>
-                                      <span className="text-muted-foreground"> (dealer update; sheet sync ≤1h)</span>
                                     </span>
                                   ) : (
                                     row.finalDecision

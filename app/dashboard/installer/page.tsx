@@ -1470,27 +1470,6 @@ export default function InstallerDashboardPage() {
   return (
     <div className="admin-portal-canvas">
       <AccessSwitchBar current="installation" title="Installation" />
-      {getAccessOptions(access).length <= 1 ? (
-        <header className="border-b border-orange-100/80 bg-gradient-to-r from-orange-50/95 via-white/90 to-sky-50/95">
-          <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-            <button onClick={() => router.push("/")} className="flex items-center">
-              <SolarLogo size="md" />
-            </button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={async () => {
-                await logout()
-                router.push("/")
-              }}
-              className="gap-2"
-            >
-              <LogOut className="w-4 h-4" />
-              Logout
-            </Button>
-          </div>
-        </header>
-      ) : null}
 
       <main className="container mx-auto px-4 py-6 space-y-4">
         <div className="rounded-2xl border border-teal-200/80 bg-gradient-to-r from-teal-50 via-white to-sky-50 px-4 py-3 shadow-sm space-y-1.5">

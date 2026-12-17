@@ -267,9 +267,10 @@ export default function DealerPaymentsPage() {
     <div className={DEALER_PORTAL_PAGE_BG}>
       <DashboardNav />
 
-      <main className="container mx-auto px-4 py-8 space-y-6">
+      <main className="container mx-auto space-y-3 px-3 py-3 sm:px-4 sm:py-4">
         <DealerPageHero
           tone="amber"
+          icon={Wallet}
           title="Payments"
           description="Approved quotations only — paid amounts, remaining balance, and Cash + loan split. Settled files stay in Accounts Completed."
         />

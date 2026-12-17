@@ -62,6 +62,8 @@
 "use client"
 
 import { Fragment, useState, useEffect, useCallback, useMemo, useRef } from "react"
+import { useIncrementalList } from "@/hooks/use-incremental-list"
+import { IncrementalListSentinel } from "@/components/incremental-list-sentinel"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -3079,6 +3081,28 @@ export function SuperAdminInventoryPanel({
     })
   }, [products, productSearch, productCategoryFilter])
 
+
+  const productListScrollRef = useRef<HTMLDivElement | null>(null)
+  const productListResetKey = [
+    productSearch,
+    productCategoryFilter,
+    filteredProducts.length,
+    inventoryTab,
+  ].join("|")
+  const {
+    visibleItems: visibleFilteredProducts,
+    hasMore: hasMoreProducts,
+    loadMore: loadMoreProducts,
+    sentinelRef: productListSentinelRef,
+    visibleCount: visibleProductCount,
+    totalCount: filteredProductTotal,
+  } = useIncrementalList(filteredProducts, {
+    batchSize: 20,
+    resetKey: productListResetKey,
+    enabled: inventoryTab === "overview",
+    rootRef: productListScrollRef,
+  })
+
   const filteredPriceProducts = useMemo(() => {
     const q = priceSearch.trim().toLowerCase()
     if (!q) return products
@@ -3320,7 +3344,7 @@ export function SuperAdminInventoryPanel({
   // ─────────────────────────────────────────────
 
   return (
-    <div className="w-full max-w-7xl mx-auto space-y-4 sm:space-y-6 px-2 sm:px-4 lg:px-6 py-2 sm:py-4 md:py-6">
+    <div className="mx-auto w-full max-w-7xl space-y-3 px-0 py-1 sm:space-y-3.5">
       {/* ── Error / soft warning (GET /users may be blocked until backend §AD) ── */}
       {usersError && (
         <div className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-destructive text-sm">
@@ -3354,153 +3378,175 @@ export function SuperAdminInventoryPanel({
         </div>
       )}
 
-      {/* ── Toolbar ── */}
-      <div className="w-full flex items-center justify-between gap-3 flex-wrap">
-        <p className="text-sm text-muted-foreground">
-          Overview, stock requests, approvals, agents, and catalog.
+      {/* ── Toolbar + metrics ── */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[11px] text-muted-foreground sm:text-xs">
+          Products, stock requests, approvals, agents, returns & pricing
         </p>
-        <Button variant="outline" size="sm" onClick={refreshAll} className="gap-1.5 shrink-0">
-          <RefreshCw className="w-3.5 h-3.5" />
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={refreshAll}
+          className="h-7 shrink-0 gap-1.5 border-orange-200 bg-white text-orange-900 hover:bg-orange-50"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
           Refresh
         </Button>
-                </div>
+      </div>
 
-      {/* ── Key Metrics ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
-        <Card className="border-border/60 bg-gradient-to-r from-card to-muted/20 shadow-sm p-4 sm:p-6">
-          <p className="text-sm font-medium text-foreground/70 mb-2">Total Products</p>
-          <p className="text-2xl sm:text-3xl font-bold text-foreground">{products.length}</p>
-        </Card>
-        <Card className="border-amber-200 bg-amber-50/60 shadow-sm p-4 sm:p-6">
-          <p className="text-sm font-medium text-foreground/70 mb-2">Pending Requests</p>
-          <p className="text-2xl sm:text-3xl font-bold text-amber-700">{pendingStockRequests.length}</p>
-        </Card>
-        <Card className="border-sky-200 bg-sky-50/60 shadow-sm p-4 sm:p-6">
-          <p className="text-sm font-medium text-foreground/70 mb-2">Total Stock</p>
-          <p className="text-2xl sm:text-3xl font-bold text-sky-700">
-            {products.reduce((sum, p) => sum + Number(p.quantity ?? p.central_stock ?? 0), 0)}
-          </p>
-        </Card>
-        <Card className="border-red-200 bg-red-50/60 shadow-sm p-4 sm:p-6">
-          <p className="text-sm font-medium text-foreground/70 mb-2 flex items-center gap-1">
-            <AlertCircle className="w-4 h-4" />
-            Low Stock
-          </p>
-          <p className="text-2xl sm:text-3xl font-bold text-red-600">
-            {products.filter((p) => Number(p.quantity ?? p.central_stock ?? 0) < 50).length}
-          </p>
-        </Card>
-        <Card className="border-violet-200 bg-violet-50/60 shadow-sm p-4 sm:p-6">
-          <p className="text-sm font-medium text-foreground/70 mb-2 flex items-center gap-1">
-            <Users className="w-4 h-4" />
-            Pending Agents
-          </p>
-          <p className="text-2xl sm:text-3xl font-bold text-violet-700">{pendingAgents.length}</p>
-        </Card>
-        <Card className="border-orange-200 bg-orange-50/60 shadow-sm p-4 sm:p-6">
-          <p className="text-sm font-medium text-foreground/70 mb-2 flex items-center gap-1">
-            <RotateCcw className="w-4 h-4" />
-            Return Approvals
-          </p>
-          <p className="text-2xl sm:text-3xl font-bold text-orange-700">{stockReturns.length}</p>
-        </Card>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+        {(
+          [
+            {
+              key: "products",
+              label: "Products",
+              value: products.length,
+              icon: Package,
+              wrap: "border-orange-200/80 bg-gradient-to-br from-orange-50 via-white to-amber-50/80",
+              iconWrap: "from-orange-400 to-rose-500 text-white shadow-orange-300/40",
+              valueClass: "text-orange-950",
+            },
+            {
+              key: "pending-req",
+              label: "Pending req",
+              value: pendingStockRequests.length,
+              icon: ClipboardList,
+              wrap: "border-amber-200/80 bg-gradient-to-br from-amber-50 via-white to-orange-50/70",
+              iconWrap: "from-amber-400 to-orange-500 text-white shadow-amber-300/40",
+              valueClass: "text-amber-800",
+            },
+            {
+              key: "stock",
+              label: "Total stock",
+              value: products.reduce((sum, p) => sum + Number(p.quantity ?? p.central_stock ?? 0), 0),
+              icon: Package,
+              wrap: "border-sky-200/80 bg-gradient-to-br from-sky-50 via-white to-cyan-50/70",
+              iconWrap: "from-sky-400 to-cyan-600 text-white shadow-sky-300/40",
+              valueClass: "text-sky-800",
+            },
+            {
+              key: "low",
+              label: "Low stock",
+              value: products.filter((p) => Number(p.quantity ?? p.central_stock ?? 0) < 50).length,
+              icon: AlertCircle,
+              wrap: "border-rose-200/80 bg-gradient-to-br from-rose-50 via-white to-orange-50/60",
+              iconWrap: "from-rose-400 to-orange-500 text-white shadow-rose-300/40",
+              valueClass: "text-rose-700",
+            },
+            {
+              key: "agents",
+              label: "Pending agents",
+              value: pendingAgents.length,
+              icon: Users,
+              wrap: "border-violet-200/80 bg-gradient-to-br from-violet-50 via-white to-fuchsia-50/60",
+              iconWrap: "from-violet-400 to-fuchsia-600 text-white shadow-violet-300/40",
+              valueClass: "text-violet-800",
+            },
+            {
+              key: "returns",
+              label: "Returns",
+              value: stockReturns.length,
+              icon: RotateCcw,
+              wrap: "border-orange-200/80 bg-gradient-to-br from-orange-50 via-white to-rose-50/60",
+              iconWrap: "from-orange-400 to-rose-500 text-white shadow-orange-300/40",
+              valueClass: "text-orange-800",
+            },
+          ] as const
+        ).map((metric) => {
+          const Icon = metric.icon
+          return (
+            <div
+              key={metric.key}
+              className={`flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 shadow-sm ${metric.wrap}`}
+            >
+              <span
+                className={`flex size-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br shadow-md ${metric.iconWrap}`}
+              >
+                <Icon className="size-3.5" />
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                  {metric.label}
+                </p>
+                <p className={`whitespace-nowrap text-base font-bold leading-none tabular-nums ${metric.valueClass}`}>
+                  {Number(metric.value).toLocaleString("en-IN")}
+                </p>
+              </div>
+            </div>
+          )
+        })}
       </div>
 
       {/* ── Tabs ── */}
       <Tabs value={inventoryTab} onValueChange={setInventoryTab} className="w-full">
-        <div className="w-full mb-6 sm:mb-8 rounded-xl border border-border/70 bg-muted/30 p-1 shadow-sm">
-          <TabsList className="bg-transparent border-0 p-0 w-full h-auto grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-1">
-            <TabsTrigger value="overview" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground text-muted-foreground bg-muted hover:bg-muted text-[11px] sm:text-xs px-3 py-2 rounded-md transition-all flex items-center justify-center">
-              <LayoutDashboard className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5" />
-              <span>Overview</span>
-            </TabsTrigger>
-            <TabsTrigger value="stock-requests" className="data-[state=active]:bg-amber-500 data-[state=active]:text-white text-muted-foreground bg-muted hover:bg-muted text-[11px] sm:text-xs px-3 py-2 rounded-md transition-all flex items-center justify-center">
-              <ClipboardList className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5" />
-              <span>Stock Requests</span>
-            </TabsTrigger>
-            <TabsTrigger value="approvals" className="data-[state=active]:bg-sky-600 data-[state=active]:text-white text-muted-foreground bg-muted hover:bg-muted text-[11px] sm:text-xs px-3 py-2 rounded-md transition-all flex items-center justify-center">
-              <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5" />
-              <span>Approvals</span>
-            </TabsTrigger>
-            <TabsTrigger value="agent" className="data-[state=active]:bg-indigo-600 data-[state=active]:text-white text-muted-foreground bg-muted hover:bg-muted text-[11px] sm:text-xs px-3 py-2 rounded-md transition-all flex items-center justify-center">
-              <ShoppingCart className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5" />
-              <span>Agent</span>
-            </TabsTrigger>
-            <TabsTrigger value="admin" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white text-muted-foreground bg-muted hover:bg-muted text-[11px] sm:text-xs px-3 py-2 rounded-md transition-all flex items-center justify-center">
-              <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5" />
-              <span>Admin</span>
-            </TabsTrigger>
-            <TabsTrigger value="returns" className="data-[state=active]:bg-orange-500 data-[state=active]:text-white text-muted-foreground bg-muted hover:bg-muted text-[11px] sm:text-xs px-3 py-2 rounded-md transition-all flex items-center justify-center">
-              <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5" />
-              <span>Return Approvals</span>
-            </TabsTrigger>
-            <TabsTrigger value="selling-price" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white text-muted-foreground bg-muted hover:bg-muted text-[11px] sm:text-xs px-3 py-2 rounded-md transition-all flex items-center justify-center">
-              <Tag className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5" />
-              <span>Set Selling Price</span>
-            </TabsTrigger>
-            <TabsTrigger value="users" className="data-[state=active]:bg-violet-600 data-[state=active]:text-white text-muted-foreground bg-muted hover:bg-muted text-[11px] sm:text-xs px-3 py-2 rounded-md transition-all flex items-center justify-center">
-              <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5" />
-              <span>Users</span>
-            </TabsTrigger>
+        <div className="mb-3 overflow-x-auto rounded-xl border border-orange-200/70 bg-gradient-to-r from-orange-50/80 to-amber-50/60 p-1 shadow-sm">
+          <TabsList className="flex h-auto w-max min-w-full flex-nowrap justify-start gap-1 bg-transparent p-0">
+            {(
+              [
+                { value: "overview", label: "Overview", icon: LayoutDashboard, active: "data-[state=active]:bg-orange-600 data-[state=active]:text-white" },
+                { value: "stock-requests", label: "Requests", icon: ClipboardList, active: "data-[state=active]:bg-amber-500 data-[state=active]:text-white" },
+                { value: "approvals", label: "Approvals", icon: ShieldCheck, active: "data-[state=active]:bg-sky-600 data-[state=active]:text-white" },
+                { value: "agent", label: "Agent", icon: ShoppingCart, active: "data-[state=active]:bg-indigo-600 data-[state=active]:text-white" },
+                { value: "admin", label: "Admin", icon: Users, active: "data-[state=active]:bg-emerald-600 data-[state=active]:text-white" },
+                { value: "returns", label: "Returns", icon: RotateCcw, active: "data-[state=active]:bg-orange-500 data-[state=active]:text-white" },
+                { value: "selling-price", label: "Selling price", icon: Tag, active: "data-[state=active]:bg-teal-600 data-[state=active]:text-white" },
+                { value: "users", label: "Users", icon: Users, active: "data-[state=active]:bg-violet-600 data-[state=active]:text-white" },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon
+              return (
+                <TabsTrigger
+                  key={tab.value}
+                  value={tab.value}
+                  className={`h-8 shrink-0 gap-1.5 rounded-lg border border-transparent bg-white/70 px-2.5 text-[11px] font-semibold text-slate-600 shadow-none transition-all hover:bg-white data-[state=active]:border-transparent data-[state=active]:shadow-sm ${tab.active}`}
+                >
+                  <Icon className="size-3.5 shrink-0" />
+                  <span className="whitespace-nowrap">{tab.label}</span>
+                </TabsTrigger>
+              )
+            })}
           </TabsList>
         </div>
 
         {/* ════════════════ OVERVIEW TAB ════════════════ */}
-        <TabsContent value="overview" className="mt-4 space-y-4">
-          {/* Stats */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Card className="bg-muted border-border">
-              <CardContent className="p-4 flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center shrink-0">
-                  <Users className="w-5 h-5 text-primary" />
+        <TabsContent value="overview" className="mt-0 space-y-3">
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+            {(
+              [
+                { label: "Admins", value: admins.length, icon: Users, tone: "bg-sky-100 text-sky-700", card: "border-sky-200/70 bg-sky-50/50" },
+                { label: "Agents", value: agents.length, icon: UserPlus, tone: "bg-indigo-100 text-indigo-700", card: "border-indigo-200/70 bg-indigo-50/40" },
+                { label: "Pending agents", value: pendingAgents.length, icon: ShieldCheck, tone: "bg-amber-100 text-amber-800", card: "border-amber-200/70 bg-amber-50/50" },
+                { label: "Pending returns", value: stockReturns.length, icon: RotateCcw, tone: "bg-rose-100 text-rose-700", card: "border-rose-200/70 bg-rose-50/40" },
+              ] as const
+            ).map((stat) => {
+              const Icon = stat.icon
+              return (
+                <div
+                  key={stat.label}
+                  className={`flex min-w-0 items-center gap-2.5 rounded-xl border px-2.5 py-2 shadow-sm ${stat.card}`}
+                >
+                  <div className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${stat.tone}`}>
+                    <Icon className="size-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                      {stat.label}
+                    </p>
+                    <p className="whitespace-nowrap text-base font-bold leading-none tabular-nums text-slate-900">
+                      {stat.value.toLocaleString("en-IN")}
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-xs font-medium text-foreground/70">Admins</p>
-                  <p className="text-xl font-bold text-foreground">{admins.length}</p>
-                </div>
-              </CardContent>
-            </Card>
-            <Card className="bg-muted border-border">
-              <CardContent className="p-4 flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-sky-100 flex items-center justify-center shrink-0">
-                  <UserPlus className="w-5 h-5 text-sky-700" />
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-foreground/70">Agents</p>
-                  <p className="text-xl font-bold text-foreground">{agents.length}</p>
-                </div>
-              </CardContent>
-            </Card>
-            <Card className="bg-muted border-border">
-              <CardContent className="p-4 flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-amber-100 flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-5 h-5 text-amber-700" />
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-foreground/70">Pending Agents</p>
-                  <p className="text-xl font-bold text-foreground">{pendingAgents.length}</p>
-                </div>
-              </CardContent>
-            </Card>
-            <Card className="bg-muted border-border">
-              <CardContent className="p-4 flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-rose-100 flex items-center justify-center shrink-0">
-                  <RotateCcw className="w-5 h-5 text-rose-700" />
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-foreground/70">Pending Returns</p>
-                  <p className="text-xl font-bold text-foreground">{stockReturns.length}</p>
-                </div>
-              </CardContent>
-            </Card>
+              )
+            })}
           </div>
 
           {/* Products Catalog */}
-          <Card className="bg-muted border-border">
-            <CardHeader className="p-4 pb-2">
-              <div className="flex items-center justify-between flex-wrap gap-2">
-                <CardTitle className="text-sm font-semibold text-foreground flex items-center gap-2">
-                  <Package className="w-4 h-4 text-primary" />
+          <Card className="border-orange-200/60 bg-white shadow-sm">
+            <CardHeader className="p-3 pb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle className="flex items-center gap-2 text-sm font-semibold text-orange-950">
+                  <Package className="h-4 w-4 text-orange-600" />
                   Products Catalog
                   <span className="text-foreground/65 font-normal">({filteredProducts.length})</span>
                 </CardTitle>
@@ -3549,20 +3595,23 @@ export function SuperAdminInventoryPanel({
                   {products.length === 0 ? "No products yet" : "No matches for your search"}
                 </p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border bg-muted/50 text-foreground text-xs uppercase font-semibold tracking-wide">
-                        <th className="text-left px-4 py-3">Product</th>
-                        <th className="text-left px-4 py-3">Category</th>
-                        <th className="text-right px-4 py-3">Qty</th>
-                        <th className="text-right px-4 py-3">Unit Price</th>
-                        <th className="text-right px-4 py-3">Selling Price</th>
-                        <th className="text-center px-4 py-3">Actions</th>
+                <div
+                  ref={productListScrollRef}
+                  className="native-scroll-list max-h-[min(70vh,820px)] overflow-auto overscroll-contain"
+                >
+                  <table className="w-full min-w-[48rem] text-sm">
+                    <thead className="sticky top-0 z-10">
+                      <tr className="border-b border-border bg-orange-50/95 text-xs font-semibold uppercase tracking-wide text-orange-950/80 backdrop-blur">
+                        <th className="px-4 py-2.5 text-left">Product</th>
+                        <th className="px-4 py-2.5 text-left">Category</th>
+                        <th className="px-4 py-2.5 text-right">Qty</th>
+                        <th className="px-4 py-2.5 text-right">Unit Price</th>
+                        <th className="px-4 py-2.5 text-right">Selling Price</th>
+                        <th className="px-4 py-2.5 text-center">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredProducts.map((p) => (
+                      {visibleFilteredProducts.map((p) => (
                         <tr
                           key={p.id}
                           className="border-b border-border/50 hover:bg-muted/30 transition-colors"
@@ -3615,6 +3664,15 @@ export function SuperAdminInventoryPanel({
                       ))}
                     </tbody>
                   </table>
+                  <IncrementalListSentinel
+                    sentinelRef={productListSentinelRef}
+                    visibleCount={visibleProductCount}
+                    totalCount={filteredProductTotal}
+                    hasMore={hasMoreProducts}
+                    onLoadMore={loadMoreProducts}
+                    showManualLoadMore={false}
+                    className="px-3 pb-2"
+                  />
                 </div>
               )}
         </CardContent>

@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Button } from "@/components/ui/button"
+import { JourneyStatusChip } from "@/components/status-icon"
 import { Route, Search } from "lucide-react"
 import { formatYmdLocal } from "@/lib/calling-report-date-range"
 import { formatPersonName } from "@/lib/name-display"
@@ -243,9 +244,10 @@ export function CustomerJourneyPanel({
                         )}
                       >
                         <span className="text-[11px] text-muted-foreground">{item.label}</span>
-                        <Badge className={cn("text-[10px]", statusBadgeClass(item.status))}>
-                          {formatJourneyStageStatusLabel(item.status, item.stage)}
-                        </Badge>
+                        <JourneyStatusChip
+                          status={item.status}
+                          label={formatJourneyStageStatusLabel(item.status, item.stage)}
+                        />
                       </div>
                     ))}
                   </div>

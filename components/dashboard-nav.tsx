@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter, usePathname } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
 import { Button } from "@/components/ui/button"
@@ -24,11 +24,37 @@ import { SolarLogo } from "@/components/solar-logo"
 import { PricingSheetViewDialog } from "@/components/pricing-sheet-view-dialog"
 import { PRICING_PDF_SCOPE_OPTIONS, type PricingPdfScope } from "@/lib/download-dcr-pricing-pdf"
 import { usePricingTables } from "@/lib/use-pricing-tables"
-import { Menu, Home, Users, FileText, LogOut, User, Shield, PhoneCall, Eye, ChevronDown, Wallet, Route, ClipboardList, Landmark } from "lucide-react"
+import {
+  Menu,
+  Home,
+  Users,
+  FileText,
+  LogOut,
+  User,
+  Shield,
+  PhoneCall,
+  Eye,
+  ChevronDown,
+  Wallet,
+  Route,
+  ClipboardList,
+  Landmark,
+  PanelLeftClose,
+  PanelLeftOpen,
+  LayoutDashboard,
+  type LucideIcon,
+} from "lucide-react"
 import { isQuotationAdminAccess } from "@/lib/admin-access"
-import { canOpenSection, getAccessOptions, isAdminPanelSectionActive, resolveEffectiveAccess, type UserAccessKey } from "@/lib/user-access"
+import {
+  canOpenSection,
+  getAccessOptions,
+  isAdminPanelSectionActive,
+  resolveEffectiveAccess,
+  type UserAccessKey,
+} from "@/lib/user-access"
 import { cn } from "@/lib/utils"
-import { dealerNavButtonClass } from "@/lib/dealer-portal-ui"
+import { isDealerNavActive } from "@/lib/dealer-portal-ui"
+import * as TooltipPrimitive from "@radix-ui/react-tooltip"
 
 const isQuotationAppPath = (pathname: string) =>
   pathname === "/dashboard" ||
@@ -38,7 +64,63 @@ const isQuotationAppPath = (pathname: string) =>
   pathname.startsWith("/dashboard/other-expense") ||
   pathname.startsWith("/dashboard/calling-data") ||
   pathname.startsWith("/dashboard/customer-journey") ||
-  pathname.startsWith("/dashboard/new-quotation")
+  pathname.startsWith("/dashboard/new-quotation") ||
+  pathname.startsWith("/dashboard/workspace")
+
+const ACCESS_SIDEBAR_META: Partial<
+  Record<UserAccessKey, { activeClass: string; iconClass: string; icon: LucideIcon }>
+> = {
+  quotation: {
+    icon: FileText,
+    activeClass: "bg-orange-100 text-orange-800 border-orange-200/80",
+    iconClass: "text-orange-500",
+  },
+  accounts: {
+    icon: Wallet,
+    activeClass: "bg-emerald-100 text-emerald-800 border-emerald-200/80",
+    iconClass: "text-emerald-500",
+  },
+  banking: {
+    icon: Landmark,
+    activeClass: "bg-amber-100 text-amber-800 border-amber-200/80",
+    iconClass: "text-amber-500",
+  },
+  installation: {
+    icon: ClipboardList,
+    activeClass: "bg-orange-100 text-orange-800 border-orange-200/80",
+    iconClass: "text-orange-500",
+  },
+  metering: {
+    icon: ClipboardList,
+    activeClass: "bg-cyan-100 text-cyan-800 border-cyan-200/80",
+    iconClass: "text-cyan-500",
+  },
+  hr: {
+    icon: Users,
+    activeClass: "bg-lime-100 text-lime-800 border-lime-200/80",
+    iconClass: "text-lime-600",
+  },
+  visitor: {
+    icon: Users,
+    activeClass: "bg-violet-100 text-violet-800 border-violet-200/80",
+    iconClass: "text-violet-500",
+  },
+  calling_reports: {
+    icon: ClipboardList,
+    activeClass: "bg-rose-100 text-rose-800 border-rose-200/80",
+    iconClass: "text-rose-500",
+  },
+  visitor_reports: {
+    icon: ClipboardList,
+    activeClass: "bg-violet-100 text-violet-800 border-violet-200/80",
+    iconClass: "text-violet-500",
+  },
+  admin: {
+    icon: Shield,
+    activeClass: "bg-fuchsia-100 text-fuchsia-800 border-fuchsia-200/80",
+    iconClass: "text-fuchsia-500",
+  },
+}
 
 const isAccessSectionActive = (key: UserAccessKey, pathname: string) => {
   const adminSection = isAdminPanelSectionActive(key, pathname)
@@ -70,14 +152,72 @@ const isAccessSectionActive = (key: UserAccessKey, pathname: string) => {
   return pathname === pathOnly || pathname.startsWith(pathOnly + "/")
 }
 
-const dealerNavItems = [
-  { href: "/dashboard", label: "Dashboard", icon: Home },
-  { href: "/dashboard/customers", label: "Customers", icon: Users },
-  { href: "/dashboard/quotations", label: "Quotations", icon: FileText },
-  { href: "/dashboard/payments", label: "Payments", icon: Wallet },
-  { href: "/dashboard/calling-data", label: "Calling Data", icon: PhoneCall },
-  { href: "/dashboard/customer-journey", label: "Customer Journey", icon: Route },
+type DealerSidebarItem = {
+  href: string
+  label: string
+  icon: LucideIcon
+  activeClass: string
+  iconClass: string
+}
+
+const DEALER_SIDEBAR_GROUPS: { label: string; items: DealerSidebarItem[] }[] = [
+  {
+    label: "Main",
+    items: [
+      {
+        href: "/dashboard",
+        label: "Dashboard",
+        icon: Home,
+        activeClass: "bg-orange-100 text-orange-800 border-orange-200/80",
+        iconClass: "text-orange-500",
+      },
+      {
+        href: "/dashboard/customers",
+        label: "Customers",
+        icon: Users,
+        activeClass: "bg-violet-100 text-violet-800 border-violet-200/80",
+        iconClass: "text-violet-500",
+      },
+      {
+        href: "/dashboard/quotations",
+        label: "Quotations",
+        icon: FileText,
+        activeClass: "bg-sky-100 text-sky-800 border-sky-200/80",
+        iconClass: "text-sky-500",
+      },
+      {
+        href: "/dashboard/payments",
+        label: "Payments",
+        icon: Wallet,
+        activeClass: "bg-amber-100 text-amber-800 border-amber-200/80",
+        iconClass: "text-amber-500",
+      },
+    ],
+  },
+  {
+    label: "Pipeline",
+    items: [
+      {
+        href: "/dashboard/calling-data",
+        label: "Calling Data",
+        icon: PhoneCall,
+        activeClass: "bg-rose-100 text-rose-800 border-rose-200/80",
+        iconClass: "text-rose-500",
+      },
+      {
+        href: "/dashboard/customer-journey",
+        label: "Customer Journey",
+        icon: Route,
+        activeClass: "bg-teal-100 text-teal-800 border-teal-200/80",
+        iconClass: "text-teal-500",
+      },
+    ],
+  },
 ]
+
+const dealerNavItems = DEALER_SIDEBAR_GROUPS.flatMap((g) =>
+  g.items.map((item) => ({ href: item.href, label: item.label, icon: item.icon })),
+)
 
 const getNavItems = (
   isAdmin: boolean,
@@ -85,22 +225,17 @@ const getNavItems = (
   access: UserAccessKey[],
   pathname: string,
 ) => {
-  // Admin chrome: logo + profile only (no Workspace / Dealer / Admin links)
-  if (isAdmin) {
-    return []
-  }
+  if (isAdmin) return []
 
   const canUseDealer = canOpenSection(access, role, "quotation") || role === "dealer"
 
-  // On Dealer surfaces, always show dealer tools when Dealer access is granted
-  // (even if primary role is HR / metering / etc.)
   if (canUseDealer && isQuotationAppPath(pathname)) {
     return dealerNavItems
   }
 
   const options = getAccessOptions(access)
   if (options.length > 1) {
-    const items = [
+    return [
       { href: "/dashboard/workspace", label: "Workspace", icon: Home },
       ...options.map((o) => ({
         href: o.href,
@@ -119,11 +254,8 @@ const getNavItems = (
                     : Users,
       })),
     ]
-    // Calling Data stays under Dealer nav only — not a separate workspace item
-    return items
   }
 
-  // Account Management users should not see regular navigation (they have their own header)
   if (
     role === "account-management" ||
     role === "installer" ||
@@ -135,12 +267,10 @@ const getNavItems = (
     return []
   }
 
-  // Non-admin with admin access key only (rare) — Admin Panel link
   if (access.includes("admin")) {
     return [{ href: "/dashboard/admin", label: "Admin Panel", icon: Shield }]
   }
 
-  // For regular dealers, show standard navigation
   return dealerNavItems
 }
 
@@ -159,28 +289,41 @@ export function DashboardNav() {
   const navItems = getNavItems(isAdmin, role, effectiveAccess, pathname)
   const accessOptions = getAccessOptions(effectiveAccess)
   const [pricingViewScope, setPricingViewScope] = useState<PricingPdfScope | null>(null)
+  const [sidebarOpen, setSidebarOpen] = useState(true)
   usePricingTables()
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("dealerSidebarOpen") === "0") setSidebarOpen(false)
+    } catch {
+      /* ignore */
+    }
+  }, [])
+
+  const toggleSidebar = () => {
+    setSidebarOpen((open) => {
+      const next = !open
+      try {
+        localStorage.setItem("dealerSidebarOpen", next ? "1" : "0")
+      } catch {
+        /* ignore */
+      }
+      return next
+    })
+  }
 
   const canUseDealer = canOpenSection(effectiveAccess, role, "quotation") || role === "dealer"
   const onQuotationSurface = isQuotationAppPath(pathname)
-
-  // Ops dashboards have their own headers / AccessSwitchBar
-  if (
+  const hideForOpsRoute =
     pathname.startsWith("/dashboard/account-management") ||
     pathname.startsWith("/dashboard/installer") ||
     pathname.startsWith("/dashboard/metering") ||
     pathname.startsWith("/dashboard/baldev") ||
     pathname.startsWith("/dashboard/hr") ||
-    pathname.startsWith("/dashboard/workspace") ||
     pathname.startsWith("/dashboard/calling-reports") ||
     pathname.startsWith("/dashboard/visitor-reports") ||
     pathname.startsWith("/visitor/")
-  ) {
-    return null
-  }
-
-  // Hide dealer nav for ops-only sessions that are not on Dealer
-  if (
+  const hideForOpsRole =
     !isAdmin &&
     (role === "account-management" ||
       role === "installer" ||
@@ -190,11 +333,49 @@ export function DashboardNav() {
       role === "hr" ||
       accountManager) &&
     !(onQuotationSurface && canUseDealer)
-  ) {
-    return null
-  }
+  const showDealerSidebar = !hideForOpsRoute && !hideForOpsRole && !isAdmin && canUseDealer && onQuotationSurface
+  const showWorkspaceInSidebar = showDealerSidebar && accessOptions.length > 1
+  const accessSidebarItems: (DealerSidebarItem & { accessKey?: UserAccessKey; itemKey: string })[] =
+    showWorkspaceInSidebar
+      ? [
+          {
+            href: "/dashboard/workspace",
+            label: "Workspace",
+            icon: LayoutDashboard,
+            activeClass: "bg-slate-200 text-slate-900 border-slate-300/80",
+            iconClass: "text-slate-500",
+            itemKey: "access-workspace",
+          },
+          ...accessOptions
+            .filter((o) => o.key !== "quotation")
+            .map((o) => {
+              const meta = ACCESS_SIDEBAR_META[o.key]
+              return {
+                href: o.href,
+                label: o.label,
+                icon: meta?.icon || FileText,
+                activeClass: meta?.activeClass || "bg-orange-100 text-orange-800 border-orange-200/80",
+                iconClass: meta?.iconClass || "text-orange-500",
+                accessKey: o.key,
+                itemKey: `access-${o.key}`,
+              }
+            }),
+        ]
+      : []
 
-  // Admin always renders logo + profile; others need at least one nav link
+  useEffect(() => {
+    if (!showDealerSidebar) {
+      document.documentElement.classList.remove("dealer-sidebar-open", "dealer-sidebar-collapsed")
+      return
+    }
+    document.documentElement.classList.add(sidebarOpen ? "dealer-sidebar-open" : "dealer-sidebar-collapsed")
+    document.documentElement.classList.remove(sidebarOpen ? "dealer-sidebar-collapsed" : "dealer-sidebar-open")
+    return () => {
+      document.documentElement.classList.remove("dealer-sidebar-open", "dealer-sidebar-collapsed")
+    }
+  }, [showDealerSidebar, sidebarOpen])
+
+  if (hideForOpsRoute || hideForOpsRole) return null
   if (!isAdmin && navItems.length === 0) return null
 
   const handleLogout = async () => {
@@ -202,42 +383,248 @@ export function DashboardNav() {
     router.push("/")
   }
 
-  const showDealerActions = !isAdmin && canUseDealer && onQuotationSurface && navItems.length > 0
-  // Admin stays on Admin Panel only — no multi-access switcher / Dealer entry
-  const showAccessSwitcher = !isAdmin && accessOptions.length > 1
+  // Access lives in the sidebar (Workspace + other grants) — admin-style, no top Dealer dropdown
+  const showAccessSwitcher = !isAdmin && accessOptions.length > 1 && !showDealerSidebar
   const currentAccessLabel =
     accessOptions.find((o) => isAccessSectionActive(o.key, pathname))?.label || "Workspace"
-  const logoHref = isAdmin ? "/dashboard/admin" : "/dashboard"
-  const showMobileNav = showAccessSwitcher || navItems.length > 0 || showDealerActions
+  const logoHref = isAdmin
+    ? "/dashboard/admin"
+    : showWorkspaceInSidebar
+      ? "/dashboard/workspace"
+      : "/dashboard"
+  const showMobileNav = showAccessSwitcher || navItems.length > 0 || showDealerSidebar
+
+  const renderSidebarItem = (
+    item: DealerSidebarItem & { accessKey?: UserAccessKey; itemKey?: string },
+    compact: boolean,
+    inSheet: boolean,
+  ) => {
+    const Icon = item.icon
+    const reactKey = item.itemKey || item.accessKey || item.href
+    const active =
+      item.href === "/dashboard/workspace" || item.href.startsWith("/dashboard/workspace?")
+        ? pathname.startsWith("/dashboard/workspace")
+        : item.accessKey
+          ? isAccessSectionActive(item.accessKey, pathname)
+          : isDealerNavActive(pathname, item.href.split("?")[0])
+    const button = (
+      <button
+        type="button"
+        aria-label={item.label}
+        aria-current={active ? "page" : undefined}
+        onClick={() => router.push(item.href)}
+        className={cn(
+          "flex w-full items-center gap-2 rounded-lg border border-transparent text-left text-[12px] font-semibold transition-colors",
+          compact ? "justify-center px-0 py-1.5" : "px-2 py-1.5",
+          active
+            ? cn("shadow-sm", item.activeClass)
+            : "text-muted-foreground hover:bg-orange-50 hover:text-foreground",
+        )}
+      >
+        <Icon className={cn("size-3.5 shrink-0", active ? "" : item.iconClass)} />
+        {!compact ? <span className="min-w-0 truncate">{item.label}</span> : null}
+      </button>
+    )
+    if (inSheet) {
+      return (
+        <SheetClose asChild key={reactKey}>
+          {button}
+        </SheetClose>
+      )
+    }
+    return (
+      <TooltipPrimitive.Root key={reactKey} delayDuration={80} open={compact ? undefined : false}>
+        <TooltipPrimitive.Trigger asChild>{button}</TooltipPrimitive.Trigger>
+        <TooltipPrimitive.Portal>
+          <TooltipPrimitive.Content
+            side="right"
+            sideOffset={10}
+            className={cn(
+              "z-50 flex items-center gap-2 rounded-xl border bg-white px-3 py-2 text-sm font-semibold shadow-xl shadow-orange-200/50 animate-in fade-in-0 zoom-in-95 slide-in-from-left-2",
+              item.activeClass,
+            )}
+          >
+            <Icon className="h-4 w-4 shrink-0" />
+            {item.label}
+          </TooltipPrimitive.Content>
+        </TooltipPrimitive.Portal>
+      </TooltipPrimitive.Root>
+    )
+  }
+
+  const renderSidebarNav = (compact: boolean, inSheet = false) => (
+    <TooltipPrimitive.Provider delayDuration={80} skipDelayDuration={200}>
+      {accessSidebarItems.length > 0 ? (
+        <div className="space-y-0.5">
+          {!compact ? (
+            <div className="px-2 pb-0.5 pt-1 text-[9px] font-bold uppercase tracking-wider text-muted-foreground/75">
+              Access
+            </div>
+          ) : (
+            <div className="mx-1.5 my-1 h-px bg-orange-100" />
+          )}
+          {accessSidebarItems.map((item) => renderSidebarItem(item, compact, inSheet))}
+        </div>
+      ) : null}
+
+      {DEALER_SIDEBAR_GROUPS.map((group) => (
+        <div key={group.label} className="space-y-0.5">
+          {!compact ? (
+            <div className="px-2 pb-0.5 pt-1.5 text-[9px] font-bold uppercase tracking-wider text-muted-foreground/75">
+              {group.label}
+            </div>
+          ) : (
+            <div className="mx-1.5 my-1 h-px bg-orange-100" />
+          )}
+          {group.items.map((item) =>
+            renderSidebarItem({ ...item, itemKey: `main-${item.href}` }, compact, inSheet),
+          )}
+        </div>
+      ))}
+
+      {showDealerSidebar ? (
+        <div className="space-y-0.5">
+          {!compact ? (
+            <div className="px-2 pb-0.5 pt-1.5 text-[9px] font-bold uppercase tracking-wider text-muted-foreground/75">
+              Tools
+            </div>
+          ) : (
+            <div className="mx-1.5 my-1 h-px bg-orange-100" />
+          )}
+          {inSheet ? (
+            PRICING_PDF_SCOPE_OPTIONS.map((opt) => (
+              <SheetClose asChild key={`price-${opt.value}`}>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] font-semibold text-emerald-800/80 hover:bg-emerald-50"
+                  onClick={() => setPricingViewScope(opt.value as PricingPdfScope)}
+                >
+                  <Eye className="size-3.5 text-emerald-500" />
+                  Pricing · {opt.shortLabel}
+                </button>
+              </SheetClose>
+            ))
+          ) : (
+            <DropdownMenu>
+              <TooltipPrimitive.Root delayDuration={80} open={compact ? undefined : false}>
+                <TooltipPrimitive.Trigger asChild>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="Pricing"
+                      className={cn(
+                        "flex w-full items-center gap-2 rounded-lg border border-transparent text-left text-[12px] font-semibold text-emerald-800/80 transition-colors hover:bg-emerald-50 hover:text-emerald-900",
+                        compact ? "justify-center px-0 py-1.5" : "px-2 py-1.5",
+                      )}
+                    >
+                      <Eye className="size-3.5 shrink-0 text-emerald-500" />
+                      {!compact ? (
+                        <>
+                          <span className="min-w-0 flex-1 truncate">Pricing</span>
+                          <ChevronDown className="size-3 opacity-60" />
+                        </>
+                      ) : null}
+                    </button>
+                  </DropdownMenuTrigger>
+                </TooltipPrimitive.Trigger>
+                {compact ? (
+                  <TooltipPrimitive.Portal>
+                    <TooltipPrimitive.Content
+                      side="right"
+                      sideOffset={10}
+                      className="z-50 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-900 shadow-lg"
+                    >
+                      Pricing
+                    </TooltipPrimitive.Content>
+                  </TooltipPrimitive.Portal>
+                ) : null}
+              </TooltipPrimitive.Root>
+              <DropdownMenuContent align="start" side="right" className="w-48">
+                {PRICING_PDF_SCOPE_OPTIONS.map((opt) => (
+                  <DropdownMenuItem
+                    key={`price-${opt.value}`}
+                    onSelect={() => setPricingViewScope(opt.value as PricingPdfScope)}
+                  >
+                    <Eye className="mr-2 size-3.5 opacity-70" />
+                    {opt.shortLabel}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+      ) : null}
+    </TooltipPrimitive.Provider>
+  )
 
   return (
     <>
+      {showDealerSidebar ? (
+        <aside
+          aria-label="Dealer sections"
+          className={cn(
+            "dealer-sidebar hidden flex-col gap-0.5 border-r border-orange-100/80 bg-gradient-to-b from-orange-50/90 via-white to-sky-50/80 p-1.5 shadow-sm md:flex",
+            sidebarOpen ? "w-[12.5rem]" : "w-[3.25rem]",
+          )}
+        >
+          <div
+            className={cn(
+              "flex shrink-0 items-center gap-1 border-b border-orange-100/80 pb-1.5",
+              sidebarOpen ? "justify-between px-1" : "flex-col gap-1",
+            )}
+          >
+            <button
+              type="button"
+              onClick={() => router.push(logoHref)}
+              className={cn("flex min-w-0 items-center", sidebarOpen ? "px-0.5" : "justify-center")}
+              aria-label="Home"
+            >
+              <SolarLogo
+                size="sm"
+                className={sidebarOpen ? "[&_img]:h-8 [&_img]:w-auto" : "[&_img]:h-7 [&_img]:w-7"}
+              />
+            </button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 shrink-0 rounded-lg text-orange-700 hover:bg-orange-100 hover:text-orange-900"
+              aria-label={sidebarOpen ? "Close menu" : "Open menu"}
+              title={sidebarOpen ? "Close menu" : "Open menu"}
+              onClick={toggleSidebar}
+            >
+              {sidebarOpen ? <PanelLeftClose className="size-3.5" /> : <PanelLeftOpen className="size-3.5" />}
+            </Button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5 pt-1">
+            {renderSidebarNav(!sidebarOpen)}
+          </div>
+        </aside>
+      ) : null}
+
       <header
         className={cn(
           "sticky top-0 z-50 border-b backdrop-blur",
-          isAdmin
+          isAdmin || showDealerSidebar
             ? "border-orange-100/80 bg-gradient-to-r from-orange-50/95 via-white/90 to-sky-50/95"
             : "border-border/70 bg-background/95 supports-[backdrop-filter]:bg-background/80",
         )}
       >
-        <div className="container mx-auto px-4">
-          <div className="flex h-14 items-center gap-2 sm:gap-3">
-            {/* Logo */}
-            <button onClick={() => router.push(logoHref)} className="flex items-center shrink-0">
+        <div className={cn("px-3 sm:px-4", showDealerSidebar ? "md:pl-3" : "container mx-auto")}>
+          <div className="flex h-12 items-center gap-2 sm:gap-3">
+            <button
+              onClick={() => router.push(logoHref)}
+              className={cn("flex shrink-0 items-center", showDealerSidebar && "md:hidden")}
+            >
               <SolarLogo size="md" />
             </button>
 
             {showAccessSwitcher ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-7 gap-1 shrink-0 text-[11px] px-2"
-                  >
+                  <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 gap-1 px-2 text-[11px]">
                     {currentAccessLabel}
-                    <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+                    <ChevronDown className="h-3.5 w-3.5 opacity-70" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="w-48">
@@ -254,61 +641,50 @@ export function DashboardNav() {
               </DropdownMenu>
             ) : null}
 
-            {/* Page links — compact so all items fit without horizontal scroll */}
-            <nav className="hidden md:flex items-center gap-0.5 min-w-0 flex-1 overflow-x-hidden">
-              {navItems.map((item) => (
-                <Button
-                  key={item.href}
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => router.push(item.href)}
-                  className={cn(
-                    "gap-1 shrink-0 h-7 px-2 text-[11px] font-semibold leading-none",
-                    dealerNavButtonClass(pathname, item.href),
-                  )}
-                >
-                  <item.icon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="whitespace-nowrap">{item.label}</span>
-                </Button>
-              ))}
-              {showDealerActions ? (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="gap-1 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-900 shrink-0 h-7 px-2 text-[11px] font-semibold leading-none"
-                    >
-                      <Eye className="w-3.5 h-3.5 shrink-0" />
-                      Pricing
-                      <ChevronDown className="w-3 h-3 opacity-70 shrink-0" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    {PRICING_PDF_SCOPE_OPTIONS.map((opt) => (
-                      <DropdownMenuItem
-                        key={`nav-view-${opt.value}`}
-                        onSelect={() => setPricingViewScope(opt.value as PricingPdfScope)}
-                      >
-                        <Eye className="w-3.5 h-3.5 mr-2 opacity-70" />
-                        View {opt.shortLabel}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              ) : null}
-            </nav>
+            {/* Non-dealer surfaces keep compact top links */}
+            {!showDealerSidebar ? (
+              <nav className="hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-hidden md:flex">
+                {navItems.map((item) => (
+                  <Button
+                    key={item.href}
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => router.push(item.href)}
+                    className={cn(
+                      "h-7 shrink-0 gap-1 px-2 text-[11px] font-semibold leading-none",
+                      isDealerNavActive(pathname, item.href)
+                        ? "bg-orange-100 text-orange-800"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    <item.icon className="h-3.5 w-3.5 shrink-0" />
+                    <span className="whitespace-nowrap">{item.label}</span>
+                  </Button>
+                ))}
+              </nav>
+            ) : (
+              <div className="hidden flex-1 md:block" />
+            )}
 
-            {/* User Menu */}
-            <div className="flex items-center gap-1 sm:gap-2 shrink-0 ml-auto">
+            <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+              {showDealerSidebar ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => router.push("/dashboard/new-quotation")}
+                  className="hidden h-7 gap-1 bg-gradient-to-r from-orange-500 to-amber-500 px-2.5 text-[11px] text-white hover:from-orange-600 hover:to-amber-600 sm:inline-flex"
+                >
+                  New Quotation
+                </Button>
+              ) : null}
+
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="sm" className="gap-1.5 h-7 px-2">
-                    <div className="w-6 h-6 rounded-full bg-orange-100 flex items-center justify-center border border-orange-200">
-                      <User className="w-3 h-3 text-orange-700" />
+                  <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2">
+                    <div className="flex h-6 w-6 items-center justify-center rounded-full border border-orange-200 bg-orange-100">
+                      <User className="h-3 w-3 text-orange-700" />
                     </div>
-                    <span className="hidden xl:block font-medium text-[11px]">
+                    <span className="hidden text-[11px] font-medium xl:block">
                       {dealer?.firstName} {dealer?.lastName}
                     </span>
                   </Button>
@@ -322,84 +698,66 @@ export function DashboardNav() {
                   </div>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
-                    <LogOut className="w-4 h-4 mr-2" />
+                    <LogOut className="mr-2 h-4 w-4" />
                     Logout
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
 
-              {/* Mobile Menu Toggle — skipped for admin (logo + profile only) */}
               {showMobileNav ? (
                 <div className="md:hidden">
                   <Sheet>
                     <SheetTrigger asChild>
                       <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Open navigation menu">
-                        <Menu className="w-5 h-5" />
+                        <Menu className="h-5 w-5" />
                       </Button>
                     </SheetTrigger>
-                    <SheetContent
-                      side="right"
-                      className="w-[85vw] max-w-sm p-0 gap-0 overflow-hidden"
-                    >
-                      <SheetHeader className="shrink-0 border-b border-border/60 px-4 pt-4 pb-3 pr-12">
-                        <SheetTitle>Navigation</SheetTitle>
-                        <SheetDescription>Move quickly across dashboard sections.</SheetDescription>
+                    <SheetContent side="left" className="w-[85vw] max-w-sm gap-0 overflow-hidden p-0">
+                      <SheetHeader className="shrink-0 border-b border-orange-100 px-4 pb-3 pr-12 pt-4">
+                        <SheetTitle>Dealer menu</SheetTitle>
+                        <SheetDescription>Navigate quotation tools</SheetDescription>
                       </SheetHeader>
-                      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3 space-y-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+                      <div className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-3 py-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
                         {showAccessSwitcher ? (
                           <>
-                            <p className="text-xs font-medium text-muted-foreground px-1">Your access</p>
+                            <p className="px-1 text-xs font-medium text-muted-foreground">Your access</p>
                             {accessOptions.map((item) => (
                               <SheetClose asChild key={item.key}>
                                 <Button
                                   variant={isAccessSectionActive(item.key, pathname) ? "default" : "ghost"}
-                                  className="w-full justify-start h-10"
+                                  className="h-10 w-full justify-start"
                                   onClick={() => router.push(item.href)}
                                 >
                                   {item.label}
                                 </Button>
                               </SheetClose>
                             ))}
-                            <div className="h-px bg-border my-2" />
+                            <div className="my-2 h-px bg-border" />
                           </>
                         ) : null}
-                        {navItems.map((item) => (
-                          <SheetClose asChild key={item.href}>
-                            <Button
-                              variant="ghost"
-                              className={cn("w-full justify-start gap-2 h-10", dealerNavButtonClass(pathname, item.href))}
-                              onClick={() => router.push(item.href)}
-                            >
-                              <item.icon className="w-4 h-4" />
-                              {item.label}
-                            </Button>
-                          </SheetClose>
-                        ))}
-                        {showDealerActions ? (
-                          <>
-                            <p className="text-xs font-medium text-muted-foreground pt-2 px-1">View pricing</p>
-                            {PRICING_PDF_SCOPE_OPTIONS.map((opt) => (
-                              <SheetClose asChild key={`mobile-view-${opt.value}`}>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  className="w-full justify-start gap-2 h-10"
-                                  onClick={() => setPricingViewScope(opt.value as PricingPdfScope)}
-                                >
-                                  <Eye className="w-4 h-4" />
-                                  {opt.label}
-                                </Button>
-                              </SheetClose>
-                            ))}
-                          </>
-                        ) : null}
+                        {showDealerSidebar ? (
+                          renderSidebarNav(false, true)
+                        ) : (
+                          navItems.map((item) => (
+                            <SheetClose asChild key={item.href}>
+                              <Button
+                                variant="ghost"
+                                className="h-10 w-full justify-start gap-2"
+                                onClick={() => router.push(item.href)}
+                              >
+                                <item.icon className="h-4 w-4" />
+                                {item.label}
+                              </Button>
+                            </SheetClose>
+                          ))
+                        )}
                         <SheetClose asChild>
                           <Button
                             variant="outline"
-                            className="w-full justify-start gap-2 h-10 text-destructive border-destructive/30 hover:text-destructive"
+                            className="mt-2 h-10 w-full justify-start gap-2 border-destructive/30 text-destructive hover:text-destructive"
                             onClick={handleLogout}
                           >
-                            <LogOut className="w-4 h-4" />
+                            <LogOut className="h-4 w-4" />
                             Logout
                           </Button>
                         </SheetClose>
@@ -411,17 +769,16 @@ export function DashboardNav() {
             </div>
           </div>
         </div>
+        {pricingViewScope ? (
+          <PricingSheetViewDialog
+            open={Boolean(pricingViewScope)}
+            onOpenChange={(open) => {
+              if (!open) setPricingViewScope(null)
+            }}
+            scope={pricingViewScope}
+          />
+        ) : null}
       </header>
-
-      {pricingViewScope ? (
-        <PricingSheetViewDialog
-          open={Boolean(pricingViewScope)}
-          onOpenChange={(open) => {
-            if (!open) setPricingViewScope(null)
-          }}
-          scope={pricingViewScope}
-        />
-      ) : null}
     </>
   )
 }

@@ -214,9 +214,10 @@ export default function CustomersPage() {
     <div className={DEALER_PORTAL_PAGE_BG}>
       <DashboardNav />
 
-      <main className="container mx-auto px-4 py-8">
+      <main className="container mx-auto px-3 py-3 sm:px-4 sm:py-4">
         <DealerPageHero
           tone="violet"
+          icon={Users}
           title="Customers"
           description={`${customers.length} total customers in your book`}
           action={

@@ -110,6 +110,8 @@ function readNestedMobile(source: Record<string, unknown> | null | undefined): s
     "phone_number",
     "contactMobile",
     "contact_mobile",
+    "contactNo",
+    "contact_no",
   ]) {
     const value = source[key]
     if (typeof value === "string" && value.trim()) return value.trim()
@@ -183,10 +185,24 @@ export function normalizeJourneyCallingAction(item: any, index: number): Journey
       item?.name ||
       item?.customerName ||
       item?.customer_name ||
+      item?.fullName ||
+      item?.full_name ||
       lead?.name ||
+      lead?.customerName ||
+      lead?.customer_name ||
+      lead?.fullName ||
       `${item?.customer?.firstName || ""} ${item?.customer?.lastName || ""}`.trim() ||
+      `${lead?.firstName || ""} ${lead?.lastName || ""}`.trim() ||
       "",
     customerMobile,
+    customerAltMobile:
+      readNestedMobile({
+        mobile: item?.altMobile || item?.alt_mobile || item?.alternateMobile || item?.secondaryMobile,
+      }) ||
+      readNestedMobile({
+        mobile: lead?.altMobile || lead?.alt_mobile || lead?.alternateMobile || lead?.secondaryMobile,
+      }) ||
+      undefined,
     action: item?.action || item?.status || lead?.action || "unknown",
     callRemark,
     statusCategory:
@@ -373,6 +389,59 @@ export async function loadJourneyCallingActionsForAdmin(
   return normalized
 }
 
+function leadRowsFromSearchBody(body: unknown): unknown[] {
+  if (!body || typeof body !== "object") return []
+  const record = body as Record<string, unknown>
+  for (const key of ["leads", "rows", "items", "results"] as const) {
+    if (Array.isArray(record[key])) return record[key] as unknown[]
+  }
+  return []
+}
+
+function callingLeadMatchesSearch(lead: Record<string, unknown>, search: string, mobile: string): boolean {
+  const name = String(lead.name || lead.customerName || lead.customer_name || lead.fullName || "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim()
+  const leadMobile = journeyMobileKey(
+    String(lead.mobile || lead.phone || lead.customerMobile || lead.contactNo || ""),
+  )
+  const altMobile = journeyMobileKey(String(lead.altMobile || lead.alt_mobile || lead.alternateMobile || ""))
+  if (mobile && (journeyMobilesMatch(leadMobile, mobile) || journeyMobilesMatch(altMobile, mobile))) return true
+  const needle = search.toLowerCase().replace(/\s+/g, " ").trim()
+  if (!needle || needle.replace(/\D/g, "").length >= 8) return false
+  if (!name || needle.length < 3) return false
+  return name.includes(needle) || (name.length >= 8 && needle.includes(name))
+}
+
+async function searchCallingLeadsForJourney(search: string): Promise<JourneyCallingAction[]> {
+  const trimmed = search.trim()
+  const digits = trimmed.replace(/\D/g, "")
+  const mobile = digits.length >= 8 ? digits.slice(-10) : ""
+  try {
+    const body = await api.hr.uploadedLeads.search(trimmed, { limit: 50 })
+    const leads = leadRowsFromSearchBody(body).filter(
+      (lead) => lead && typeof lead === "object" && callingLeadMatchesSearch(lead as Record<string, unknown>, trimmed, mobile),
+    )
+    return leads.map((lead, index) => {
+      const row = lead as Record<string, unknown>
+      return normalizeJourneyCallingAction(
+        {
+          ...row,
+          name: row.name || row.customerName || row.customer_name || row.fullName,
+          mobile: row.mobile || row.phone || row.customerMobile || mobile,
+          action: row.action || row.status || "queued",
+          actionAt: row.actionAt || row.action_at || row.calledAt || row.updatedAt || row.createdAt || row.uploadedAt,
+          leadId: row.leadId || row.lead_id || row.id || row._id,
+        },
+        index,
+      )
+    })
+  } catch {
+    return []
+  }
+}
+
 /** Search enrichment for Customer Journey when bulk admin list is unavailable. */
 export async function searchJourneyCallingActionsForAdmin(
   search: string,
@@ -380,11 +449,14 @@ export async function searchJourneyCallingActionsForAdmin(
   const trimmed = search.trim()
   if (trimmed.length < 3) return []
   const digits = trimmed.replace(/\D/g, "")
+  const mobile = digits.length >= 8 ? digits.slice(-10) : ""
   const query = {
     limit: 200,
-    search: digits.length >= 8 ? digits.slice(-10) : trimmed,
+    search: mobile || trimmed,
+    mobile: mobile || undefined,
     range: "all" as const,
   }
+  const nameNeedle = mobile ? "" : trimmed.toLowerCase()
 
   for (const fetcher of [
     () => api.admin.callingActions.getAll(query),
@@ -392,23 +464,28 @@ export async function searchJourneyCallingActionsForAdmin(
   ]) {
     try {
       const response = await fetcher()
-  const found = normalizeJourneyCallingActions(response)
-  if (found.length === 0) continue
-  const searched = digits.length >= 8 ? digits.slice(-10) : ""
-  const usable = found.filter((row) => {
-    const key = journeyMobileKey(row.customerMobile)
-    if (!searched) return true
-    if (!key) return found.length <= 12
-    return journeyMobilesMatch(key, searched)
-  }).map((row) =>
-    searched && !journeyMobileKey(row.customerMobile) ? { ...row, customerMobile: searched } : row,
-  )
-  if (usable.length > 0) return usable
+      const found = normalizeJourneyCallingActions(response)
+      if (found.length === 0) continue
+      const usable = found
+        .filter((row) => {
+          const key = journeyMobileKey(row.customerMobile) || journeyMobileKey(row.customerAltMobile)
+          if (mobile) {
+            if (!key) return found.length <= 12
+            return journeyMobilesMatch(key, mobile) || journeyMobilesMatch(row.customerAltMobile, mobile)
+          }
+          const name = String(row.customerName || "").toLowerCase()
+          return Boolean(nameNeedle) && (name.includes(nameNeedle) || (name.length >= 8 && nameNeedle.includes(name)))
+        })
+        .map((row) =>
+          mobile && !journeyMobileKey(row.customerMobile) ? { ...row, customerMobile: mobile } : row,
+        )
+      if (usable.length > 0) return usable
     } catch {
       // try next source
     }
   }
-  return []
+
+  return searchCallingLeadsForJourney(trimmed)
 }
 
 /** Read optional calling lead id stored on a quotation row from backend. */

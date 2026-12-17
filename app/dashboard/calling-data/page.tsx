@@ -3995,9 +3995,10 @@ export default function CallingDataPage() {
   return (
     <div className={DEALER_PORTAL_PAGE_BG}>
       <DashboardNav />
-      <main className="container mx-auto px-4 py-6 space-y-4">
+      <main className="container mx-auto space-y-3 px-3 py-3 sm:px-4 sm:py-4">
         <DealerPageHero
           tone="rose"
+          icon={Phone}
           title="Calling Data"
           description="Social Media and calling data together. One lead at a time — submit the outcome before the next lead appears."
         />

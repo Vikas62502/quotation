@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
 import { api, ApiError, apiErrorToUserMessage } from "@/lib/api"
 import { AccessSwitchBar } from "@/components/access-switch-bar"
-import { canOpenSection, getAccessOptions, getPostLoginPath } from "@/lib/user-access"
+import { DealerPageHero } from "@/components/dealer-page-hero"
+import { canOpenSection, getPostLoginPath } from "@/lib/user-access"
 import { API_CONFIG } from "@/lib/api-config"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -16,7 +17,6 @@ import {
   Calendar,
   Clock,
   MapPin,
-  LogOut,
   Menu,
   Users,
   User,
@@ -405,7 +405,6 @@ export default function VisitorDashboardPage() {
     visitor: authVisitor,
     role,
     isAuthenticated,
-    logout,
     access,
     dealer,
     accountManager,
@@ -662,11 +661,6 @@ export default function VisitorDashboardPage() {
     } finally {
       setVisitDetailsLoading(false)
     }
-  }
-
-  const handleLogout = async () => {
-    await logout()
-    router.push("/")
   }
 
   const applyVisitUpdateFallback = (
@@ -1306,38 +1300,14 @@ export default function VisitorDashboardPage() {
   return (
     <div className="admin-portal-canvas">
       <AccessSwitchBar current="visitor" title="Visitor" />
-      {getAccessOptions(access).length <= 1 ? (
-        <header className="border-b border-orange-100/80 bg-gradient-to-r from-orange-50/95 via-white/90 to-sky-50/95">
-          <div className="container mx-auto px-4 py-3 sm:py-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <h1 className="text-lg sm:text-xl font-bold truncate">Visitor Dashboard</h1>
-                <p className="text-xs sm:text-sm text-muted-foreground truncate">
-                  Welcome, {visitor.firstName} {visitor.lastName}
-                </p>
-              </div>
-              <Button variant="outline" size="sm" onClick={handleLogout} className="flex-shrink-0">
-                <LogOut className="w-4 h-4 sm:mr-2" />
-                <span className="hidden sm:inline">Logout</span>
-              </Button>
-            </div>
-          </div>
-        </header>
-      ) : (
-        <div className="border-b border-violet-100 bg-gradient-to-r from-violet-50/80 via-white to-sky-50/70">
-          <div className="container mx-auto px-4 py-2">
-            <p className="text-sm text-muted-foreground">
-              Welcome, {visitor.firstName} {visitor.lastName} — Visitor
-            </p>
-          </div>
-        </div>
-      )}
 
-      <main className="container mx-auto px-4 py-4 sm:py-8">
-        <div className="mb-4 sm:mb-6 rounded-2xl border border-violet-200/80 bg-gradient-to-r from-violet-50 via-white to-sky-50 px-4 py-3 sm:py-4 shadow-sm">
-          <h2 className="text-xl sm:text-2xl font-bold mb-1 sm:mb-2 text-violet-950">My Assigned Visits</h2>
-          <p className="text-sm sm:text-base text-violet-900/70">View all visits assigned to you</p>
-        </div>
+      <main className="container mx-auto px-3 py-3 sm:px-4 sm:py-4">
+        <DealerPageHero
+          tone="violet"
+          icon={MapPin}
+          title="My Assigned Visits"
+          description="View all visits assigned to you"
+        />
 
         {/* Search and Filter */}
         {assignedVisits.length > 0 && (

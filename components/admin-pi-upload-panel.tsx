@@ -497,56 +497,67 @@ export function AdminPiUploadPanel() {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h2 className="flex items-center gap-2 text-xl font-bold text-emerald-950 sm:text-2xl">
-            <Upload className="h-6 w-6 text-teal-700" />
-            PI Upload
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Customer, dealer/vendor, and PI documents only. Lists files that are{" "}
-            <span className="font-medium text-foreground">Sent to installer</span> or{" "}
-            <span className="font-medium text-foreground">Sent to Outside</span>.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Select value={dealerFilter} onValueChange={setDealerFilter}>
-            <SelectTrigger className="h-9 w-full sm:w-52 text-sm">
-              <SelectValue placeholder="Filter by dealer" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All dealers</SelectItem>
-              {dealerOptions.map((name) => (
-                <SelectItem key={name} value={name}>
-                  {name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <div className="relative w-full sm:w-56">
-            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search customer, mobile…"
-              className="h-9 pl-8 text-sm"
-            />
+    <div className="space-y-2.5">
+      <div className="overflow-hidden rounded-xl border border-violet-200/80 bg-white shadow-sm">
+        <div className="h-1.5 w-full bg-gradient-to-r from-violet-400 via-fuchsia-400 to-purple-400" />
+        <div className="flex flex-col gap-2 p-3 sm:px-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-start gap-2.5">
+              <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white shadow-sm">
+                <Upload className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-base font-semibold tracking-tight text-violet-950 sm:text-lg">PI Upload</h2>
+                <p className="mt-0.5 text-[11px] leading-snug text-violet-900/65">
+                  Sent to installer · Sent to Outside · customer / dealer / PI docs
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Select value={dealerFilter} onValueChange={setDealerFilter}>
+                <SelectTrigger className="h-8 w-full text-xs sm:w-44">
+                  <SelectValue placeholder="Filter by dealer" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All dealers</SelectItem>
+                  {dealerOptions.map((name) => (
+                    <SelectItem key={name} value={name}>
+                      {name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <div className="relative w-full sm:w-52">
+                <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-violet-500/70" />
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search customer, mobile…"
+                  className="h-8 border-violet-200/80 bg-white pl-8 text-xs focus-visible:ring-violet-200"
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 border-violet-200 px-2.5 text-[11px] text-violet-900"
+                onClick={() => void reload()}
+              >
+                Refresh
+              </Button>
+            </div>
           </div>
-          <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => void reload()}>
-            Refresh
-          </Button>
         </div>
       </div>
 
       {loading ? (
-        <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
+        <p className="py-6 text-center text-sm text-muted-foreground">Loading…</p>
       ) : rows.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border/70 px-4 py-10 text-center">
-          <Upload className="mx-auto mb-2 h-8 w-8 text-muted-foreground/50" />
-          <p className="text-sm font-medium">No PI upload files yet</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Only quotations sent to installation or Office Outside files sent to Vendor Outside appear here.
+        <div className="rounded-lg border border-dashed border-violet-200 bg-violet-50/30 px-4 py-6 text-center">
+          <Upload className="mx-auto mb-2 size-7 text-violet-300" />
+          <p className="text-sm font-medium text-violet-950">No PI upload files yet</p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            Only Sent to installer / Vendor Outside files appear here.
           </p>
         </div>
       ) : (
@@ -555,25 +566,29 @@ export function AdminPiUploadPanel() {
           onValueChange={(value) =>
             setListTab(value === "uploaded" ? "uploaded" : "not-uploaded")
           }
-          className="space-y-3"
+          className="space-y-2"
         >
-          <TabsList className="h-auto w-full justify-start gap-1 rounded-xl border border-orange-200/70 bg-gradient-to-r from-amber-50/80 to-orange-50/70 p-1 sm:w-auto">
-            <TabsTrigger value="not-uploaded" className="px-3 py-1.5 text-xs sm:text-sm">
+          <TabsList className="grid h-auto w-full grid-cols-2 gap-0.5 rounded-xl border border-violet-200/70 bg-violet-50/40 p-1 sm:w-auto sm:grid-cols-none sm:inline-flex">
+            <TabsTrigger
+              value="not-uploaded"
+              className="h-7 rounded-lg px-2.5 text-[11px] font-semibold data-[state=active]:bg-amber-100 data-[state=active]:text-amber-900"
+            >
               Not uploaded ({notUploadedRows.length})
             </TabsTrigger>
-            <TabsTrigger value="uploaded" className="px-3 py-1.5 text-xs sm:text-sm">
+            <TabsTrigger
+              value="uploaded"
+              className="h-7 rounded-lg px-2.5 text-[11px] font-semibold data-[state=active]:bg-emerald-100 data-[state=active]:text-emerald-900"
+            >
               Uploaded ({uploadedRows.length})
             </TabsTrigger>
           </TabsList>
 
           <TabsContent value="not-uploaded" className="mt-0">
             {notUploadedRows.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border/70 px-4 py-10 text-center">
-                <Upload className="mx-auto mb-2 h-8 w-8 text-muted-foreground/50" />
+              <div className="rounded-lg border border-dashed border-amber-200 bg-amber-50/30 px-4 py-6 text-center">
+                <Upload className="mx-auto mb-2 size-7 text-amber-300" />
                 <p className="text-sm font-medium">No pending PI uploads</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Files without PI documents appear here.
-                </p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">Files without PI docs appear here.</p>
               </div>
             ) : (
               <div className="max-h-[min(70vh,820px)] space-y-1.5 overflow-auto pr-1">
@@ -584,12 +599,10 @@ export function AdminPiUploadPanel() {
 
           <TabsContent value="uploaded" className="mt-0">
             {uploadedRows.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border/70 px-4 py-10 text-center">
-                <Upload className="mx-auto mb-2 h-8 w-8 text-muted-foreground/50" />
+              <div className="rounded-lg border border-dashed border-emerald-200 bg-emerald-50/30 px-4 py-6 text-center">
+                <Upload className="mx-auto mb-2 size-7 text-emerald-300" />
                 <p className="text-sm font-medium">No uploaded PI files</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Files with PI documents appear here.
-                </p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">Files with PI docs appear here.</p>
               </div>
             ) : (
               <div className="max-h-[min(70vh,820px)] space-y-1.5 overflow-auto pr-1">

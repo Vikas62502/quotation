@@ -216,3 +216,21 @@ export async function loadAdminVisitorReportRows(options: {
     unavailable: true,
   }
 }
+
+/**
+ * Overview-only: list visits from the admin/visits list endpoints (no per-quotation fan-out).
+ * Returns null when neither list endpoint is available.
+ */
+export async function loadAdminVisitRowsForOverview(options: {
+  quotations: Quotation[]
+  dealers: Dealer[]
+  visitors: Visitor[]
+}): Promise<AdminVisitReportRow[] | null> {
+  const mapOptions = buildMapOptions(options.quotations, options.dealers, options.visitors)
+  const listParams = buildListQueryParams()
+  const fromAdmin = await tryListEndpoint(() => api.admin.visits.getAll(listParams))
+  if (fromAdmin !== null) return mapVisitRecords(fromAdmin, mapOptions)
+  const fromVisits = await tryListEndpoint(() => api.visits.getAll(listParams))
+  if (fromVisits !== null) return mapVisitRecords(fromVisits, mapOptions)
+  return null
+}

@@ -8154,3 +8154,23 @@ File login and approval accept any non-empty IFSC. `BARBOBEGASX` must not 400.
 
 ---
 
+## §DQ — Customer Journey calling data by name — Dec 16 2026
+
+**Status: frontend shipped** — HANDOFF **§112** · `BACKEND_CUSTOMER_JOURNEY.ts` · earlier **§107** / **§DL**
+
+OM PRAKASH SHARMA (`9829756256`, `QT-8L7T3H`) has calling data, but Calling Data stayed Pending because the call’s phone is not the quotation phone. The SPA joins by name once the API returns the row.
+
+| # | Deliverable |
+|---|-------------|
+| **A** | `GET /api/admin/calling-actions` and `GET /api/hr/calling-actions` apply `search` and `mobile` with `range=all`. Mobile matches `mobile` or `altMobile` (last 10). Name search is case-insensitive and partial (`om pra` matches `OM PRAKASH SHARMA`). 200, not 400 |
+| **B** | Each action echoes `id`, `leadId`, `name`, `mobile`, `altMobile`, non-empty `action`, ISO `actionAt`, `statusText` |
+| **C** | `GET /api/hr/leads/search`, `/hr/calling-leads/search`, `/admin/leads/search`, and `/admin/calling-leads/search` accept `search` / `q` / `mobile` and return `leads` or `rows` with `id`, `name`, `mobile`, `altMobile`, `action` or `status`, `actionAt` or `createdAt` |
+| **D** | Quotation GET echoes `callingLeadId` equal to that lead id, even when the phones differ |
+| **E** | Approval does not hide the lead or its calling-actions |
+
+**Accept:** `search=om pra&range=all` returns OM PRAKASH SHARMA’s calling row. Customer Journey shows Calling Data. A saved outcome shows on Calling Action. No calling record stays Pending.
+
+**Copy-paste:** `BACKEND_CUSTOMER_JOURNEY.ts`
+
+---
+

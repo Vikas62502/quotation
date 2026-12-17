@@ -32,48 +32,105 @@ const PRODUCT_NEEDED_CARD =
 
 const BRAND_CARD_ACCENTS = [
   {
-    card: "border-sky-200/70 hover:shadow-[0_8px_24px_-10px_rgba(14,165,233,0.4)]",
-    cardBg: "linear-gradient(145deg, #e0f2fe 0%, #ffffff 45%, #ecfeff 100%)",
-    edge: "linear-gradient(180deg, #38bdf8, #22d3ee, #818cf8)",
-    qty: "text-sky-800",
+    head: "linear-gradient(120deg, #0ea5e9 0%, #2563eb 100%)",
+    bar: "linear-gradient(90deg, #38bdf8, #2563eb)",
+    glow: "hover:shadow-[0_14px_30px_-14px_rgba(37,99,235,0.55)]",
     chip: "border-sky-200 bg-sky-50 text-sky-800",
   },
   {
-    card: "border-violet-200/70 hover:shadow-[0_8px_24px_-10px_rgba(168,85,247,0.35)]",
-    cardBg: "linear-gradient(145deg, #f3e8ff 0%, #ffffff 45%, #fdf4ff 100%)",
-    edge: "linear-gradient(180deg, #c084fc, #e879f9, #f472b6)",
-    qty: "text-violet-800",
+    head: "linear-gradient(120deg, #a855f7 0%, #7c3aed 100%)",
+    bar: "linear-gradient(90deg, #c084fc, #7c3aed)",
+    glow: "hover:shadow-[0_14px_30px_-14px_rgba(124,58,237,0.55)]",
     chip: "border-violet-200 bg-violet-50 text-violet-800",
   },
   {
-    card: "border-teal-200/70 hover:shadow-[0_8px_24px_-10px_rgba(20,184,166,0.35)]",
-    cardBg: "linear-gradient(145deg, #ccfbf1 0%, #ffffff 45%, #ecfdf5 100%)",
-    edge: "linear-gradient(180deg, #2dd4bf, #34d399, #38bdf8)",
-    qty: "text-teal-800",
+    head: "linear-gradient(120deg, #14b8a6 0%, #059669 100%)",
+    bar: "linear-gradient(90deg, #2dd4bf, #059669)",
+    glow: "hover:shadow-[0_14px_30px_-14px_rgba(5,150,105,0.55)]",
     chip: "border-teal-200 bg-teal-50 text-teal-800",
   },
   {
-    card: "border-amber-200/70 hover:shadow-[0_8px_24px_-10px_rgba(245,158,11,0.35)]",
-    cardBg: "linear-gradient(145deg, #fef3c7 0%, #ffffff 45%, #ffedd5 100%)",
-    edge: "linear-gradient(180deg, #fbbf24, #fb923c, #f472b6)",
-    qty: "text-amber-900",
-    chip: "border-amber-200 bg-amber-50 text-amber-900",
+    head: "linear-gradient(120deg, #fb923c 0%, #ea580c 100%)",
+    bar: "linear-gradient(90deg, #fdba74, #ea580c)",
+    glow: "hover:shadow-[0_14px_30px_-14px_rgba(234,88,12,0.55)]",
+    chip: "border-orange-200 bg-orange-50 text-orange-800",
   },
   {
-    card: "border-rose-200/70 hover:shadow-[0_8px_24px_-10px_rgba(244,63,94,0.3)]",
-    cardBg: "linear-gradient(145deg, #ffe4e6 0%, #ffffff 45%, #fce7f3 100%)",
-    edge: "linear-gradient(180deg, #fb7185, #e879f9, #a78bfa)",
-    qty: "text-rose-800",
+    head: "linear-gradient(120deg, #f43f5e 0%, #db2777 100%)",
+    bar: "linear-gradient(90deg, #fb7185, #db2777)",
+    glow: "hover:shadow-[0_14px_30px_-14px_rgba(219,39,119,0.55)]",
     chip: "border-rose-200 bg-rose-50 text-rose-800",
   },
   {
-    card: "border-cyan-200/70 hover:shadow-[0_8px_24px_-10px_rgba(6,182,212,0.35)]",
-    cardBg: "linear-gradient(145deg, #cffafe 0%, #ffffff 45%, #e0f2fe 100%)",
-    edge: "linear-gradient(180deg, #22d3ee, #38bdf8, #34d399)",
-    qty: "text-cyan-800",
+    head: "linear-gradient(120deg, #06b6d4 0%, #0891b2 100%)",
+    bar: "linear-gradient(90deg, #22d3ee, #0891b2)",
+    glow: "hover:shadow-[0_14px_30px_-14px_rgba(8,145,178,0.55)]",
     chip: "border-cyan-200 bg-cyan-50 text-cyan-800",
   },
 ] as const
+
+type BrandCardData = {
+  key: string
+  brand: string
+  jobCount: number
+  totalQuantity: number
+  sizes: { size: string; quantity: number; unit: string }[]
+}
+
+function BrandCard({ card, accent }: { card: BrandCardData; accent: (typeof BRAND_CARD_ACCENTS)[number] }) {
+  const largest = Math.max(1, ...card.sizes.map((line) => line.quantity))
+  return (
+    <div
+      className={cn(
+        "overflow-hidden rounded-2xl border border-border/70 bg-white shadow-sm transition-all duration-200 hover:-translate-y-0.5",
+        accent.glow,
+      )}
+    >
+      <div
+        className="relative flex items-center justify-between gap-3 px-3 py-2 text-white"
+        style={{ background: accent.head }}
+      >
+        <div className="pointer-events-none absolute -right-6 -top-8 h-24 w-24 rounded-full bg-white/15" />
+        <div className="relative min-w-0">
+          <p className="truncate text-base font-semibold leading-tight sm:text-lg">{card.brand}</p>
+          <p className="mt-0.5 text-xs text-white/80">
+            {card.jobCount} job{card.jobCount === 1 ? "" : "s"}
+          </p>
+        </div>
+        <div className="relative shrink-0 text-right">
+          <p className="text-xl font-bold leading-none tabular-nums">{card.totalQuantity}</p>
+          <p className="mt-1 text-[10px] font-medium uppercase tracking-wider text-white/80">total</p>
+        </div>
+      </div>
+      <div className="space-y-2 px-3 py-2.5">
+        {card.sizes.map((line) => (
+          <div key={`${card.key}-${line.size}`} className="space-y-1">
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <span className="truncate font-medium text-slate-700">{line.size}</span>
+              <span
+                className={cn(
+                  "whitespace-nowrap rounded-md border px-1.5 py-0.5 text-xs font-semibold tabular-nums",
+                  accent.chip,
+                )}
+              >
+                {line.quantity}
+                <span className="ml-1 text-[10px] font-normal uppercase opacity-70">
+                  {line.unit === "sets" ? "sets" : "pcs"}
+                </span>
+              </span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+              <div
+                className="h-full rounded-full"
+                style={{ width: `${Math.max(6, (line.quantity / largest) * 100)}%`, background: accent.bar }}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 type Props = {
   quotations: Quotation[]
@@ -249,41 +306,31 @@ export function AdminProductNeededPanel({
 
   return (
     <Card className={PRODUCT_NEEDED_CARD}>
-      <CardHeader className="space-y-3 p-3 sm:p-6 pb-3">
-        <div className="flex flex-col gap-3">
+      <CardHeader className="space-y-2 p-3 pb-2 sm:px-4 sm:py-3">
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl border border-orange-200 bg-gradient-to-br from-orange-100 via-amber-50 to-rose-100 flex items-center justify-center shrink-0 shadow-[0_0_14px_-4px_rgba(249,115,22,0.5)]">
-              <Package className="w-4 h-4 sm:w-5 sm:h-5 text-orange-700" />
+            <div className="w-8 h-8 rounded-xl border border-orange-200 bg-gradient-to-br from-orange-100 via-amber-50 to-rose-100 flex items-center justify-center shrink-0 shadow-[0_0_14px_-4px_rgba(249,115,22,0.5)]">
+              <Package className="w-4 h-4 text-orange-700" />
             </div>
             <div className="min-w-0 flex-1">
               <CardTitle className="flex items-center gap-2 text-base sm:text-lg text-orange-950">
                 Product Needed
                 {refreshing ? <Loader2 className="w-4 h-4 animate-spin text-orange-500/70" /> : null}
               </CardTitle>
-              <CardDescription className="mt-0.5 text-xs sm:text-sm text-orange-900/70">
-                <span className="sm:hidden">
-                  {scope === "file_login"
-                    ? "File-login jobs not yet approved."
-                    : "Installation-pending procurement totals."}
-                </span>
-                <span className="hidden sm:inline">
-                  {scope === "file_login"
-                    ? "Procurement dashboard for file-login jobs that are not yet approved. Rejected quotations are excluded."
-                    : "Procurement dashboard for installation-pending jobs."}{" "}
-                  Totals are rolled up by panel brand + wattage and inverter brand + rating.
-                </span>
-                {sourceHint ? (
-                  <span className="block text-[11px] sm:text-xs mt-1 text-orange-800/60">{sourceHint}</span>
-                ) : null}
+              <CardDescription className="mt-0 truncate text-xs text-orange-900/70">
+                {scope === "file_login"
+                  ? "File-login jobs not yet approved"
+                  : "Installation-pending procurement totals"}
+                {sourceHint ? <span className="ml-2 text-[11px] text-orange-800/60">· {sourceHint}</span> : null}
               </CardDescription>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto sm:justify-end">
+          <div className="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto sm:justify-end lg:shrink-0">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="h-10 sm:h-9 w-full sm:w-auto border-sky-200 bg-gradient-to-r from-sky-50 to-cyan-50 text-sky-800 hover:from-sky-100 hover:to-cyan-100"
+              className="h-8 w-full sm:w-auto border-sky-200 bg-gradient-to-r from-sky-50 to-cyan-50 text-sky-800 hover:from-sky-100 hover:to-cyan-100"
               onClick={() => void loadRows()}
               disabled={loading}
             >
@@ -294,7 +341,7 @@ export function AdminProductNeededPanel({
               type="button"
               variant="outline"
               size="sm"
-              className="h-10 sm:h-9 w-full sm:w-auto border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50 text-emerald-800 hover:from-emerald-100 hover:to-teal-100"
+              className="h-8 w-full sm:w-auto border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50 text-emerald-800 hover:from-emerald-100 hover:to-teal-100"
               onClick={(e) => {
                 e.preventDefault()
                 e.stopPropagation()
@@ -336,19 +383,19 @@ export function AdminProductNeededPanel({
         confirmLabel="Download Excel"
         onConfirm={(ids) => void downloadExcel(ids)}
       />
-      <CardContent className="space-y-4 sm:space-y-5 p-3 sm:p-6 pt-0 sm:pt-0">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4 sm:gap-3 rounded-xl border border-orange-100 bg-gradient-to-r from-orange-50/80 via-white to-amber-50/60 p-2 sm:p-2.5 shadow-sm">
+      <CardContent className="space-y-3 p-3 pt-0 sm:px-4 sm:pb-4 sm:pt-0">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4 sm:gap-2 rounded-xl border border-orange-100 bg-gradient-to-r from-orange-50/80 via-white to-amber-50/60 p-2 shadow-sm">
           <div className="relative sm:col-span-2 lg:col-span-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-orange-500/80" />
             <Input
-              className="h-11 sm:h-9 pl-9 border-orange-200 bg-white/90 focus-visible:ring-orange-200 text-base sm:text-sm"
+              className="h-8 pl-9 border-orange-200 bg-white/90 focus-visible:ring-orange-200 text-base sm:text-sm"
               placeholder="Search ID, customer, mobile, brand…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
           <Select value={dealerFilter} onValueChange={setDealerFilter}>
-            <SelectTrigger className="h-11 sm:h-9 border-sky-200 bg-white/90 text-base sm:text-sm">
+            <SelectTrigger className="h-8 border-sky-200 bg-white/90 text-base sm:text-sm">
               <SelectValue placeholder="Dealer" />
             </SelectTrigger>
             <SelectContent>
@@ -361,7 +408,7 @@ export function AdminProductNeededPanel({
             </SelectContent>
           </Select>
           <Select value={dateRange} onValueChange={(v) => setDateRange(v as ProductNeededDateRange)}>
-            <SelectTrigger className="h-11 sm:h-9 border-violet-200 bg-white/90 text-base sm:text-sm">
+            <SelectTrigger className="h-8 border-violet-200 bg-white/90 text-base sm:text-sm">
               <SelectValue
                 placeholder={
                   scope === "file_login" ? "Filter by file login date" : "Filter by release date"
@@ -379,7 +426,7 @@ export function AdminProductNeededPanel({
           <div className="flex items-center gap-2 min-w-0">
             {loading ? <Loader2 className="w-4 h-4 animate-spin text-orange-500/70 shrink-0" /> : null}
             <Select value={scope} onValueChange={(v) => setScope(v as ProductNeededScope)}>
-              <SelectTrigger className="h-11 sm:h-9 flex-1 border-teal-200 bg-white/90 text-base sm:text-sm">
+              <SelectTrigger className="h-8 flex-1 border-teal-200 bg-white/90 text-base sm:text-sm">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
@@ -417,17 +464,17 @@ export function AdminProductNeededPanel({
         ) : null}
 
         {!loading && customRangePending ? (
-          <div className="text-center py-12 text-orange-900/60 rounded-2xl border border-dashed border-orange-200 bg-gradient-to-b from-white to-orange-50/50">
+          <div className="text-center py-8 text-orange-900/60 rounded-2xl border border-dashed border-orange-200 bg-gradient-to-b from-white to-orange-50/50">
             <Package className="w-10 h-10 mx-auto mb-3 text-orange-300" />
             <p>Select a from and to date for the custom range.</p>
           </div>
         ) : loading && rows.length === 0 ? (
-          <div className="text-center py-12 text-orange-900/60 rounded-2xl border border-dashed border-orange-200 bg-gradient-to-b from-white to-amber-50/50">
+          <div className="text-center py-8 text-orange-900/60 rounded-2xl border border-dashed border-orange-200 bg-gradient-to-b from-white to-amber-50/50">
             <Loader2 className="w-8 h-8 mx-auto mb-3 animate-spin text-orange-400" />
             <p>Loading product needed totals…</p>
           </div>
         ) : !loading && dashboard.jobCount === 0 ? (
-          <div className="text-center py-12 text-orange-900/60 rounded-2xl border border-dashed border-orange-200 bg-gradient-to-b from-white to-orange-50/50">
+          <div className="text-center py-8 text-orange-900/60 rounded-2xl border border-dashed border-orange-200 bg-gradient-to-b from-white to-orange-50/50">
             <Package className="w-10 h-10 mx-auto mb-3 text-orange-300" />
             <p>
               {scope === "file_login"
@@ -442,222 +489,112 @@ export function AdminProductNeededPanel({
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-3 gap-2 sm:gap-3">
-              <div
-                className="relative overflow-hidden rounded-xl sm:rounded-2xl border border-amber-200/80 p-2.5 sm:p-4 shadow-sm"
-                style={{
-                  background: "linear-gradient(145deg, #ffedd5 0%, #ffffff 45%, #fef3c7 100%)",
-                }}
-              >
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                {
+                  label: "Jobs",
+                  value: dashboard.jobCount,
+                  sub: "installation pending",
+                  bg: "linear-gradient(135deg, #fb923c 0%, #ea580c 100%)",
+                  shadow: "shadow-orange-300/50",
+                  icon: Package,
+                },
+                {
+                  label: "Panels",
+                  value: dashboard.totalPanels,
+                  sub: `${dashboard.panels.length} brand${dashboard.panels.length === 1 ? "" : "s"}`,
+                  bg: "linear-gradient(135deg, #38bdf8 0%, #2563eb 100%)",
+                  shadow: "shadow-sky-300/50",
+                  icon: Package,
+                },
+                {
+                  label: "Inverters",
+                  value: dashboard.totalInverters,
+                  sub: `${dashboard.inverters.length} brand${dashboard.inverters.length === 1 ? "" : "s"}`,
+                  bg: "linear-gradient(135deg, #c084fc 0%, #7c3aed 100%)",
+                  shadow: "shadow-violet-300/50",
+                  icon: Zap,
+                },
+              ].map((tile) => (
                 <div
-                  className="absolute inset-y-0 left-0 w-1 sm:w-1.5"
-                  style={{ background: "linear-gradient(180deg, #fb923c, #fbbf24, #f472b6)" }}
-                  aria-hidden
-                />
-                <p className="pl-1 text-[9px] sm:text-[10px] uppercase tracking-wide text-amber-800/75 leading-tight">
-                  Jobs
-                </p>
-                <p className="pl-1 mt-0.5 sm:mt-1 text-xl sm:text-3xl font-semibold tabular-nums text-amber-950">
-                  {dashboard.jobCount}
-                </p>
-              </div>
-              <div
-                className="relative overflow-hidden rounded-xl sm:rounded-2xl border border-sky-200/80 p-2.5 sm:p-4 shadow-sm"
-                style={{
-                  background: "linear-gradient(145deg, #e0f2fe 0%, #ffffff 45%, #ecfeff 100%)",
-                }}
-              >
-                <div
-                  className="absolute inset-y-0 left-0 w-1 sm:w-1.5"
-                  style={{ background: "linear-gradient(180deg, #38bdf8, #22d3ee, #818cf8)" }}
-                  aria-hidden
-                />
-                <p className="pl-1 text-[9px] sm:text-[10px] uppercase tracking-wide text-sky-800/75 leading-tight">
-                  Panels
-                </p>
-                <p className="pl-1 mt-0.5 sm:mt-1 text-xl sm:text-3xl font-semibold tabular-nums text-sky-950">
-                  {dashboard.totalPanels}
-                </p>
-                <p className="pl-1 text-[10px] sm:text-xs text-sky-800/70 mt-0.5 sm:mt-1 truncate">
-                  {dashboard.panels.length} brand{dashboard.panels.length === 1 ? "" : "s"}
-                </p>
-              </div>
-              <div
-                className="relative overflow-hidden rounded-xl sm:rounded-2xl border border-violet-200/80 p-2.5 sm:p-4 shadow-sm"
-                style={{
-                  background: "linear-gradient(145deg, #f3e8ff 0%, #ffffff 45%, #fdf4ff 100%)",
-                }}
-              >
-                <div
-                  className="absolute inset-y-0 left-0 w-1 sm:w-1.5"
-                  style={{ background: "linear-gradient(180deg, #c084fc, #e879f9, #f472b6)" }}
-                  aria-hidden
-                />
-                <p className="pl-1 text-[9px] sm:text-[10px] uppercase tracking-wide text-violet-800/75 leading-tight">
-                  Inverters
-                </p>
-                <p className="pl-1 mt-0.5 sm:mt-1 text-xl sm:text-3xl font-semibold tabular-nums text-violet-950">
-                  {dashboard.totalInverters}
-                </p>
-                <p className="pl-1 text-[10px] sm:text-xs text-violet-800/70 mt-0.5 sm:mt-1 truncate">
-                  {dashboard.inverters.length} brand{dashboard.inverters.length === 1 ? "" : "s"}
-                </p>
-              </div>
+                  key={tile.label}
+                  className={cn(
+                    "relative overflow-hidden rounded-xl px-3 py-2 text-white shadow-lg transition-transform hover:-translate-y-0.5",
+                    tile.shadow,
+                  )}
+                  style={{ background: tile.bg }}
+                >
+                  <tile.icon className="pointer-events-none absolute -bottom-2 -right-2 h-14 w-14 text-white/20" />
+                  <p className="relative text-[10px] font-semibold uppercase tracking-wider text-white/85 sm:text-xs">
+                    {tile.label}
+                  </p>
+                  <p className="relative mt-0.5 text-2xl font-bold tabular-nums leading-none sm:text-3xl">
+                    {tile.value}
+                  </p>
+                  <p className="relative mt-1 truncate text-[10px] text-white/80">{tile.sub}</p>
+                </div>
+              ))}
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-2">
               <div className="flex items-center gap-2">
-                <span className="w-7 h-7 rounded-lg border border-sky-200 bg-gradient-to-br from-sky-100 to-cyan-50 flex items-center justify-center shadow-[0_0_10px_-3px_rgba(14,165,233,0.45)]">
-                  <Package className="w-3.5 h-3.5 text-sky-700" />
+                <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-md shadow-sky-300/50">
+                  <Package className="h-4 w-4" />
                 </span>
-                <h3 className="text-sm font-semibold text-sky-950">Panels by brand</h3>
+                <h3 className="text-sm font-semibold text-slate-900">Panels by brand</h3>
+                <span className="h-px flex-1 bg-gradient-to-r from-sky-200 to-transparent" />
               </div>
               {dashboard.panels.length === 0 ? (
                 <p className="text-sm text-sky-900/60 border border-dashed border-sky-200 rounded-2xl bg-gradient-to-b from-white to-sky-50/40 p-4">
                   No panel lines found on these jobs.
                 </p>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-                  {dashboard.panels.map((card, index) => {
-                    const accent = BRAND_CARD_ACCENTS[index % BRAND_CARD_ACCENTS.length]
-                    return (
-                      <div
-                        key={card.key}
-                        className={cn(
-                          "relative overflow-hidden rounded-2xl border p-3 sm:p-4 shadow-sm transition-all hover:-translate-y-0.5 active:scale-[0.99]",
-                          accent.card,
-                        )}
-                        style={{ background: accent.cardBg }}
-                      >
-                        <div
-                          className="absolute inset-y-0 left-0 w-1 sm:w-1.5"
-                          style={{ background: accent.edge }}
-                          aria-hidden
-                        />
-                        <div className="relative pl-1 sm:pl-1.5">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <p className="text-base sm:text-lg font-semibold leading-tight text-slate-900 truncate">
-                                {card.brand}
-                              </p>
-                              <p className="text-xs text-slate-500 mt-0.5">
-                                {card.jobCount} job{card.jobCount === 1 ? "" : "s"}
-                              </p>
-                            </div>
-                            <div className="text-right shrink-0">
-                              <p className={cn("text-xl sm:text-2xl font-semibold tabular-nums", accent.qty)}>
-                                {card.totalQuantity}
-                              </p>
-                              <p className="text-[10px] uppercase tracking-wide text-slate-500">total</p>
-                            </div>
-                          </div>
-                          <div className="mt-2.5 sm:mt-3 space-y-1.5 border-t border-white/70 pt-2.5 sm:pt-3">
-                            {card.sizes.map((line) => (
-                              <div
-                                key={`${card.key}-${line.size}`}
-                                className="flex items-center justify-between gap-3 text-sm rounded-lg border border-white/80 bg-white/55 px-2 py-1.5 min-h-9"
-                              >
-                                <span className="text-slate-600 truncate">{line.size}</span>
-                                <span
-                                  className={cn(
-                                    "rounded-md border px-1.5 py-0.5 text-xs font-semibold tabular-nums whitespace-nowrap",
-                                    accent.chip,
-                                  )}
-                                >
-                                  {line.quantity}
-                                  <span className="ml-1 text-[10px] font-normal uppercase opacity-70">
-                                    {line.unit === "sets" ? "sets" : "pcs"}
-                                  </span>
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    )
-                  })}
+                <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3">
+                  {dashboard.panels.map((card, index) => (
+                    <BrandCard
+                      key={card.key}
+                      card={card}
+                      accent={BRAND_CARD_ACCENTS[index % BRAND_CARD_ACCENTS.length]}
+                    />
+                  ))}
                 </div>
               )}
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-2">
               <div className="flex items-center gap-2">
-                <span className="w-7 h-7 rounded-lg border border-violet-200 bg-gradient-to-br from-violet-100 to-fuchsia-50 flex items-center justify-center shadow-[0_0_10px_-3px_rgba(168,85,247,0.45)]">
-                  <Zap className="w-3.5 h-3.5 text-violet-700" />
+                <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-gradient-to-br from-violet-400 to-purple-600 text-white shadow-md shadow-violet-300/50">
+                  <Zap className="h-4 w-4" />
                 </span>
-                <h3 className="text-sm font-semibold text-violet-950">Inverters by brand</h3>
+                <h3 className="text-sm font-semibold text-slate-900">Inverters by brand</h3>
+                <span className="h-px flex-1 bg-gradient-to-r from-violet-200 to-transparent" />
               </div>
               {dashboard.inverters.length === 0 ? (
                 <p className="text-sm text-violet-900/60 border border-dashed border-violet-200 rounded-2xl bg-gradient-to-b from-white to-violet-50/40 p-4">
                   No inverter lines found on these jobs.
                 </p>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-                  {dashboard.inverters.map((card, index) => {
-                    const accent = BRAND_CARD_ACCENTS[(index + 2) % BRAND_CARD_ACCENTS.length]
-                    return (
-                      <div
-                        key={card.key}
-                        className={cn(
-                          "relative overflow-hidden rounded-2xl border p-3 sm:p-4 shadow-sm transition-all hover:-translate-y-0.5 active:scale-[0.99]",
-                          accent.card,
-                        )}
-                        style={{ background: accent.cardBg }}
-                      >
-                        <div
-                          className="absolute inset-y-0 left-0 w-1 sm:w-1.5"
-                          style={{ background: accent.edge }}
-                          aria-hidden
-                        />
-                        <div className="relative pl-1 sm:pl-1.5">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <p className="text-base sm:text-lg font-semibold leading-tight text-slate-900 truncate">
-                                {card.brand}
-                              </p>
-                              <p className="text-xs text-slate-500 mt-0.5">
-                                {card.jobCount} job{card.jobCount === 1 ? "" : "s"}
-                              </p>
-                            </div>
-                            <div className="text-right shrink-0">
-                              <p className={cn("text-xl sm:text-2xl font-semibold tabular-nums", accent.qty)}>
-                                {card.totalQuantity}
-                              </p>
-                              <p className="text-[10px] uppercase tracking-wide text-slate-500">total</p>
-                            </div>
-                          </div>
-                          <div className="mt-2.5 sm:mt-3 space-y-1.5 border-t border-white/70 pt-2.5 sm:pt-3">
-                            {card.sizes.map((line) => (
-                              <div
-                                key={`${card.key}-${line.size}`}
-                                className="flex items-center justify-between gap-3 text-sm rounded-lg border border-white/80 bg-white/55 px-2 py-1.5 min-h-9"
-                              >
-                                <span className="text-slate-600 truncate">{line.size}</span>
-                                <span
-                                  className={cn(
-                                    "rounded-md border px-1.5 py-0.5 text-xs font-semibold tabular-nums whitespace-nowrap",
-                                    accent.chip,
-                                  )}
-                                >
-                                  {line.quantity}
-                                  <span className="ml-1 text-[10px] font-normal uppercase opacity-70">
-                                    {line.unit === "sets" ? "sets" : "pcs"}
-                                  </span>
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    )
-                  })}
+                <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3">
+                  {dashboard.inverters.map((card, index) => (
+                    <BrandCard
+                      key={card.key}
+                      card={card}
+                      accent={BRAND_CARD_ACCENTS[(index + 3) % BRAND_CARD_ACCENTS.length]}
+                    />
+                  ))}
                 </div>
               )}
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-orange-950">Jobs included</h3>
+                <div className="flex flex-1 items-center gap-2">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-gradient-to-br from-orange-400 to-orange-600 text-white shadow-md shadow-orange-300/50">
+                    <Package className="h-4 w-4" />
+                  </span>
+                  <h3 className="text-sm font-semibold text-slate-900">Jobs included</h3>
+                  <span className="h-px flex-1 bg-gradient-to-r from-orange-200 to-transparent" />
+                </div>
                 <Button
                   type="button"
                   variant="outline"
@@ -716,17 +653,17 @@ export function AdminProductNeededPanel({
                   </div>
 
                   {/* Desktop: table */}
-                  <div className="hidden md:block rounded-2xl border border-orange-200/80 overflow-auto max-h-[min(50vh,480px)] w-full min-w-0 bg-white/80 shadow-sm">
-                    <table className="w-full min-w-[900px] text-sm">
-                      <thead className="sticky top-0 z-10 bg-gradient-to-r from-orange-50 via-amber-50 to-sky-50">
-                        <tr className="border-b border-orange-100 text-left text-orange-950/80">
-                          <th className="p-3 font-medium whitespace-nowrap">Quotation</th>
-                          <th className="p-3 font-medium whitespace-nowrap">Customer</th>
-                          <th className="p-3 font-medium whitespace-nowrap">Dealer</th>
-                          <th className="p-3 font-medium whitespace-nowrap">kW</th>
-                          <th className="p-3 font-medium min-w-[200px]">Panels</th>
-                          <th className="p-3 font-medium min-w-[140px]">Inverter</th>
-                          <th className="p-3 font-medium whitespace-nowrap">
+                  <div className="hidden md:block rounded-2xl border border-orange-200/80 overflow-auto max-h-[min(45vh,400px)] w-full min-w-0 bg-white/80 shadow-sm">
+                    <table className="w-full min-w-[820px] text-[13px]">
+                      <thead className="sticky top-0 z-10 bg-gradient-to-r from-orange-100 via-amber-50 to-sky-100">
+                        <tr className="border-b border-orange-200 text-left text-xs uppercase tracking-wide text-orange-950">
+                          <th className="px-2 py-1.5 font-medium whitespace-nowrap">Quotation</th>
+                          <th className="px-2 py-1.5 font-medium whitespace-nowrap">Customer</th>
+                          <th className="px-2 py-1.5 font-medium whitespace-nowrap">Dealer</th>
+                          <th className="px-2 py-1.5 font-medium whitespace-nowrap">kW</th>
+                          <th className="px-2 py-1.5 font-medium min-w-[200px]">Panels</th>
+                          <th className="px-2 py-1.5 font-medium min-w-[140px]">Inverter</th>
+                          <th className="px-2 py-1.5 font-medium whitespace-nowrap">
                             {scope === "file_login" ? "File login" : "Released"}
                           </th>
                         </tr>
@@ -735,20 +672,20 @@ export function AdminProductNeededPanel({
                         {dashboard.rows.map((row) => (
                           <tr
                             key={row.quotationId}
-                            className="border-b border-orange-50 last:border-0 align-top hover:bg-orange-50/40"
+                            className="border-b border-orange-50 last:border-0 align-top odd:bg-white even:bg-orange-50/30 hover:bg-orange-100/50 transition-colors"
                           >
-                            <td className="p-3 font-mono text-xs whitespace-nowrap text-sky-800">
+                            <td className="px-2 py-1.5 font-mono text-xs whitespace-nowrap text-sky-800">
                               {row.quotationId}
                             </td>
-                            <td className="p-3 whitespace-nowrap">
+                            <td className="px-2 py-1.5 whitespace-nowrap">
                               <div className="font-medium text-slate-900">{row.customerName}</div>
                               <div className="text-xs text-slate-500">{row.customerMobile}</div>
                             </td>
-                            <td className="p-3 whitespace-nowrap">{row.dealerName}</td>
-                            <td className="p-3 whitespace-nowrap font-medium text-teal-800">{row.systemKw}</td>
-                            <td className="p-3 text-xs leading-relaxed">{row.panels}</td>
-                            <td className="p-3 text-xs whitespace-nowrap">{row.inverter}</td>
-                            <td className="p-3 text-xs whitespace-nowrap">
+                            <td className="px-2 py-1.5 whitespace-nowrap">{row.dealerName}</td>
+                            <td className="px-2 py-1.5 whitespace-nowrap font-medium text-teal-800">{row.systemKw}</td>
+                            <td className="px-2 py-1.5 text-xs leading-relaxed">{row.panels}</td>
+                            <td className="px-2 py-1.5 text-xs whitespace-nowrap">{row.inverter}</td>
+                            <td className="px-2 py-1.5 text-xs whitespace-nowrap">
                               {formatProductNeededDate(
                                 scope === "file_login"
                                   ? row.fileLoginAt || row.installationReleasedAt

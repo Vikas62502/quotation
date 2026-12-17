@@ -2794,7 +2794,8 @@ export const api = {
         })
       }
       const query = queryParams.toString()
-      return apiRequest(`/visits${query ? `?${query}` : ""}`)
+      // Optional list route: callers fall back to other sources when it is unavailable.
+      return apiRequest(`/visits${query ? `?${query}` : ""}`, { suppressErrorLog: true })
     },
 
     getByQuotation: async (quotationId: string) => {
@@ -3859,6 +3860,55 @@ export const api = {
 
         throw lastError
       },
+
+      /** Calling-data lead lookup by mobile or customer name. */
+      search: async (query: string, params?: { limit?: number }): Promise<any> => {
+        const trimmed = String(query || "").trim()
+        if (trimmed.length < 3) {
+          return { leads: [], rows: [], total: 0 }
+        }
+        const digits = trimmed.replace(/\D/g, "")
+        const queryParams = new URLSearchParams()
+        if (digits.length >= 8) {
+          const mobile = digits.length > 10 ? digits.slice(-10) : digits
+          queryParams.set("mobile", mobile)
+        }
+        queryParams.set("q", trimmed)
+        queryParams.set("search", trimmed)
+        if (params?.limit != null) queryParams.set("limit", String(params.limit))
+        const querySuffix = `?${queryParams.toString()}`
+        const endpoints = [
+          `/hr/leads/search${querySuffix}`,
+          `/hr/calling-leads/search${querySuffix}`,
+          `/hr/leads${querySuffix}`,
+          `/admin/leads/search${querySuffix}`,
+          `/admin/calling-leads/search${querySuffix}`,
+        ]
+        let lastError: unknown = null
+        for (const endpoint of endpoints) {
+          try {
+            const body = await apiRequest<Record<string, unknown>>(endpoint, { suppressErrorLog: true })
+            const nested =
+              body?.data && typeof body.data === "object" && !Array.isArray(body.data)
+                ? (body.data as Record<string, unknown>)
+                : null
+            const leads = body.leads ?? body.rows ?? body.items ?? nested?.leads ?? nested?.rows ?? nested?.items
+            return {
+              ...body,
+              leads,
+              rows: body.rows ?? body.leads ?? nested?.rows ?? nested?.leads ?? leads,
+            }
+          } catch (error) {
+            lastError = error
+            const isMissingEndpoint =
+              error instanceof ApiError &&
+              (error.code === "HTTP_404" || error.code === "HTTP_405" || error.code === "HTTP_501")
+            if (!isMissingEndpoint) throw error
+          }
+        }
+        if (lastError) throw lastError
+        return { leads: [], rows: [] }
+      },
     },
 
     callingActions: {
@@ -4549,6 +4599,47 @@ export const api = {
 
         throw lastError
       },
+
+      /**
+       * Optional fast totals (`totalCalls`, `connected`, `notConnected`) for a date range.
+       * Returns null when the backend has no summary endpoint (callers fall back to paging the list).
+       */
+      summary: async (params?: {
+        startDate?: string
+        endDate?: string
+        fromDate?: string
+        toDate?: string
+        range?: "daily" | "weekly" | "monthly" | "last_month" | "all" | "custom"
+        dealerId?: string
+        source?: "all" | "social" | "normal"
+      }): Promise<{ totalCalls: number; connected: number; notConnected: number } | null> => {
+        const queryParams = new URLSearchParams()
+        if (params) {
+          Object.entries(params).forEach(([key, value]) => {
+            if (value !== undefined) queryParams.append(key, String(value))
+          })
+        }
+        const query = queryParams.toString()
+        const querySuffix = query ? `?${query}` : ""
+        for (const path of ["/admin/calling-actions/summary", "/hr/calling-actions/summary"]) {
+          try {
+            const response: any = await apiRequest(`${path}${querySuffix}`, { suppressErrorLog: true })
+            const root = (response?.data && typeof response.data === "object" ? response.data : response) || {}
+            const totalCalls = Number(root.totalCalls ?? root.total_calls ?? root.total)
+            const connected = Number(root.connected)
+            const notConnectedRaw = Number(root.notConnected ?? root.not_connected)
+            if (!Number.isFinite(totalCalls) || !Number.isFinite(connected)) continue
+            return {
+              totalCalls,
+              connected,
+              notConnected: Number.isFinite(notConnectedRaw) ? notConnectedRaw : Math.max(0, totalCalls - connected),
+            }
+          } catch {
+            // try next path
+          }
+        }
+        return null
+      },
     },
 
     quotations: {
@@ -5207,10 +5298,11 @@ export const api = {
         }
         const query = queryParams.toString()
         try {
-          return await apiRequest(`/admin/visits${query ? `?${query}` : ""}`)
+          // Optional list routes: the loader falls back to other sources, so keep failures quiet.
+          return await apiRequest(`/admin/visits${query ? `?${query}` : ""}`, { suppressErrorLog: true })
         } catch (error) {
           if (error instanceof ApiError && (error.code === "HTTP_404" || error.code === "HTTP_405")) {
-            return apiRequest(`/visits${query ? `?${query}` : ""}`)
+            return apiRequest(`/visits${query ? `?${query}` : ""}`, { suppressErrorLog: true })
           }
           throw error
         }

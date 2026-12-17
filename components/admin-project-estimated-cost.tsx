@@ -898,82 +898,76 @@ export function AdminProjectEstimatedCost() {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h2 className="flex items-center gap-2 text-xl font-bold text-emerald-950 sm:text-2xl">
-            <Calculator className="h-6 w-6 text-teal-700" />
-            Project Estimated Cost
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            The 3kW set loads first, with every needed product row already filled and the set
-            quantity on each line. Choose another System set to load that size’s rows. Use{" "}
-            <span className="font-medium text-foreground">Add row</span> in any section to append
-            extra lines after the set. Panel &amp; Inverter GST 5%; Structure / Cable / Meter /
-            Accessories 18%; Other: no GST.
-          </p>
-        </div>
-        <div className="flex flex-col items-stretch gap-2 sm:items-end">
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="space-y-1 min-w-[11rem]">
-              <Label className="text-[11px] text-muted-foreground">System set</Label>
+    <div className="space-y-2.5">
+      <div className="overflow-hidden rounded-xl border border-teal-200/80 bg-white shadow-sm">
+        <div className="h-1.5 w-full bg-gradient-to-r from-teal-400 via-emerald-400 to-cyan-400" />
+        <div className="flex flex-col gap-2.5 p-3 sm:px-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-start gap-2.5">
+              <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-sm">
+                <Calculator className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-base font-semibold tracking-tight text-teal-950 sm:text-lg">
+                  Project Estimated Cost
+                </h2>
+                <p className="mt-0.5 text-[11px] leading-snug text-teal-900/65">
+                  Load a system set · GST 5% panel/inverter · 18% structure/cable/meter/accessories
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
               <Select
                 value={selectedSetId || undefined}
                 onValueChange={(value) => applyEstimatedCostSet(value as EstimatedCostSetId)}
               >
-                <SelectTrigger className="h-9 w-[11.5rem] bg-background">
-                  <SelectValue placeholder="Select set…" />
+                <SelectTrigger className="h-8 w-[10.5rem] bg-white text-xs">
+                  <SelectValue placeholder="System set…" />
                 </SelectTrigger>
                 <SelectContent>
                   {PROJECT_ESTIMATED_COST_SET_OPTIONS.map((opt) => (
                     <SelectItem key={opt.id} value={opt.id}>
                       {opt.label}
-                      <span className="ml-1 text-[10px] text-muted-foreground">
-                        ({opt.orderRef})
-                      </span>
+                      <span className="ml-1 text-[10px] text-muted-foreground">({opt.orderRef})</span>
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 px-2.5 text-[11px]"
+                disabled={!selectedSetId}
+                onClick={() => {
+                  if (selectedSetId) applyEstimatedCostSet(selectedSetId)
+                }}
+              >
+                Load set
+              </Button>
+              <Button type="button" variant="outline" size="sm" className="h-8 gap-1 px-2 text-[11px]" onClick={reloadPricing}>
+                <RefreshCw className="size-3.5" />
+                Refresh
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1 px-2 text-[11px]"
+                onClick={downloadPdf}
+                disabled={flatLines.length === 0}
+              >
+                <Download className="size-3.5" />
+                PDF
+              </Button>
             </div>
-            <Button
-              type="button"
-              size="sm"
-              className="h-9"
-              disabled={!selectedSetId}
-              onClick={() => {
-                if (selectedSetId) applyEstimatedCostSet(selectedSetId)
-              }}
-            >
-              Load set rows
-            </Button>
-            <Button type="button" variant="outline" size="sm" className="h-9" onClick={reloadPricing}>
-          <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-          Refresh Price set
-        </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-9"
-              onClick={downloadPdf}
-              disabled={flatLines.length === 0}
-            >
-              <Download className="mr-1.5 h-3.5 w-3.5" />
-              Download PDF
-            </Button>
-      </div>
+          </div>
           {selectedSetId ? (
-            <p className="text-[11px] text-muted-foreground">
-              Loaded{" "}
-              {PROJECT_ESTIMATED_COST_SET_OPTIONS.find((o) => o.id === selectedSetId)?.orderRef}{" "}
-              with {estimatedCostSetRowCount(selectedSetId)} needed rows already filled.
-              Click Add row in a section to add more products.
+            <p className="text-[10px] text-muted-foreground">
+              Loaded {PROJECT_ESTIMATED_COST_SET_OPTIONS.find((o) => o.id === selectedSetId)?.orderRef} ·{" "}
+              {estimatedCostSetRowCount(selectedSetId)} rows · Add row for extras
             </p>
           ) : (
-            <p className="text-[11px] text-muted-foreground">
-              Or skip the set and build the BOM with Add row only.
-            </p>
+            <p className="text-[10px] text-muted-foreground">Or build the BOM with Add row only.</p>
           )}
         </div>
       </div>

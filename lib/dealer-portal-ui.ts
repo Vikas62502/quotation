@@ -2,39 +2,44 @@ import { cn } from "@/lib/utils"
 
 export const DEALER_PORTAL_PAGE_BG = "dealer-portal-canvas"
 
+/** Desktop left offset when dealer sidebar is expanded / collapsed (match DashboardNav widths). */
+export function DEALER_SIDEBAR_OFFSET(open: boolean) {
+  return open ? "md:ml-56" : "md:ml-[3.75rem]"
+}
+
 export const DEALER_HERO_TONES = {
   orange: {
-    wrap: "bg-gradient-to-r from-orange-50 to-amber-50/80 border-orange-100",
+    wrap: "border-orange-200/80 bg-gradient-to-b from-white to-orange-50/45",
     title: "text-orange-950",
     description: "text-orange-800/70",
   },
   violet: {
-    wrap: "bg-gradient-to-r from-violet-50 to-fuchsia-50/70 border-violet-100",
+    wrap: "border-violet-200/80 bg-gradient-to-b from-white to-violet-50/45",
     title: "text-violet-950",
     description: "text-violet-800/70",
   },
   sky: {
-    wrap: "bg-gradient-to-r from-sky-50 to-cyan-50/70 border-sky-100",
+    wrap: "border-sky-200/80 bg-gradient-to-b from-white to-sky-50/45",
     title: "text-sky-950",
     description: "text-sky-800/70",
   },
   emerald: {
-    wrap: "bg-gradient-to-r from-emerald-50 to-teal-50/70 border-emerald-100",
+    wrap: "border-emerald-200/80 bg-gradient-to-b from-white to-emerald-50/45",
     title: "text-emerald-950",
     description: "text-emerald-800/70",
   },
   amber: {
-    wrap: "bg-gradient-to-r from-amber-50 to-orange-50/70 border-amber-100",
+    wrap: "border-amber-200/80 bg-gradient-to-b from-white to-amber-50/45",
     title: "text-amber-950",
     description: "text-amber-800/70",
   },
   rose: {
-    wrap: "bg-gradient-to-r from-rose-50 to-pink-50/70 border-rose-100",
+    wrap: "border-rose-200/80 bg-gradient-to-b from-white to-rose-50/45",
     title: "text-rose-950",
     description: "text-rose-800/70",
   },
   teal: {
-    wrap: "bg-gradient-to-r from-teal-50 to-cyan-50/70 border-teal-100",
+    wrap: "border-teal-200/80 bg-gradient-to-b from-white to-teal-50/45",
     title: "text-teal-950",
     description: "text-teal-800/70",
   },
@@ -84,13 +89,33 @@ export function dealerNavButtonClass(pathname: string, href: string) {
 }
 
 export const DEALER_PANEL_TONES = {
-  violet: "border-violet-100 bg-white shadow-none",
-  sky: "border-sky-100 bg-white shadow-none",
-  emerald: "border-emerald-100 bg-white shadow-none",
-  amber: "border-amber-100 bg-white shadow-none",
-  rose: "border-rose-100 bg-white shadow-none",
-  teal: "border-teal-100 bg-white shadow-none",
-  orange: "border-orange-100 bg-white shadow-none",
+  violet: "rounded-xl border-violet-200/80 bg-gradient-to-b from-white to-violet-50/45 shadow-sm overflow-hidden",
+  sky: "rounded-xl border-sky-200/80 bg-gradient-to-b from-white to-sky-50/45 shadow-sm overflow-hidden",
+  emerald: "rounded-xl border-emerald-200/80 bg-gradient-to-b from-white to-emerald-50/45 shadow-sm overflow-hidden",
+  amber: "rounded-xl border-amber-200/80 bg-gradient-to-b from-white to-amber-50/45 shadow-sm overflow-hidden",
+  rose: "rounded-xl border-rose-200/80 bg-gradient-to-b from-white to-rose-50/45 shadow-sm overflow-hidden",
+  teal: "rounded-xl border-teal-200/80 bg-gradient-to-b from-white to-teal-50/45 shadow-sm overflow-hidden",
+  orange: "rounded-xl border-orange-200/80 bg-gradient-to-b from-white to-orange-50/45 shadow-sm overflow-hidden",
+} as const
+
+export const DEALER_STRIP_TONES = {
+  violet: "h-1.5 w-full bg-gradient-to-r from-violet-400 via-fuchsia-400 to-pink-400",
+  sky: "h-1.5 w-full bg-gradient-to-r from-sky-400 via-cyan-400 to-blue-400",
+  emerald: "h-1.5 w-full bg-gradient-to-r from-emerald-400 via-teal-400 to-green-400",
+  amber: "h-1.5 w-full bg-gradient-to-r from-amber-400 via-orange-400 to-yellow-300",
+  rose: "h-1.5 w-full bg-gradient-to-r from-rose-400 via-pink-400 to-fuchsia-400",
+  teal: "h-1.5 w-full bg-gradient-to-r from-teal-400 via-cyan-400 to-sky-400",
+  orange: "h-1.5 w-full bg-gradient-to-r from-orange-400 via-amber-400 to-sky-400",
+} as const
+
+export const DEALER_ICON_BADGE_TONES = {
+  violet: "bg-gradient-to-br from-violet-500 to-fuchsia-600 shadow-violet-300/50",
+  sky: "bg-gradient-to-br from-sky-500 to-blue-600 shadow-sky-300/50",
+  emerald: "bg-gradient-to-br from-emerald-500 to-teal-600 shadow-emerald-300/50",
+  amber: "bg-gradient-to-br from-amber-500 to-orange-600 shadow-amber-300/50",
+  rose: "bg-gradient-to-br from-rose-500 to-pink-600 shadow-rose-300/50",
+  teal: "bg-gradient-to-br from-teal-500 to-cyan-600 shadow-teal-300/50",
+  orange: "bg-gradient-to-br from-orange-500 to-amber-600 shadow-orange-300/50",
 } as const
 
 export const DEALER_CUSTOMER_CARD_TONES = [

@@ -24,7 +24,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Download, Eye, FolderPlus, Loader2, PackagePlus, Save, Trash2, ChevronDown } from "lucide-react"
+import { Download, Eye, FolderPlus, Loader2, PackagePlus, Save, Trash2, ChevronDown, Table2 } from "lucide-react"
 import { PricingSheetViewDialog } from "@/components/pricing-sheet-view-dialog"
 import { api, ApiError } from "@/lib/api"
 import {
@@ -557,26 +557,31 @@ export function AdminPricingTablesManagement() {
   )
 
   return (
-    <Card className="rounded-2xl border-2 border-teal-400 bg-gradient-to-br from-teal-100 via-emerald-50 to-cyan-100 shadow-[0_0_18px_rgba(45,212,191,0.45)] overflow-hidden">
-      <CardHeader className="space-y-3">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-          <div className="space-y-1 min-w-0">
-            <CardTitle>Pricing tables</CardTitle>
-            <CardDescription>
-              Add categories (e.g. Adani, Waaree Topcon) and products under each. Add/delete ask for confirmation;
-              Save to backend persists DCR, Non-DCR, and BOTH together.
-            </CardDescription>
-            <p className="text-xs text-muted-foreground">
-              Sheet validity (display): {DCR_PRICING_EFFECTIVE_FROM} → {DCR_PRICING_VALID_TILL}
-            </p>
+    <Card className="gap-0 overflow-hidden rounded-xl border-sky-200/80 bg-white py-0 shadow-sm">
+      <div className="h-1.5 w-full bg-gradient-to-r from-sky-400 via-cyan-400 to-teal-400" />
+      <CardHeader className="space-y-2 border-b border-sky-100/80 p-3 sm:px-4 sm:py-2.5">
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-cyan-600 text-white shadow-sm">
+              <Table2 className="size-4" />
+            </span>
+            <div className="min-w-0 space-y-0.5">
+              <CardTitle className="text-base text-sky-950 sm:text-lg">Pricing tables</CardTitle>
+              <CardDescription className="text-[11px] leading-snug">
+                Categories & products · Save persists DCR / Non-DCR / BOTH
+              </CardDescription>
+              <p className="text-[10px] text-muted-foreground">
+                Validity {DCR_PRICING_EFFECTIVE_FROM} → {DCR_PRICING_VALID_TILL}
+              </p>
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2 shrink-0">
+          <div className="flex flex-wrap gap-1.5 shrink-0">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button type="button" variant="outline" size="sm">
-                  <Eye className="w-4 h-4 mr-1" />
+                <Button type="button" variant="outline" size="sm" className="h-8 gap-1 border-sky-200 px-2 text-[11px] text-sky-900">
+                  <Eye className="size-3.5" />
                   View pricing
-                  <ChevronDown className="w-3.5 h-3.5 ml-1 opacity-70" />
+                  <ChevronDown className="size-3 opacity-70" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -592,14 +597,20 @@ export function AdminPricingTablesManagement() {
             </DropdownMenu>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button type="button" variant="outline" size="sm" disabled={isDownloading}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isDownloading}
+                  className="h-8 gap-1 border-sky-200 px-2 text-[11px] text-sky-900"
+                >
                   {isDownloading ? (
-                    <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                    <Loader2 className="size-3.5 animate-spin" />
                   ) : (
-                    <Download className="w-4 h-4 mr-1" />
+                    <Download className="size-3.5" />
                   )}
                   Preview PDF
-                  <ChevronDown className="w-3.5 h-3.5 ml-1 opacity-70" />
+                  <ChevronDown className="size-3 opacity-70" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -636,12 +647,18 @@ export function AdminPricingTablesManagement() {
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-            <Button type="button" variant="outline" size="sm" onClick={handleReload}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 border-sky-200 px-2.5 text-[11px] text-sky-900"
+              onClick={handleReload}
+            >
               Reload
             </Button>
-            <Button type="button" size="sm" onClick={requestSave} disabled={isSaving}>
-              {isSaving ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Save className="w-4 h-4 mr-1" />}
-              Save to backend
+            <Button type="button" size="sm" className="h-8 gap-1 px-2.5 text-[11px]" onClick={requestSave} disabled={isSaving}>
+              {isSaving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
+              Save
             </Button>
           </div>
         </div>
@@ -649,20 +666,26 @@ export function AdminPricingTablesManagement() {
           <p
             className={
               message.type === "success"
-                ? "text-sm text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-md px-3 py-2"
-                : "text-sm text-destructive bg-destructive/5 border border-destructive/20 rounded-md px-3 py-2"
+                ? "rounded-md border border-emerald-100 bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-800"
+                : "rounded-md border border-destructive/20 bg-destructive/5 px-2.5 py-1.5 text-xs text-destructive"
             }
           >
             {message.text}
           </p>
         ) : null}
       </CardHeader>
-      <CardContent>
-        <Tabs defaultValue="dcr" className="space-y-4">
-          <TabsList>
-            <TabsTrigger value="dcr">DCR ({draft.dcr?.length ?? 0})</TabsTrigger>
-            <TabsTrigger value="non-dcr">Non-DCR ({draft.nonDcr?.length ?? 0})</TabsTrigger>
-            <TabsTrigger value="both">BOTH ({draft.both?.length ?? 0})</TabsTrigger>
+      <CardContent className="p-3 sm:px-4 sm:pb-3">
+        <Tabs defaultValue="dcr" className="space-y-2">
+          <TabsList className="h-8 rounded-lg border border-sky-100 bg-sky-50/50 p-0.5">
+            <TabsTrigger value="dcr" className="h-7 px-2.5 text-[11px]">
+              DCR ({draft.dcr?.length ?? 0})
+            </TabsTrigger>
+            <TabsTrigger value="non-dcr" className="h-7 px-2.5 text-[11px]">
+              Non-DCR ({draft.nonDcr?.length ?? 0})
+            </TabsTrigger>
+            <TabsTrigger value="both" className="h-7 px-2.5 text-[11px]">
+              BOTH ({draft.both?.length ?? 0})
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="dcr" className="space-y-4">

@@ -1,6 +1,8 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
+import { useIncrementalList } from "@/hooks/use-incremental-list"
+import { IncrementalListSentinel } from "@/components/incremental-list-sentinel"
 import type { Quotation } from "@/lib/quotation-context"
 import { keepCurrentQuotationsOnly } from "@/lib/quotation-current"
 import {
@@ -25,7 +27,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Landmark, Search, SlidersHorizontal, Download } from "lucide-react"
+import {
+  Landmark,
+  Search,
+  SlidersHorizontal,
+  Download,
+  Phone,
+  Building2,
+  Banknote,
+  Calendar,
+  Send,
+} from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useToast } from "@/hooks/use-toast"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -107,59 +119,117 @@ function BankingRowCard({
   const secondIsZero = secondValue <= 0
   const secondClass =
     showSecondPaid || secondIsZero || visual === "completed" ? "text-emerald-700" : "text-amber-700"
+  const stageLabelText =
+    row.stage === "submitted" ? "Submitted" : visual === "completed" ? "Completed" : statusLabel(visual)
 
   return (
     <div
       className={cn(
-        "rounded-lg border px-3 py-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(13rem,1.4fr)_minmax(6.5rem,0.65fr)_minmax(7rem,0.75fr)_minmax(7.5rem,0.8fr)_minmax(7.5rem,0.75fr)_minmax(7.5rem,0.7fr)] gap-3 items-center",
+        "group relative isolate grid grid-cols-1 items-center gap-x-3 gap-y-2 border-l-[3px] bg-white px-3 py-2.5 transition-colors hover:bg-amber-50/50 sm:grid-cols-2 lg:grid-cols-[minmax(14rem,1.35fr)_minmax(6.25rem,0.6fr)_minmax(7rem,0.7fr)_minmax(7.25rem,0.75fr)_minmax(8rem,0.85fr)_7.75rem]",
+        visual === "completed"
+          ? "border-l-emerald-500"
+          : visual === "partial"
+            ? "border-l-amber-500"
+            : "border-l-rose-400",
         statusRowClass(visual),
       )}
     >
-      <div className="min-w-0">
-        <p className="text-sm font-semibold leading-tight break-words">{row.customerName}</p>
-        <p className="text-xs text-muted-foreground mt-0.5">{row.customerMobile}</p>
-        <p className="text-[11px] text-muted-foreground mt-0.5 truncate">{row.quotationId}</p>
-        <p className="text-[11px] text-muted-foreground truncate">{dealerName}</p>
-        <p className="text-[11px] text-muted-foreground truncate">{dealerMobile || "—"}</p>
+      <div className="min-w-0 overflow-hidden">
+        <button
+          type="button"
+          className={cn(
+            "truncate text-left text-[13px] font-semibold leading-snug text-slate-900",
+            onOpenDetails && "hover:text-amber-800 hover:underline",
+          )}
+          title={row.customerName}
+          onClick={() => onOpenDetails?.(row.quotation)}
+        >
+          {row.customerName}
+        </button>
+        <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] tabular-nums text-slate-500">
+          <Phone className="size-3 shrink-0 text-amber-600/80" />
+          <span className="truncate">{row.customerMobile || "—"}</span>
+        </p>
+        <p className="mt-0.5 truncate font-mono text-[10px] text-slate-400">{row.quotationId}</p>
+        <div className="mt-1.5 flex max-w-full min-w-0 items-center gap-1.5 overflow-hidden rounded-lg border border-amber-200/70 bg-amber-50/60 px-1.5 py-1">
+          <Building2 className="size-3.5 shrink-0 text-amber-700" />
+          <div className="min-w-0 flex-1 overflow-hidden">
+            <p className="truncate text-[11px] font-medium leading-snug text-slate-800" title={dealerName}>
+              {dealerName || "Unassigned"}
+            </p>
+            <p className="truncate text-[10px] tabular-nums text-slate-500">{dealerMobile || "—"}</p>
+          </div>
+        </div>
       </div>
-      <div className="min-w-0">
-        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Type</p>
-        <p className="text-sm font-medium">{row.paymentTypeLabel}</p>
-        <Badge variant="outline" className={cn("mt-1 text-[10px]", statusBadgeClass(visual))}>
-          {row.stage === "submitted" ? "Submitted" : visual === "completed" ? "Completed" : statusLabel(visual)}
-        </Badge>
+
+      <div className="min-w-0 overflow-hidden">
+        <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Type</p>
+        <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[12px] font-semibold text-slate-900">
+          <Banknote className="size-3.5 shrink-0 text-amber-600" />
+          <span className="truncate">{row.paymentTypeLabel}</span>
+        </p>
+        <span
+          className={cn(
+            "mt-1 inline-flex rounded-full border px-1.5 py-0.5 text-[10px] font-semibold",
+            statusBadgeClass(visual),
+          )}
+        >
+          {stageLabelText}
+        </span>
       </div>
-      <div className="min-w-0">
-        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">1st loan paid</p>
-        <p className={cn("text-sm font-semibold tabular-nums", statusAccentTextClass(visual))}>
+
+      <div className="min-w-0 overflow-hidden">
+        <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">1st loan paid</p>
+        <p
+          className={cn(
+            "mt-0.5 whitespace-nowrap text-[13px] font-bold leading-none tabular-nums",
+            statusAccentTextClass(visual),
+          )}
+        >
           {formatInr(row.firstLoanPaid)}
         </p>
-        <p className="text-[10px] text-muted-foreground mt-0.5">Loan {formatInr(row.loanAmount)}</p>
+        <p className="mt-1 truncate text-[10px] text-slate-500">Loan {formatInr(row.loanAmount)}</p>
       </div>
-      <div className="min-w-0">
-        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+
+      <div className="min-w-0 overflow-hidden">
+        <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">
           {showSecondPaid ? "2nd loan paid" : "2nd remaining"}
         </p>
-        <p className={cn("text-sm font-semibold tabular-nums", secondClass)}>{formatInr(secondValue)}</p>
+        <p className={cn("mt-0.5 whitespace-nowrap text-[13px] font-bold leading-none tabular-nums", secondClass)}>
+          {formatInr(secondValue)}
+        </p>
         {row.stage === "submitted" && row.assignedPersonName ? (
-          <p className="text-[10px] text-muted-foreground mt-0.5 truncate" title={row.assignedPersonName}>
+          <p className="mt-1 truncate text-[10px] text-slate-500" title={row.assignedPersonName}>
             Assigned {row.assignedPersonName}
           </p>
         ) : null}
       </div>
-      <div className="min-w-0">
-        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Bank</p>
-        <p className="text-xs font-medium truncate" title={bankDetails}>
-          {bankDetails}
+
+      <div className="min-w-0 overflow-hidden">
+        <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Bank</p>
+        <p className="mt-0.5 truncate text-[11px] font-medium text-slate-700" title={bankDetails}>
+          {bankDetails || "—"}
         </p>
-        <p className="text-[11px] text-muted-foreground mt-0.5">{formatDate(row.approvedAt || row.createdAt)}</p>
+        <p className="mt-1 flex items-center gap-1 text-[10px] text-slate-500">
+          <Calendar className="size-3 shrink-0 text-amber-600/80" />
+          <span className="whitespace-nowrap">{formatDate(row.approvedAt || row.createdAt)}</span>
+        </p>
       </div>
-      <div className="min-w-0 flex items-center justify-start lg:justify-end gap-2">
+
+      <div className="flex min-w-0 items-center justify-start gap-2 lg:justify-end lg:pl-2 lg:pr-1">
         {row.stage === "pending_bank" && onSubmit ? (
-          <Button type="button" size="sm" onClick={() => onSubmit(row)}>
+          <Button
+            type="button"
+            size="sm"
+            className="h-8 shrink-0 gap-1.5 bg-amber-600 px-3 text-[11px] font-semibold text-white hover:bg-amber-700"
+            onClick={() => onSubmit(row)}
+          >
+            <Send className="size-3.5" />
             Submit
           </Button>
-        ) : null}
+        ) : (
+          <span className="hidden text-[10px] text-slate-400 lg:inline">—</span>
+        )}
       </div>
     </div>
   )
@@ -277,6 +347,30 @@ export function AdminBankingPanel({
       )
     })
   }, [scopedRows, getDealerMobile, getDealerName, searchTerm, subTab])
+
+
+  const bankingListScrollRef = useRef<HTMLDivElement | null>(null)
+  const bankingListResetKey = [
+    subTab,
+    searchTerm,
+    filterDealer,
+    filterPaymentType,
+    filterMonth,
+    filterInstallation,
+    filtered.length,
+  ].join("|")
+  const {
+    visibleItems: visibleBankingRows,
+    hasMore: hasMoreBankingRows,
+    loadMore: loadMoreBankingRows,
+    sentinelRef: bankingListSentinelRef,
+    visibleCount: visibleBankingCount,
+    totalCount: bankingListTotal,
+  } = useIncrementalList(filtered, {
+    batchSize: 15,
+    resetKey: bankingListResetKey,
+    rootRef: bankingListScrollRef,
+  })
 
   const activeFilterCount =
     (filterDealer !== "all" ? 1 : 0) +
@@ -404,88 +498,115 @@ export function AdminBankingPanel({
     }
   }
 
+  const shortTabLabel = (value: BankingSubTab, label: string) =>
+    value === "pending_bank" ? "Pending" : label
+
   return (
-    <Card className="rounded-2xl border-amber-200/80 bg-gradient-to-b from-white to-amber-50/45 shadow-sm overflow-hidden">
-      <CardHeader className="space-y-3">
-        <div className="flex items-start gap-2">
-          <Landmark className="w-5 h-5 text-primary mt-0.5 shrink-0" />
-          <div>
-            <CardTitle>Banking</CardTitle>
-            <CardDescription>
-              Loan and Cash + loan files from Accounts. Submit assigned person from Pending from the bank to move a
-              file to Submitted. Documents are optional. When Accounts updates payment (loan remaining ₹0) it moves
-              to Completed.
+    <Card className="gap-0 overflow-hidden rounded-2xl border-amber-200/80 bg-gradient-to-b from-amber-50/50 via-white to-orange-50/40 py-0 shadow-sm">
+      <div className="h-1 w-full bg-gradient-to-r from-amber-400 via-orange-300 to-rose-400" />
+      <CardHeader className="space-y-0 p-2.5 pb-1.5 sm:px-3 sm:pt-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 text-white shadow-md shadow-amber-300/40">
+            <Landmark className="size-3.5" />
+          </span>
+          <div className="min-w-0">
+            <CardTitle className="text-sm text-amber-950 sm:text-base">Banking</CardTitle>
+            <CardDescription className="mt-0 text-[11px] leading-snug">
+              Loan / cash+loan from Accounts — submit from Pending, then Completed when loan remaining is ₹0.
             </CardDescription>
           </div>
         </div>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-2 p-2.5 pt-0 sm:px-3 sm:pb-3">
         <Tabs value={subTab} onValueChange={(value) => setSubTab(value as BankingSubTab)}>
-          <TabsList className="h-9 w-full justify-start rounded-xl border border-amber-100 bg-gradient-to-r from-amber-50/80 to-orange-50/70 p-1 gap-0.5 flex-nowrap overflow-hidden">
+          <TabsList className="flex h-auto w-full flex-nowrap justify-start gap-1 overflow-x-auto rounded-xl border border-amber-200/70 bg-gradient-to-r from-amber-50/90 to-orange-50/70 p-1">
             {BANKING_SUB_TABS.map((tab) => (
-              <TabsTrigger key={tab.value} value={tab.value} className="text-xs px-2 py-1.5 min-w-0 flex-1">
-                {tab.label} ({counts[tab.value]})
+              <TabsTrigger
+                key={tab.value}
+                value={tab.value}
+                className="h-8 shrink-0 gap-1 rounded-lg px-2.5 text-[11px] font-semibold data-[state=active]:bg-amber-600 data-[state=active]:text-white"
+              >
+                {shortTabLabel(tab.value, tab.label)}
+                <span className="tabular-nums opacity-80">({counts[tab.value]})</span>
               </TabsTrigger>
             ))}
           </TabsList>
 
           {BANKING_SUB_TABS.map((tab) => (
-            <TabsContent key={tab.value} value={tab.value} className="mt-4 space-y-3">
-              <div className="flex flex-col sm:flex-row gap-3">
-                <div className="relative flex-1">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <TabsContent key={tab.value} value={tab.value} className="mt-2 space-y-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div className="relative min-w-0 flex-1">
+                  <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                   <Input
-                    placeholder="Search by customer, mobile, quotation ID, or dealer..."
+                    placeholder="Search customer, mobile, quotation, dealer…"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="pl-9"
+                    className="h-8 border-amber-200/80 bg-white pl-8 text-sm"
                   />
                 </div>
                 <Button
                   type="button"
                   variant="outline"
-                  className="w-full sm:w-auto"
+                  size="sm"
+                  className="h-8 w-full border-amber-200 bg-white text-amber-950 sm:w-auto"
                   onClick={() => setFiltersOpen(true)}
                 >
-                  <SlidersHorizontal className="w-4 h-4 mr-2" />
+                  <SlidersHorizontal className="mr-1.5 size-3.5" />
                   Filters
                   {activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
-                  className="w-full sm:w-auto"
+                  size="sm"
+                  className="h-8 w-full border-emerald-200 bg-emerald-50/60 text-emerald-900 sm:w-auto"
                   onClick={openExcelPicker}
                   disabled={filtered.length === 0}
                 >
-                  <Download className="w-4 h-4 mr-2" />
+                  <Download className="mr-1.5 size-3.5" />
                   Download ({filtered.length})
                 </Button>
               </div>
 
               {filtered.length === 0 ? (
-                <div className="py-12 text-center text-muted-foreground">
-                  <Landmark className="w-10 h-10 mx-auto mb-3 opacity-50" />
-                  <p className="font-medium text-foreground">No files in {tab.label}</p>
-                  <p className="text-sm mt-1 max-w-lg mx-auto">
+                <div className="rounded-xl border border-dashed border-amber-200/80 bg-amber-50/30 py-10 text-center text-muted-foreground">
+                  <Landmark className="mx-auto mb-2 size-9 opacity-40" />
+                  <p className="font-medium text-foreground">No files in {shortTabLabel(tab.value, tab.label)}</p>
+                  <p className="mx-auto mt-1 max-w-lg text-xs">
                     {searchTerm.trim() || activeFilterCount > 0
                       ? "Try clearing search or filters."
                       : EMPTY_COPY[tab.value]}
                   </p>
                 </div>
               ) : (
-                <div className="space-y-2.5">
-                  {filtered.map((row) => (
-                    <BankingRowCard
-                      key={row.quotationId}
-                      row={row}
-                      dealerName={getDealerName(row.quotation.dealerId, row.quotation)}
-                      dealerMobile={getDealerMobile(row.quotation.dealerId, row.quotation)}
-                      bankDetails={getBankDetails(row.quotation)}
-                      onOpenDetails={onOpenDetails}
-                      onSubmit={tab.value === "pending_bank" && onSubmitProcess && !readOnly ? openSubmit : undefined}
-                    />
-                  ))}
+                <div
+                  ref={bankingListScrollRef}
+                  className="native-scroll-list max-h-[min(70vh,820px)] overflow-y-auto overflow-x-hidden overscroll-contain rounded-xl border border-amber-200/70 bg-white shadow-sm [scrollbar-gutter:stable]"
+                >
+                  <div className="divide-y divide-amber-100/80">
+                    {visibleBankingRows.map((row) => (
+                      <BankingRowCard
+                        key={row.quotationId}
+                        row={row}
+                        dealerName={getDealerName(row.quotation.dealerId, row.quotation)}
+                        dealerMobile={getDealerMobile(row.quotation.dealerId, row.quotation)}
+                        bankDetails={getBankDetails(row.quotation)}
+                        onOpenDetails={onOpenDetails}
+                        onSubmit={
+                          tab.value === "pending_bank" && onSubmitProcess && !readOnly ? openSubmit : undefined
+                        }
+                      />
+                    ))}
+                  </div>
+                  <IncrementalListSentinel
+                    sentinelRef={bankingListSentinelRef}
+                    visibleCount={visibleBankingCount}
+                    totalCount={bankingListTotal}
+                    hasMore={hasMoreBankingRows}
+                    onLoadMore={loadMoreBankingRows}
+                    showManualLoadMore={false}
+                    className="border-t border-amber-100/80 px-3 py-2"
+                  />
                 </div>
               )}
             </TabsContent>

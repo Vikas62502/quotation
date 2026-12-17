@@ -24,7 +24,7 @@ export function MetaPageAuthStatus({
 }) {
   if (loading && !status) {
     return (
-      <div className="rounded-xl border border-sky-100 bg-sky-50/70 px-3 py-2 text-sm text-sky-900">
+      <div className="rounded-lg border border-sky-100 bg-sky-50/60 px-2.5 py-1.5 text-[11px] text-sky-900">
         Checking Meta page connection…
       </div>
     )
@@ -38,33 +38,36 @@ export function MetaPageAuthStatus({
   return (
     <div
       className={cn(
-        "rounded-xl border px-3 py-2.5 sm:px-4",
+        "rounded-lg border px-2.5 py-1.5",
         connected
-          ? "border-emerald-200 bg-emerald-50/80"
+          ? "border-emerald-200 bg-emerald-50/70"
           : status.configured
-            ? "border-amber-200 bg-amber-50/80"
-            : "border-rose-200 bg-rose-50/80",
+            ? "border-amber-200 bg-amber-50/70"
+            : "border-rose-200 bg-rose-50/70",
       )}
     >
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         <Badge
           variant="outline"
-          className={
+          className={cn(
+            "h-5 px-1.5 text-[10px] font-semibold",
             connected
               ? "border-emerald-200 bg-white text-emerald-800"
               : status.configured
                 ? "border-amber-200 bg-white text-amber-800"
-                : "border-rose-200 bg-white text-rose-800"
-          }
+                : "border-rose-200 bg-white text-rose-800",
+          )}
         >
           {connected ? "Connected" : status.configured ? "Not authenticated" : "Not configured"}
         </Badge>
-        <p className="text-sm font-medium text-foreground">
+        <p className="text-[12px] font-medium text-foreground">
           {displayMetaLeadValue(status.pageName)}
-          {status.pageId ? <span className="ml-2 text-xs font-normal text-muted-foreground">Page {status.pageId}</span> : null}
+          {status.pageId ? (
+            <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">Page {status.pageId}</span>
+          ) : null}
         </p>
       </div>
-      {reasonText ? <p className="mt-1 text-xs text-muted-foreground">{reasonText}</p> : null}
+      {reasonText ? <p className="mt-0.5 text-[10px] text-muted-foreground">{reasonText}</p> : null}
     </div>
   )
 }

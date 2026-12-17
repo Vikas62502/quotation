@@ -4,6 +4,30 @@
  * BACKEND REFERENCE — Customer Journey (Calling Data → Final Confirmation)
  * =============================================================================
  *
+ * Dec 16 2026 (HANDOFF §112 / REQUIRED §DQ):
+ *   OM PRAKASH SHARMA (9829756256, QT-8L7T3H) has calling data, but the
+ *   journey stayed Pending because the call phone is not the quotation phone.
+ *   The SPA joins by customer name once the API returns the row.
+ *
+ *   1. GET /api/admin/calling-actions and GET /api/hr/calling-actions
+ *      (aliases /admin/calling-queue/actions, /admin/leads/actions,
+ *      /hr/calling-queue/actions) honour search, mobile, range=all, limit.
+ *      search=9829756256 or mobile=9829756256 matches mobile OR altMobile
+ *      (last 10). search=OM PRAKASH SHARMA and search=om pra match name
+ *      (case-insensitive, partial). Do not ignore search. Do not 400.
+ *   2. Each action: id, leadId, name, mobile, altMobile, action (saved
+ *      outcome, not blank, not only start), ISO actionAt, statusText.
+ *   3. Lead lookup 200 with leads or rows:
+ *      GET /api/hr/leads/search, /hr/calling-leads/search,
+ *      /admin/leads/search, /admin/calling-leads/search.
+ *      Query search / q, plus mobile when digits were sent.
+ *      Row: id, name, mobile, altMobile, action or status, actionAt or createdAt.
+ *   4. Quotation GET echoes callingLeadId === lead id, even when phones differ.
+ *   5. Approval must not hide the lead or its calling-actions.
+ *
+ *   Accept: search=om pra&range=all returns his calling row. Journey shows
+ *   Calling Data. A saved outcome shows on Calling Action. No record stays Pending.
+ *
  * Dec 12 2026 (HANDOFF §107 / REQUIRED §DL):
  *   Customer Journey lists only quotations with status "approved".
  *   Calling Data and Calling Action stay Pending unless a calling-action

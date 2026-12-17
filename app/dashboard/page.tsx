@@ -18,11 +18,11 @@ import {
   PlusCircle,
   IndianRupee,
   Download,
-  Sparkles,
   type LucideIcon,
 } from "lucide-react"
 import type { Quotation } from "@/lib/quotation-context"
 import { Badge } from "@/components/ui/badge"
+import { QuotationStatusChip } from "@/components/status-icon"
 import { QuotationDetailsDialog } from "@/components/quotation-details-dialog"
 import { VisitManagementDialog } from "@/components/visit-management-dialog"
 import { api, ApiError, apiErrorToUserMessage } from "@/lib/api"
@@ -40,40 +40,13 @@ import { CityMultiSelectFilter } from "@/components/city-multi-select-filter"
 import { matchesCityFilter } from "@/lib/service-cities"
 import { cn } from "@/lib/utils"
 import { DEALER_PORTAL_PAGE_BG } from "@/lib/dealer-portal-ui"
+import { DayGreeting } from "@/components/day-greeting"
 
 const DEALER_STAT_TONES = {
-  violet: {
-    card: "border-violet-100 bg-violet-50/80 hover:shadow-sm",
-    icon: "bg-violet-100 text-violet-600",
-    value: "text-violet-950",
-    title: "text-violet-800",
-    hint: "text-violet-600/90",
-    glow: "bg-violet-400/30",
-  },
-  sky: {
-    card: "border-sky-100 bg-sky-50/80 hover:shadow-sm",
-    icon: "bg-sky-100 text-sky-600",
-    value: "text-sky-950",
-    title: "text-sky-800",
-    hint: "text-sky-600/90",
-    glow: "bg-sky-400/30",
-  },
-  emerald: {
-    card: "border-emerald-100 bg-emerald-50/80 hover:shadow-sm",
-    icon: "bg-emerald-100 text-emerald-600",
-    value: "text-emerald-950",
-    title: "text-emerald-800",
-    hint: "text-emerald-600/90",
-    glow: "bg-emerald-400/30",
-  },
-  amber: {
-    card: "border-amber-100 bg-amber-50/80 hover:shadow-sm",
-    icon: "bg-orange-100 text-orange-600",
-    value: "text-amber-950",
-    title: "text-amber-800",
-    hint: "text-amber-700/90",
-    glow: "bg-orange-400/30",
-  },
+  violet: { bg: "linear-gradient(135deg, #c084fc 0%, #7c3aed 100%)", shadow: "shadow-violet-300/50" },
+  sky: { bg: "linear-gradient(135deg, #38bdf8 0%, #2563eb 100%)", shadow: "shadow-sky-300/50" },
+  emerald: { bg: "linear-gradient(135deg, #34d399 0%, #059669 100%)", shadow: "shadow-emerald-300/50" },
+  amber: { bg: "linear-gradient(135deg, #fb923c 0%, #ea580c 100%)", shadow: "shadow-orange-300/50" },
 } as const
 
 function DealerStatCard({
@@ -91,25 +64,25 @@ function DealerStatCard({
 }) {
   const colors = DEALER_STAT_TONES[tone]
   return (
-    <Card
+    <div
       className={cn(
-        "relative overflow-hidden gap-0 py-5 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300",
-        colors.card,
+        "relative overflow-hidden rounded-xl p-3 text-white shadow-md transition-transform duration-200 hover:-translate-y-0.5",
+        colors.shadow,
       )}
+      style={{ background: colors.bg }}
     >
-      <div className={cn("pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full blur-2xl", colors.glow)} />
-      <div className={cn("pointer-events-none absolute -bottom-10 left-10 h-20 w-20 rounded-full blur-2xl", colors.glow)} />
-      <CardHeader className="flex flex-row items-start justify-between pb-2">
-        <CardTitle className={cn("text-sm font-semibold", colors.title)}>{title}</CardTitle>
-        <div className={cn("w-11 h-11 rounded-2xl flex items-center justify-center", colors.icon)}>
-          <Icon className="w-5 h-5" />
+      <Icon className="pointer-events-none absolute -bottom-3 -right-2 size-16 text-white/15" />
+      <div className="relative flex items-start justify-between gap-2">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-white/85">{title}</p>
+        <div className="flex size-7 items-center justify-center rounded-lg bg-white/20">
+          <Icon className="size-3.5" />
         </div>
-      </CardHeader>
-      <CardContent>
-        <div className={cn("text-2xl sm:text-3xl font-bold tracking-tight tabular-nums", colors.value)}>{value}</div>
-        <p className={cn("text-xs mt-1.5 font-medium", colors.hint)}>{hint}</p>
-      </CardContent>
-    </Card>
+      </div>
+      <p className="relative mt-1.5 text-xl font-bold leading-none tracking-tight tabular-nums sm:text-2xl">
+        {value}
+      </p>
+      <p className="relative mt-1 text-[10px] text-white/80">{hint}</p>
+    </div>
   )
 }
 
@@ -634,30 +607,20 @@ export default function DashboardPage() {
     <div className={DEALER_PORTAL_PAGE_BG}>
       <DashboardNav />
 
-      <main className="container mx-auto px-4 py-5 sm:py-8">
-        <div className="relative overflow-hidden rounded-2xl border border-orange-100 bg-gradient-to-r from-orange-50 to-amber-50/80 p-5 sm:p-6 mb-6 sm:mb-8 shadow-sm">
-          <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div className="min-w-0">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-100 text-orange-700 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide mb-2">
-                <Sparkles className="w-3.5 h-3.5" />
-                Dealer workspace
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-orange-950">Dashboard</h1>
-              <p className="text-sm sm:text-base text-orange-800/70 mt-1">
-                Welcome back, {dealer?.firstName || "there"}! Here is your sales snapshot.
-              </p>
-            </div>
-            <Button
-              onClick={() => router.push("/dashboard/new-quotation")}
-              className="w-full sm:w-auto font-semibold"
-            >
-              <PlusCircle className="w-4 h-4 mr-2" />
-              New Quotation
-            </Button>
-          </div>
+      <main className="container mx-auto px-3 py-3 sm:px-4 sm:py-4">
+        <div className="mb-2.5 flex flex-col gap-2 sm:mb-3 sm:flex-row sm:items-center">
+          <DayGreeting name={dealer?.firstName} className="min-w-0 flex-1" />
+          <Button
+            size="sm"
+            onClick={() => router.push("/dashboard/new-quotation")}
+            className="h-9 gap-1.5 bg-gradient-to-r from-orange-500 to-amber-500 px-3 text-xs font-semibold text-white hover:from-orange-600 hover:to-amber-600 sm:hidden"
+          >
+            <PlusCircle className="size-3.5" />
+            New Quotation
+          </Button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6 sm:mb-8">
+        <div className="mb-3 grid grid-cols-2 gap-2 lg:mb-4 lg:grid-cols-4">
           <DealerStatCard
             title="Total Customers"
             value={uniqueCustomers}
@@ -675,73 +638,78 @@ export default function DashboardPage() {
           <DealerStatCard
             title="This Month"
             value={thisMonthQuotations.length}
-            hint={`${monthHint} · quotations created`}
+            hint={`${monthHint} · created`}
             icon={Calendar}
             tone="emerald"
           />
           <DealerStatCard
             title="Total Value"
             value={formatDashboardTotalValue(totalRevenue)}
-            hint="Approved quotation value"
+            hint="Approved value"
             icon={IndianRupee}
             tone="amber"
           />
         </div>
 
+        <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2 lg:items-start">
         <CustomerJourneyPanel
           quotations={quotations}
           title="Customer Journey"
-          description="Track where your customers are in approval, installation, metering, and final confirmation."
-          emptyMessage="No quotations yet. Create a quotation to see customer journey here."
-          maxHeightClassName="max-h-[480px]"
-          className="border-teal-200/80 bg-gradient-to-br from-teal-50/90 via-white to-cyan-50/60 shadow-sm shadow-teal-200/40"
+          description="Approval → installation → metering → confirmation"
+          emptyMessage="No quotations yet. Create a quotation to see journey here."
+          maxHeightClassName="max-h-[420px] lg:max-h-[32rem]"
+          className="min-w-0 border-teal-200/80 bg-gradient-to-br from-teal-50/90 via-white to-cyan-50/60 shadow-sm shadow-teal-200/40"
         />
 
-        <Card className="border-indigo-200/80 bg-gradient-to-br from-white via-white to-indigo-50/50 shadow-sm shadow-indigo-200/40 mt-6 sm:mt-8 overflow-hidden">
-          <CardHeader className="border-b border-indigo-100/80 bg-indigo-50/50">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div className="flex items-center gap-2">
-                <div className="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center">
-                  <FileText className="w-4 h-4" />
-                </div>
-                <CardTitle className="text-base sm:text-lg text-indigo-950">Recent Quotations</CardTitle>
+        <Card className="min-w-0 gap-0 overflow-hidden border-indigo-200/80 bg-white py-0 shadow-sm">
+          <div className="h-1.5 w-full bg-gradient-to-r from-indigo-400 via-violet-400 to-sky-400" />
+          <CardHeader className="space-y-2 border-b border-indigo-100/80 bg-gradient-to-r from-indigo-50 via-white to-sky-50 p-3 sm:px-4 sm:py-2.5">
+            <div className="flex items-center gap-2">
+              <div className="flex size-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-400 to-violet-600 text-white shadow-sm">
+                <FileText className="size-3.5" />
               </div>
-              <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
-                <div className="relative w-full sm:w-72">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Search by name, mobile, ID..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="pl-10 h-10"
-                  />
-                </div>
-                <CityMultiSelectFilter
-                  value={filterCities}
-                  onChange={setFilterCities}
-                  className="w-full sm:w-48"
+              <CardTitle className="text-sm text-indigo-950 sm:text-base">Recent Quotations</CardTitle>
+            </div>
+            <div className="flex flex-col gap-1.5 sm:flex-row">
+              <div className="relative min-w-0 flex-1">
+                <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-indigo-500/70" />
+                <Input
+                  placeholder="Search name, mobile, ID…"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="h-8 border-indigo-200/80 bg-white pl-8 text-xs focus-visible:ring-indigo-200"
                 />
               </div>
+              <CityMultiSelectFilter
+                value={filterCities}
+                onChange={setFilterCities}
+                className="h-8 w-full sm:w-44"
+              />
             </div>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-3 sm:px-4 sm:pb-3">
             {recentQuotations.length === 0 ? (
-              <div className="text-center py-12 text-muted-foreground">
-                <div className="w-16 h-16 rounded-full bg-indigo-100 text-indigo-500 flex items-center justify-center mx-auto mb-4">
-                  <FileText className="w-8 h-8" />
+              <div className="py-8 text-center text-muted-foreground">
+                <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-full bg-indigo-100 text-indigo-500">
+                  <FileText className="size-6" />
                 </div>
-                <p className="font-semibold text-indigo-950">No quotations yet</p>
-                <p className="text-sm mt-1">Create your first quotation to get started</p>
-                <Button variant="default" onClick={() => router.push("/dashboard/new-quotation")} className="mt-4">
-                  <PlusCircle className="w-4 h-4 mr-2" />
+                <p className="text-sm font-semibold text-indigo-950">No quotations yet</p>
+                <p className="mt-0.5 text-[11px]">Create your first quotation to get started</p>
+                <Button
+                  size="sm"
+                  variant="default"
+                  onClick={() => router.push("/dashboard/new-quotation")}
+                  className="mt-3 h-8 gap-1.5 text-xs"
+                >
+                  <PlusCircle className="size-3.5" />
                   Create Quotation
                 </Button>
               </div>
             ) : (
               <>
-                <div className="space-y-3 md:hidden">
+                <div className="space-y-1.5 md:hidden lg:block lg:max-h-[28rem] lg:overflow-y-auto lg:pr-0.5">
                   {recentQuotations.map((quotation) => (
-                    <div key={quotation.id} className={`rounded-lg border p-3 ${getStatusColor(quotation.status)}`}>
+                    <div key={quotation.id} className={`rounded-lg border px-2.5 py-2 ${getStatusColor(quotation.status)}`}>
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="text-[11px] font-mono text-muted-foreground break-all">{quotation.id}</p>
@@ -750,9 +718,7 @@ export default function DashboardPage() {
                           </p>
                           <p className="text-xs text-muted-foreground">{quotation.customer?.mobile || ""}</p>
                         </div>
-                        <Badge className={`text-[10px] ${getStatusBadgeColor(quotation.status)}`}>
-                          {(quotation.status || "pending").charAt(0).toUpperCase() + (quotation.status || "pending").slice(1)}
-                        </Badge>
+                        <QuotationStatusChip status={quotation.status} className={`text-[10px] ${getStatusBadgeColor(quotation.status)}`} />
                       </div>
                       <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
                         <p className="text-muted-foreground">System: <span className="text-foreground">{getSystemSize(quotation)}</span></p>
@@ -803,7 +769,7 @@ export default function DashboardPage() {
                   ))}
                 </div>
 
-                <div className="hidden md:block overflow-x-auto">
+                <div className="hidden md:block lg:hidden overflow-x-auto">
                   <table className="w-full">
                     <thead>
                       <tr className="border-b border-indigo-100 bg-indigo-50/70">
@@ -859,10 +825,7 @@ export default function DashboardPage() {
                             {formatDashboardTotalValue(getQuotationDisplayAmount(quotation))}
                           </td>
                           <td className="py-4 px-3 text-sm">
-                            <Badge className={`text-xs ${getStatusBadgeColor(quotation.status)}`}>
-                              {(quotation.status || "pending").charAt(0).toUpperCase() +
-                                (quotation.status || "pending").slice(1)}
-                            </Badge>
+                            <QuotationStatusChip status={quotation.status} className={`text-xs ${getStatusBadgeColor(quotation.status)}`} />
                           </td>
                           <td className="py-4 px-3 text-sm">
                             <Badge className={`text-xs ${getVisitStatusBadgeColor(getVisitStatus(quotation))}`}>
@@ -920,6 +883,7 @@ export default function DashboardPage() {
             )}
           </CardContent>
         </Card>
+        </div>
       </main>
 
       {/* Quotation Details Dialog */}

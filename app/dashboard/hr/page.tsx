@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
 import { api, ApiError } from "@/lib/api"
 import { getRealtime, initRealtime } from "@/lib/realtime"
-import { SolarLogo } from "@/components/solar-logo"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -14,13 +13,23 @@ import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Upload, LogOut, Users, FileSpreadsheet, Eye, Loader2, Search, UserRoundPlus } from "lucide-react"
+import {
+  Upload,
+  Users,
+  FileSpreadsheet,
+  Eye,
+  Loader2,
+  Search,
+  UserRoundPlus,
+  Phone,
+  Mail,
+  Check,
+} from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { AccessSwitchBar } from "@/components/access-switch-bar"
 import { cn } from "@/lib/utils"
 import {
   canOpenSection,
-  getAccessOptions,
   getPostLoginPath,
   listedUserHasAccess,
   resolveUserAccess,
@@ -45,8 +54,6 @@ import {
 import { filterActiveDealers } from "@/lib/active-dealers"
 import { listAssignableQuotationFromDirectory } from "@/lib/quotation-assignable-directory"
 import { HrSocialMediaSheetsPanel } from "@/components/hr-social-media-sheets-panel"
-import { MetaLeadAdsPanel } from "@/components/meta-lead-ads/meta-lead-ads-panel"
-import { canViewMetaLeadAds } from "@/lib/meta-lead-ads"
 
 type DealerOption = {
   id: string
@@ -295,7 +302,7 @@ export function HrWorkspace({
   requestedTab?: string
 }) {
   const router = useRouter()
-  const { isAuthenticated, role, logout, access, authReady, dealer, hrUser, accountManager, visitor } = useAuth()
+  const { isAuthenticated, role, access, authReady } = useAuth()
   const { toast } = useToast()
   const [dealers, setDealers] = useState<DealerOption[]>([])
   const [selectedDealerIds, setSelectedDealerIds] = useState<string[]>([])
@@ -304,7 +311,10 @@ export function HrWorkspace({
   const [csvFileName, setCsvFileName] = useState("")
   const [isLoadingDealers, setIsLoadingDealers] = useState(false)
   const [isAssigning, setIsAssigning] = useState(false)
-  const [activeTab, setActiveTab] = useState(requestedTab || "assignment")
+  const [activeTab, setActiveTab] = useState(() => {
+    const tab = requestedTab || "assignment"
+    return tab === "meta-lead-ads" ? "assignment" : tab
+  })
   const [realtimeTick, setRealtimeTick] = useState(0)
   const [uploadedLeadBatches, setUploadedLeadBatches] = useState<UploadedLeadBatch[]>([])
   const [isLoadingUploadedBatches, setIsLoadingUploadedBatches] = useState(false)
@@ -694,7 +704,7 @@ export function HrWorkspace({
   }
 
   useEffect(() => {
-    if (requestedTab) setActiveTab(requestedTab)
+    if (requestedTab && requestedTab !== "meta-lead-ads") setActiveTab(requestedTab)
   }, [requestedTab])
 
   useEffect(() => {
@@ -1558,192 +1568,238 @@ export function HrWorkspace({
     [filteredCallingActions],
   )
 
-  const multiAccess = getAccessOptions(access).length > 1
-
   return (
     <div className={embedded ? "space-y-4" : "admin-portal-canvas"}>
       {!embedded ? <AccessSwitchBar current="hr" title="HR" /> : null}
-      {!embedded && !multiAccess ? (
-        <header className="border-b border-orange-100/80 bg-gradient-to-r from-orange-50/95 via-white/90 to-sky-50/95">
-          <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-            <button onClick={() => router.push("/")} className="flex items-center">
-              <SolarLogo size="md" />
-            </button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={async () => {
-                await logout()
-                router.push("/")
-              }}
-              className="gap-2"
-            >
-              <LogOut className="w-4 h-4" />
-              Logout
-            </Button>
-          </div>
-        </header>
-      ) : null}
 
-      <main className={embedded ? "space-y-4" : "container mx-auto px-4 py-6 space-y-4"}>
-        <div className="rounded-2xl border border-violet-100 bg-gradient-to-r from-violet-50 via-sky-50/80 to-emerald-50/70 p-4 sm:p-5 shadow-sm">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-violet-100 border border-violet-200 flex items-center justify-center shrink-0">
-              <Users className="w-5 h-5 text-violet-700" />
+      <main className={embedded ? "space-y-2.5" : "container mx-auto space-y-2.5 px-3 py-3 sm:px-4 sm:py-4"}>
+        <div className="overflow-hidden rounded-xl border border-lime-200/80 bg-white shadow-sm">
+          <div className="h-1.5 w-full bg-gradient-to-r from-lime-400 via-emerald-400 to-teal-400" />
+          <div className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+            <div className="flex min-w-0 items-start gap-2.5">
+              <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-lime-500 to-emerald-600 text-white shadow-sm">
+                <Users className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <h1 className="text-base font-semibold tracking-tight text-lime-950 sm:text-lg">
+                  HR Calling Assignment
+                </h1>
+                <p className="mt-0.5 text-[11px] leading-snug text-lime-900/65">
+                  Upload CSV → pick dealer pool → FIFO queue seeds 1 active lead per dealer.
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-violet-950">HR Calling Assignment</h1>
-              <p className="text-sm text-violet-900/70 mt-1">
-                Upload CSV leads and choose dealer pool. Leads stay in a shared FIFO work queue —
-                next free dealer in the pool gets the next unassigned lead (first-come-first-serve).
-                Goal: Unassigned → 0 and Assigned → 0 as dealers finish calls (Completed grows to row count).
-              </p>
-            </div>
+            <Badge
+              variant="outline"
+              className="h-7 shrink-0 gap-1 border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-900"
+            >
+              FIFO queue
+            </Badge>
           </div>
         </div>
 
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-          <TabsList className="grid w-full grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 h-auto gap-1 rounded-xl border border-violet-100 bg-gradient-to-r from-orange-50/70 via-white to-sky-50/70 p-1 shadow-sm [&_[data-slot=tabs-trigger]]:font-semibold [&_[data-slot=tabs-trigger]]:border [&_[data-slot=tabs-trigger]]:border-transparent">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-2.5">
+          <TabsList className="grid h-auto w-full grid-cols-2 gap-0.5 rounded-xl border border-lime-200/70 bg-lime-50/40 p-1 sm:grid-cols-4 [&_[data-slot=tabs-trigger]]:h-8 [&_[data-slot=tabs-trigger]]:rounded-lg [&_[data-slot=tabs-trigger]]:border [&_[data-slot=tabs-trigger]]:border-transparent [&_[data-slot=tabs-trigger]]:px-2 [&_[data-slot=tabs-trigger]]:text-[11px] [&_[data-slot=tabs-trigger]]:font-semibold sm:[&_[data-slot=tabs-trigger]]:text-xs">
             <TabsTrigger
               value="assignment"
-              className="text-xs sm:text-sm text-orange-800/80 data-[state=active]:!bg-orange-100 data-[state=active]:!text-orange-800 data-[state=active]:!border-orange-200"
+              className="text-orange-800/80 data-[state=active]:!border-orange-200 data-[state=active]:!bg-orange-100 data-[state=active]:!text-orange-900"
             >
               Assignment
             </TabsTrigger>
             <TabsTrigger
               value="social-media"
-              className="text-xs sm:text-sm text-sky-800/80 data-[state=active]:!bg-sky-100 data-[state=active]:!text-sky-800 data-[state=active]:!border-sky-200"
+              className="text-sky-800/80 data-[state=active]:!border-sky-200 data-[state=active]:!bg-sky-100 data-[state=active]:!text-sky-900"
             >
               Social Media
             </TabsTrigger>
             <TabsTrigger
               value="uploaded-data"
-              className="text-xs sm:text-sm text-violet-800/80 data-[state=active]:!bg-violet-100 data-[state=active]:!text-violet-800 data-[state=active]:!border-violet-200"
+              className="text-violet-800/80 data-[state=active]:!border-violet-200 data-[state=active]:!bg-violet-100 data-[state=active]:!text-violet-900"
             >
               Uploaded Data
             </TabsTrigger>
             <TabsTrigger
               value="dealer-actions"
-              className="text-xs sm:text-sm text-emerald-800/80 data-[state=active]:!bg-emerald-100 data-[state=active]:!text-emerald-800 data-[state=active]:!border-emerald-200"
+              className="text-emerald-800/80 data-[state=active]:!border-emerald-200 data-[state=active]:!bg-emerald-100 data-[state=active]:!text-emerald-900"
             >
               Dealer Actions
             </TabsTrigger>
-            {canViewMetaLeadAds({
-              role,
-              username: dealer?.username || hrUser?.username || accountManager?.username || visitor?.username,
-              access,
-            }) ? (
-              <TabsTrigger
-                value="meta-lead-ads"
-                className="text-xs sm:text-sm text-sky-800/80 data-[state=active]:!bg-sky-100 data-[state=active]:!text-sky-800 data-[state=active]:!border-sky-200"
-              >
-                Meta Lead Ads
-              </TabsTrigger>
-            ) : null}
           </TabsList>
 
-          <TabsContent value="assignment" className="space-y-4">
-            <Card className="rounded-2xl border-orange-200/80 bg-gradient-to-b from-white to-orange-50/50 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2 text-orange-950">
-                  <span className="w-7 h-7 rounded-lg bg-orange-100 border border-orange-200 flex items-center justify-center">
-                    <FileSpreadsheet className="w-4 h-4 text-orange-700" />
-                  </span>
-                  CSV Upload
-                </CardTitle>
+          <TabsContent value="assignment" className="mt-0 space-y-2">
+            <Card className="gap-0 overflow-hidden rounded-xl border-lime-200/80 bg-white py-0 shadow-sm">
+              <div className="h-1 w-full bg-gradient-to-r from-orange-400 via-amber-400 to-lime-400" />
+              <CardHeader className="space-y-0 border-b border-orange-100/80 p-3 sm:px-4 sm:py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle className="flex items-center gap-2 text-sm text-orange-950">
+                    <span className="inline-flex size-7 items-center justify-center rounded-lg bg-gradient-to-br from-orange-400 to-amber-500 text-white shadow-sm">
+                      <FileSpreadsheet className="size-3.5" />
+                    </span>
+                    CSV Upload
+                  </CardTitle>
+                  {csvFileName ? (
+                    <Badge
+                      variant="outline"
+                      className="h-6 border-orange-200 bg-orange-50 px-2 text-[10px] font-semibold text-orange-900"
+                    >
+                      {csvRows.length} rows
+                    </Badge>
+                  ) : null}
+                </div>
               </CardHeader>
-              <CardContent className="space-y-3">
+              <CardContent className="space-y-2 p-3 sm:px-4 sm:pb-3">
                 <Input
                   type="file"
                   accept=".csv,text/csv"
                   onChange={handleCsvUpload}
-                  className="border-dashed border-orange-200 bg-white/80 file:mr-3 file:rounded-md file:bg-orange-100 file:px-3 file:text-orange-800"
+                  className="h-9 border-dashed border-orange-200 bg-orange-50/30 text-xs file:mr-3 file:rounded-md file:border-0 file:bg-orange-100 file:px-2.5 file:py-1 file:text-[11px] file:font-semibold file:text-orange-800"
                 />
-                <div className="text-xs text-muted-foreground">
+                <p className="text-[11px] leading-snug text-muted-foreground">
                   {csvFileName
-                    ? `File: ${csvFileName} (${csvRows.length} valid rows)`
-                    : "Upload CSV. Supported headers include Name, Contact No., K Number, Address, Data Ref. / State."}
-                </div>
+                    ? `Ready: ${csvFileName}`
+                    : "Headers: Name, Contact No., K Number, Address, Data Ref. / State"}
+                </p>
               </CardContent>
             </Card>
 
-            <Card className="rounded-2xl border-sky-200/80 bg-gradient-to-b from-white to-sky-50/50 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2 text-sky-950">
-                  <span className="w-7 h-7 rounded-lg bg-sky-100 border border-sky-200 flex items-center justify-center">
-                    <Users className="w-4 h-4 text-sky-700" />
-                  </span>
-                  Select Dealers
-                  {selectedDealerIds.length > 0 ? (
-                    <Badge variant="outline" className="ml-1 border-sky-200 bg-sky-100 text-sky-800">
-                      {selectedDealerIds.length} selected
+            <Card className="gap-0 overflow-hidden rounded-xl border-lime-200/80 bg-white py-0 shadow-sm">
+              <div className="h-1 w-full bg-gradient-to-r from-lime-400 via-emerald-400 to-teal-400" />
+              <CardHeader className="space-y-0 border-b border-lime-100/80 p-3 sm:px-4 sm:py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle className="flex items-center gap-2 text-sm text-lime-950">
+                    <span className="inline-flex size-7 items-center justify-center rounded-lg bg-gradient-to-br from-lime-500 to-emerald-600 text-white shadow-sm">
+                      <Users className="size-3.5" />
+                    </span>
+                    Select Dealers
+                  </CardTitle>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge
+                      variant="outline"
+                      className="h-6 border-lime-200 bg-lime-50 px-2 text-[10px] font-semibold text-lime-900"
+                    >
+                      {quotationDealers.length} dealers
                     </Badge>
-                  ) : null}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {isLoadingDealers ? (
-                  <p className="text-sm text-muted-foreground">Loading dealers...</p>
-                ) : quotationDealers.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    No dealers with Dealer access. Enable Dealer in Admin → Users.
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                    {quotationDealers.map((dealer, index) => (
-                      <label
-                        key={`${dealer.id}-${dealer.username || dealer.email || index}`}
-                        className={cn(
-                          "flex items-center gap-2 rounded-xl border px-3 py-2 cursor-pointer transition-colors shadow-sm",
-                          selectedDealerIds.includes(dealer.id)
-                            ? "border-sky-300 bg-gradient-to-r from-sky-50 to-violet-50/60"
-                            : "border-sky-100 bg-white/85 hover:bg-sky-50/60",
-                        )}
+                    {selectedDealerIds.length > 0 ? (
+                      <Badge
+                        variant="outline"
+                        className="h-6 border-emerald-200 bg-emerald-50 px-2 text-[10px] font-semibold text-emerald-900"
                       >
-                        <Checkbox checked={selectedDealerIds.includes(dealer.id)} onCheckedChange={() => toggleDealer(dealer.id)} />
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium truncate">{dealer.firstName} {dealer.lastName}</p>
-                          <p className="text-xs text-muted-foreground truncate">{dealer.mobile} • {dealer.email}</p>
-                        </div>
-                      </label>
-                    ))}
+                        {selectedDealerIds.length} selected
+                      </Badge>
+                    ) : null}
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-2.5 p-3 sm:px-4 sm:pb-3">
+                {isLoadingDealers ? (
+                  <p className="py-4 text-center text-sm text-muted-foreground">Loading dealers…</p>
+                ) : quotationDealers.length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-lime-200 bg-lime-50/40 py-6 text-center text-sm text-lime-900/70">
+                    No dealers with Quotation access. Enable Dealer in Admin → Users.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-1.5 md:grid-cols-2 xl:grid-cols-3">
+                    {quotationDealers.map((dealer, index) => {
+                      const selected = selectedDealerIds.includes(dealer.id)
+                      const initials =
+                        `${(dealer.firstName || "").charAt(0)}${(dealer.lastName || "").charAt(0)}`.toUpperCase() ||
+                        "?"
+                      const tones = [
+                        "from-lime-400 to-emerald-500",
+                        "from-teal-400 to-cyan-500",
+                        "from-amber-400 to-orange-500",
+                        "from-sky-400 to-blue-500",
+                        "from-violet-400 to-fuchsia-500",
+                        "from-emerald-400 to-teal-500",
+                      ] as const
+                      return (
+                        <label
+                          key={`${dealer.id}-${dealer.username || dealer.email || index}`}
+                          className={cn(
+                            "flex cursor-pointer items-center gap-2 rounded-lg border px-2 py-1.5 transition-colors",
+                            selected
+                              ? "border-lime-300 bg-lime-50/80 shadow-sm ring-1 ring-lime-200/60"
+                              : "border-lime-100 bg-white hover:border-lime-200 hover:bg-lime-50/40",
+                          )}
+                        >
+                          <Checkbox
+                            checked={selected}
+                            onCheckedChange={() => toggleDealer(dealer.id)}
+                            className="size-4 border-lime-300 data-[state=checked]:border-lime-600 data-[state=checked]:bg-lime-600"
+                          />
+                          <span
+                            className={cn(
+                              "inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-gradient-to-br text-[10px] font-bold text-white",
+                              tones[index % tones.length],
+                            )}
+                          >
+                            {selected ? <Check className="size-3.5" /> : initials}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-[13px] font-semibold leading-tight text-lime-950">
+                              {dealer.firstName} {dealer.lastName}
+                            </p>
+                            <p className="mt-0.5 flex min-w-0 items-center gap-2 text-[10px] text-muted-foreground">
+                              {dealer.mobile ? (
+                                <span className="inline-flex min-w-0 items-center gap-0.5">
+                                  <Phone className="size-2.5 shrink-0 text-lime-500/70" />
+                                  <span className="truncate tabular-nums">{dealer.mobile}</span>
+                                </span>
+                              ) : null}
+                              {dealer.email ? (
+                                <span className="inline-flex min-w-0 items-center gap-0.5">
+                                  <Mail className="size-2.5 shrink-0 text-sky-500/70" />
+                                  <span className="truncate">{dealer.email}</span>
+                                </span>
+                              ) : null}
+                            </p>
+                          </div>
+                        </label>
+                      )
+                    })}
                   </div>
                 )}
 
-                {selectedDealerIds.length > 0 && csvRows.length > 0 && (
-                  <div className="mt-4 space-y-2">
-                    <div className="flex flex-wrap gap-2">
+                {selectedDealerIds.length > 0 && csvRows.length > 0 ? (
+                  <div className="rounded-lg border border-lime-100 bg-lime-50/40 px-2.5 py-2">
+                    <div className="mb-1.5 flex flex-wrap gap-1">
                       {selectedDealerIds.map((id) => {
-                        const dealer = dealers.find((d) => d.id === id)
-                        if (!dealer) return null
+                        const d = dealers.find((x) => x.id === id)
+                        if (!d) return null
                         return (
-                          <Badge key={id} variant="outline" className="border-sky-200 bg-sky-50 text-sky-800">
-                            {dealer.firstName} {dealer.lastName}
+                          <Badge
+                            key={id}
+                            variant="outline"
+                            className="h-5 border-lime-200 bg-white px-1.5 text-[10px] text-lime-900"
+                          >
+                            {d.firstName} {d.lastName}
                           </Badge>
                         )
                       })}
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      Leads are saved and seeded to the selected dealers on upload (1 active lead per dealer). To
-                      change the pool or rebalance active leads, use{" "}
-                      <span className="font-medium text-foreground">Add dealers</span> on the batch in Uploaded Data.
-                      Dealers then work that one lead in Calling Data; after Complete, the next Unassigned lead is
-                      assigned.
+                    <p className="text-[11px] leading-snug text-muted-foreground">
+                      On assign, each dealer gets 1 active lead; rest stay Unassigned. Rebalance later via{" "}
+                      <span className="font-medium text-foreground">Add dealers</span> on Uploaded Data.
                     </p>
                   </div>
-                )}
+                ) : null}
 
-                <div className="mt-4 flex justify-end">
-                  <Button onClick={assignLeads} disabled={isAssigning || selectedDealerIds.length === 0 || csvRows.length === 0} className="gap-2">
-                    <Upload className="w-4 h-4" />
-                    {isAssigning ? "Assigning..." : "Assign Leads"}
+                <div className="flex items-center justify-end border-t border-lime-100 pt-2.5">
+                  <Button
+                    size="sm"
+                    onClick={assignLeads}
+                    disabled={isAssigning || selectedDealerIds.length === 0 || csvRows.length === 0}
+                    className="h-8 gap-1.5 bg-gradient-to-r from-lime-600 to-emerald-600 px-3 text-xs text-white hover:from-lime-700 hover:to-emerald-700"
+                  >
+                    <Upload className="size-3.5" />
+                    {isAssigning ? "Assigning…" : "Assign Leads"}
                   </Button>
                 </div>
               </CardContent>
             </Card>
           </TabsContent>
 
-          <TabsContent value="social-media" className="space-y-4">
+          <TabsContent value="social-media" className="mt-0 space-y-2">
             <HrSocialMediaSheetsPanel
               dealers={quotationDealers}
               realtimeTick={realtimeTick}
@@ -1751,34 +1807,23 @@ export function HrWorkspace({
             />
           </TabsContent>
 
-          <TabsContent value="meta-lead-ads" className="space-y-4">
-            <MetaLeadAdsPanel />
-          </TabsContent>
-
-          <TabsContent value="uploaded-data">
-            <Card className="rounded-2xl border-violet-200/80 bg-gradient-to-b from-white to-violet-50/50 shadow-sm">
-              <CardHeader>
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="space-y-1.5">
-                    <CardTitle className="text-base text-violet-950">Uploaded Lead Data</CardTitle>
-                    <CardDescription>
-                      Use <span className="font-medium text-foreground">Add dealers</span> on a file to choose who is
-                      in that batch&apos;s pool. Each dealer gets <span className="font-medium text-foreground">1 active
-                      lead</span> at a time; the rest stay Unassigned until they Complete, then the next one is
-                      assigned. Dealers work Assigned → Completed in Calling Data.
-                    </CardDescription>
-                  </div>
-                </div>
+          <TabsContent value="uploaded-data" className="mt-0">
+            <Card className="gap-0 overflow-hidden rounded-xl border-violet-200/80 bg-white py-0 shadow-sm">
+              <div className="h-1 w-full bg-gradient-to-r from-violet-400 via-fuchsia-400 to-sky-400" />
+              <CardHeader className="space-y-1 border-b border-violet-100/80 p-3 sm:px-4 sm:py-2.5">
+                <CardTitle className="text-sm text-violet-950 sm:text-base">Uploaded Lead Data</CardTitle>
+                <CardDescription className="text-[11px] leading-snug">
+                  <span className="font-medium text-foreground">Add dealers</span> sets the pool (1 active lead each).
+                  Rest stay Unassigned until Complete.
+                </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center rounded-xl border border-violet-100 bg-gradient-to-r from-violet-50/80 to-sky-50/70 p-3">
-                  <div className="flex-1 space-y-1">
-                    <p className="text-sm font-medium">Global search by mobile</p>
-                    <p className="text-xs text-muted-foreground">
-                      Find a lead across every uploaded CSV by mobile number (exact or partial last digits).
-                    </p>
+              <CardContent className="space-y-2.5 p-3 sm:px-4 sm:pb-3">
+                <div className="flex flex-col gap-2 rounded-lg border border-violet-100 bg-violet-50/40 p-2.5 sm:flex-row sm:items-center">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-violet-950">Search by mobile</p>
+                    <p className="text-[10px] text-muted-foreground">Across every uploaded CSV</p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <Input
                       value={globalMobileQuery}
                       onChange={(e) => setGlobalMobileQuery(e.target.value)}
@@ -1787,18 +1832,18 @@ export function HrWorkspace({
                       }}
                       placeholder="e.g. 9602209955"
                       inputMode="numeric"
-                      className="w-[180px] h-9"
+                      className="h-8 w-[160px] text-xs"
                     />
                     <Button
                       size="sm"
-                      className="gap-1"
+                      className="h-8 gap-1 px-2.5 text-xs"
                       disabled={isSearchingGlobalMobile}
                       onClick={() => void searchLeadsByMobileGlobal()}
                     >
                       {isSearchingGlobalMobile ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <Loader2 className="size-3.5 animate-spin" />
                       ) : (
-                        <Search className="w-4 h-4" />
+                        <Search className="size-3.5" />
                       )}
                       Search
                     </Button>
@@ -1887,69 +1932,67 @@ export function HrWorkspace({
                 ) : uploadedBatchesLoadError ? (
                   <p className="text-sm text-destructive">{uploadedBatchesLoadError}</p>
                 ) : uploadedLeadBatches.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No uploaded lead data found yet.</p>
+                  <p className="py-6 text-center text-sm text-muted-foreground">No uploaded lead data yet.</p>
                 ) : (
-                  <div className="space-y-4">
+                  <div className="space-y-1.5">
                     {uploadedLeadBatches.map((batch) => (
                       <div
                         key={batch.id}
-                        className="rounded-xl border border-violet-100 border-l-4 border-l-violet-300 bg-gradient-to-r from-white to-violet-50/50 p-3 space-y-2 shadow-sm"
+                        className="rounded-lg border border-violet-100 border-l-[3px] border-l-violet-400 bg-white px-2.5 py-2 shadow-sm"
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <p className="font-medium text-sm">{batch.fileName}</p>
-                            <p className="text-xs text-muted-foreground">
-                              Uploaded: {new Date(batch.uploadedAt).toLocaleString()} • Rows: {batch.rowCount}
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-violet-950">{batch.fileName}</p>
+                            <p className="text-[10px] text-muted-foreground">
+                              {new Date(batch.uploadedAt).toLocaleString()} · {batch.rowCount} rows
                             </p>
-                            <div className="flex flex-wrap gap-1 mt-1">
+                            <div className="mt-1 flex flex-wrap gap-1">
                               <Badge
                                 variant="outline"
-                                className="text-[10px] font-normal border-amber-200 text-amber-900 bg-amber-50"
+                                className="h-5 border-amber-200 bg-amber-50 px-1.5 text-[10px] font-medium text-amber-900"
                               >
-                                Unassigned: {batch.unassignedCount}
+                                Unassigned {batch.unassignedCount}
                               </Badge>
                               <Badge
                                 variant="outline"
-                                className="text-[10px] font-normal border-sky-200 text-sky-900 bg-sky-50"
+                                className="h-5 border-sky-200 bg-sky-50 px-1.5 text-[10px] font-medium text-sky-900"
                               >
-                                Assigned: {batch.assignedCount}
+                                Assigned {batch.assignedCount}
                               </Badge>
                               <Badge
                                 variant="outline"
-                                className="text-[10px] font-normal border-emerald-200 text-emerald-800 bg-emerald-50"
+                                className="h-5 border-emerald-200 bg-emerald-50 px-1.5 text-[10px] font-medium text-emerald-800"
                               >
-                                Completed: {batch.completedCount}
+                                Completed {batch.completedCount}
                               </Badge>
                             </div>
                           </div>
-                          <div className="ml-auto flex items-center gap-2">
-                            <div className="flex flex-wrap gap-1 justify-end items-center">
-                              {batch.dealers.map((name) => (
-                                <Badge
-                                  key={`${batch.id}-${name}`}
-                                  variant="outline"
-                                  className="border-violet-200 bg-violet-50 text-violet-800"
-                                >
-                                  {name}
-                                </Badge>
-                              ))}
-                              <Button
-                                size="sm"
+                          <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+                            {batch.dealers.map((name) => (
+                              <Badge
+                                key={`${batch.id}-${name}`}
                                 variant="outline"
-                                className="h-7 gap-1 shrink-0 border-sky-200 text-sky-800 hover:bg-sky-50"
-                                onClick={() => openManageDealersDialog(batch)}
+                                className="h-5 border-violet-200 bg-violet-50 px-1.5 text-[10px] text-violet-800"
                               >
-                                <UserRoundPlus className="w-3.5 h-3.5" />
-                                Add dealers
-                              </Button>
-                            </div>
+                                {name}
+                              </Badge>
+                            ))}
                             <Button
                               size="sm"
                               variant="outline"
-                              className="gap-1 shrink-0 border-violet-200 text-violet-800 hover:bg-violet-50"
+                              className="h-7 gap-1 shrink-0 border-sky-200 px-2 text-[11px] text-sky-800 hover:bg-sky-50"
+                              onClick={() => openManageDealersDialog(batch)}
+                            >
+                              <UserRoundPlus className="size-3.5" />
+                              Add dealers
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 gap-1 shrink-0 border-violet-200 px-2 text-[11px] text-violet-800 hover:bg-violet-50"
                               onClick={() => openBatchPreview(batch)}
                             >
-                              <Eye className="w-4 h-4" />
+                              <Eye className="size-3.5" />
                               View
                             </Button>
                           </div>
@@ -1962,23 +2005,24 @@ export function HrWorkspace({
             </Card>
           </TabsContent>
 
-          <TabsContent value="dealer-actions" className="space-y-4">
-            <Card className="rounded-2xl border-emerald-200/80 bg-gradient-to-b from-white to-emerald-50/50 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base text-emerald-950">Dealer Calling Actions</CardTitle>
-                <CardDescription>
-                  Use the dealer dropdown to see one salesperson&apos;s actions. Date filters apply to action time.
+          <TabsContent value="dealer-actions" className="mt-0 space-y-2">
+            <Card className="gap-0 overflow-hidden rounded-xl border-emerald-200/80 bg-white py-0 shadow-sm">
+              <div className="h-1 w-full bg-gradient-to-r from-emerald-400 via-teal-400 to-lime-400" />
+              <CardHeader className="space-y-1 border-b border-emerald-100/80 p-3 sm:px-4 sm:py-2.5">
+                <CardTitle className="text-sm text-emerald-950 sm:text-base">Dealer Calling Actions</CardTitle>
+                <CardDescription className="text-[11px] leading-snug">
+                  Filter by dealer and date range (action time).
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 rounded-xl border border-emerald-100 bg-gradient-to-r from-emerald-50/80 to-sky-50/70 p-3">
+              <CardContent className="space-y-2.5 p-3 sm:px-4 sm:pb-3">
+                <div className="grid grid-cols-1 gap-2 rounded-lg border border-emerald-100 bg-emerald-50/40 p-2 md:grid-cols-2">
                   <Select
                     value={callingRange}
                     onValueChange={(value: "daily" | "weekly" | "monthly" | "last_month" | "custom" | "all") =>
                       setCallingRange(value)
                     }
                   >
-                    <SelectTrigger className="bg-background">
+                    <SelectTrigger className="h-8 bg-white text-xs">
                       <SelectValue placeholder="Select report range" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1991,7 +2035,7 @@ export function HrWorkspace({
                     </SelectContent>
                   </Select>
                   <Select value={callingDealerFilter} onValueChange={setCallingDealerFilter}>
-                    <SelectTrigger className="bg-background">
+                    <SelectTrigger className="h-8 bg-white text-xs">
                       <SelectValue placeholder="Filter by dealer" />
                     </SelectTrigger>
                     <SelectContent>
@@ -2005,21 +2049,21 @@ export function HrWorkspace({
                   </Select>
                 </div>
                 {callingRange === "custom" ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-emerald-100 bg-gradient-to-r from-emerald-50/80 to-sky-50/70 p-3">
-                    <div className="space-y-1">
-                      <p className="text-xs font-medium text-muted-foreground">From</p>
+                  <div className="grid grid-cols-1 gap-2 rounded-lg border border-emerald-100 bg-emerald-50/40 p-2 sm:grid-cols-2">
+                    <div className="space-y-0.5">
+                      <p className="text-[10px] font-medium text-muted-foreground">From</p>
                       <Input
                         type="date"
-                        className="bg-background"
+                        className="h-8 bg-white text-xs"
                         value={callingCustomFromDate}
                         onChange={(e) => setCallingCustomFromDate(e.target.value)}
                       />
                     </div>
-                    <div className="space-y-1">
-                      <p className="text-xs font-medium text-muted-foreground">To</p>
+                    <div className="space-y-0.5">
+                      <p className="text-[10px] font-medium text-muted-foreground">To</p>
                       <Input
                         type="date"
-                        className="bg-background"
+                        className="h-8 bg-white text-xs"
                         value={callingCustomToDate}
                         onChange={(e) => setCallingCustomToDate(e.target.value)}
                       />
@@ -2027,45 +2071,23 @@ export function HrWorkspace({
                   </div>
                 ) : null}
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <Card className="border-violet-200/80 bg-gradient-to-b from-white to-violet-50/70 shadow-sm">
-                    <CardContent className="pt-4">
-                      <p className="text-xs text-violet-800/80">Total</p>
-                      <p className="text-xl font-semibold text-violet-950">{filteredCallingActions.length}</p>
-                    </CardContent>
-                  </Card>
-                  <Card className="border-slate-200 bg-gradient-to-b from-white to-slate-50 shadow-sm">
-                    <CardContent className="pt-4">
-                      <p className="text-xs text-slate-600">Not Connected</p>
-                      <p className="text-xl font-semibold text-slate-900">{connectionSummary.notConnected}</p>
-                    </CardContent>
-                  </Card>
-                  <Card className="border-emerald-200/80 bg-gradient-to-b from-white to-emerald-50/70 shadow-sm">
-                    <CardContent className="pt-4">
-                      <p className="text-xs text-emerald-800/80">Connected</p>
-                      <p className="text-xl font-semibold text-emerald-950">{connectionSummary.connected}</p>
-                    </CardContent>
-                  </Card>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <Card className="border-rose-200/80 bg-gradient-to-b from-white to-rose-50/70 shadow-sm">
-                    <CardContent className="pt-3 pb-3">
-                      <p className="text-xs text-rose-800/80">Connected — Not Interested</p>
-                      <p className="text-lg font-semibold text-rose-950">{connectedOutcomeSummary.notInterested}</p>
-                    </CardContent>
-                  </Card>
-                  <Card className="border-teal-200/80 bg-gradient-to-b from-white to-teal-50/70 shadow-sm">
-                    <CardContent className="pt-3 pb-3">
-                      <p className="text-xs text-teal-800/80">Connected — Interested</p>
-                      <p className="text-lg font-semibold text-teal-950">{connectedOutcomeSummary.interested}</p>
-                    </CardContent>
-                  </Card>
-                  <Card className="border-sky-200/80 bg-gradient-to-b from-white to-sky-50/70 shadow-sm">
-                    <CardContent className="pt-3 pb-3">
-                      <p className="text-xs text-sky-800/80">Connected — Follow Up</p>
-                      <p className="text-lg font-semibold text-sky-950">{connectedOutcomeSummary.followUp}</p>
-                    </CardContent>
-                  </Card>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-6">
+                  {[
+                    { label: "Total", value: filteredCallingActions.length, className: "border-violet-200 bg-violet-50/50 text-violet-950" },
+                    { label: "Not Connected", value: connectionSummary.notConnected, className: "border-slate-200 bg-slate-50/70 text-slate-900" },
+                    { label: "Connected", value: connectionSummary.connected, className: "border-emerald-200 bg-emerald-50/50 text-emerald-950" },
+                    { label: "Not Interested", value: connectedOutcomeSummary.notInterested, className: "border-rose-200 bg-rose-50/50 text-rose-950" },
+                    { label: "Interested", value: connectedOutcomeSummary.interested, className: "border-teal-200 bg-teal-50/50 text-teal-950" },
+                    { label: "Follow Up", value: connectedOutcomeSummary.followUp, className: "border-sky-200 bg-sky-50/50 text-sky-950" },
+                  ].map((stat) => (
+                    <div
+                      key={stat.label}
+                      className={cn("rounded-lg border px-2.5 py-1.5 shadow-sm", stat.className)}
+                    >
+                      <p className="text-[10px] font-medium opacity-80">{stat.label}</p>
+                      <p className="text-base font-semibold tabular-nums leading-tight">{stat.value}</p>
+                    </div>
+                  ))}
                 </div>
 
                 {callingActionsUnavailable ? (
@@ -2081,21 +2103,24 @@ export function HrWorkspace({
                         <div
                           key={item.id}
                           className={cn(
-                            "rounded-xl border border-l-4 p-3 shadow-sm",
+                            "rounded-lg border border-l-[3px] px-2.5 py-2 shadow-sm",
                             item.action === "not_interested"
-                              ? "border-rose-100 border-l-rose-300 bg-gradient-to-r from-white to-rose-50/50"
+                              ? "border-rose-100 border-l-rose-400 bg-rose-50/30"
                               : item.action === "follow_up"
-                                ? "border-sky-100 border-l-sky-300 bg-gradient-to-r from-white to-sky-50/50"
-                                : "border-emerald-100 border-l-emerald-300 bg-gradient-to-r from-white to-emerald-50/50",
+                                ? "border-sky-100 border-l-sky-400 bg-sky-50/30"
+                                : "border-emerald-100 border-l-emerald-400 bg-emerald-50/30",
                           )}
                         >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
                           <div className="min-w-0">
-                            <p className="font-medium text-sm break-words">{item.dealerName || "Unknown Employee"}</p>
-                            <p className="text-xs text-muted-foreground break-all">Lead: {item.leadId || "N/A"}</p>
-                            <p className="text-xs text-muted-foreground break-words">Customer: {item.customerName || "N/A"}</p>
-                            <p className="text-xs text-muted-foreground break-all">Phone: {item.customerMobile || "N/A"}</p>
-                            <p className="text-xs text-muted-foreground break-words">Address: {item.customerAddress || "N/A"}</p>
+                            <p className="text-sm font-semibold leading-tight break-words">{item.dealerName || "Unknown Employee"}</p>
+                            <p className="mt-0.5 text-[11px] text-muted-foreground break-words">
+                              {item.customerName || "N/A"} · {item.customerMobile || "N/A"}
+                            </p>
+                            <p className="text-[10px] text-muted-foreground break-all">Lead {item.leadId || "N/A"}</p>
+                            {item.customerAddress ? (
+                              <p className="line-clamp-1 text-[10px] text-muted-foreground">{item.customerAddress}</p>
+                            ) : null}
                           </div>
                           <div className="flex items-center gap-2 max-w-full">
                             <Badge

@@ -206,8 +206,8 @@ export function MetaLeadAdsPanel() {
 
   if (!authReady) {
     return (
-      <div className="flex items-center gap-2 rounded-2xl border border-sky-100 bg-white/80 px-4 py-8 text-sm text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin" />
+      <div className="flex items-center gap-2 rounded-xl border border-sky-100 bg-white px-3 py-6 text-sm text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" />
         Loading session…
       </div>
     )
@@ -215,11 +215,12 @@ export function MetaLeadAdsPanel() {
 
   if (!isAuthenticated || !allowed || permissionDenied) {
     return (
-      <Card className="rounded-2xl border-rose-200/80 bg-gradient-to-b from-white to-rose-50/50 shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-base text-rose-950">Meta Lead Ads unavailable</CardTitle>
-          <CardDescription>
-            This section is available to Admin and HR users. Reports-only access cannot open Meta Lead Ads.
+      <Card className="gap-0 overflow-hidden rounded-xl border-rose-200/80 bg-white py-0 shadow-sm">
+        <div className="h-1 w-full bg-gradient-to-r from-rose-400 to-orange-400" />
+        <CardHeader className="p-3 sm:px-4">
+          <CardTitle className="text-sm text-rose-950">Meta Lead Ads unavailable</CardTitle>
+          <CardDescription className="text-[11px]">
+            Available to Admin and HR. Reports-only access cannot open this section.
           </CardDescription>
         </CardHeader>
       </Card>
@@ -231,41 +232,50 @@ export function MetaLeadAdsPanel() {
   const canGoNext = totalPages > 0 && page < totalPages && !loadingLeads
 
   return (
-    <div className="space-y-4">
-      <Card className="rounded-2xl border-sky-200/80 bg-gradient-to-b from-white to-sky-50/50 shadow-sm">
-        <CardHeader className="gap-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0">
-              <CardTitle className="flex items-center gap-2 text-base text-sky-950">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-sky-200 bg-sky-100">
-                  <Megaphone className="h-4 w-4 text-sky-700" />
-                </span>
-                Meta Lead Ads
-              </CardTitle>
-              <CardDescription className="mt-1">
-                View locally stored Meta leads and sync the latest submissions from the connected page.
-              </CardDescription>
+    <div className="space-y-2">
+      <Card className="gap-0 overflow-hidden rounded-xl border-sky-200/80 bg-white py-0 shadow-sm">
+        <div className="h-1.5 w-full bg-gradient-to-r from-sky-400 via-blue-400 to-violet-400" />
+        <CardHeader className="space-y-2 border-b border-sky-100/80 p-3 sm:px-4 sm:py-2.5">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-start gap-2.5">
+              <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-sm">
+                <Megaphone className="size-3.5" />
+              </span>
+              <div className="min-w-0">
+                <CardTitle className="text-sm text-sky-950 sm:text-base">Meta Lead Ads</CardTitle>
+                <CardDescription className="text-[11px] leading-snug">
+                  Stored Meta leads · sync from the connected page
+                </CardDescription>
+              </div>
             </div>
-            <Button type="button" className="w-full gap-2 sm:w-auto" disabled={syncing || loadingStatus} onClick={() => void handleSync()}>
-              {syncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 gap-1.5 bg-gradient-to-r from-orange-500 to-amber-500 px-3 text-xs text-white hover:from-orange-600 hover:to-amber-600"
+              disabled={syncing || loadingStatus}
+              onClick={() => void handleSync()}
+            >
+              {syncing ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
               {syncing ? "Syncing…" : "Sync Leads"}
             </Button>
           </div>
           <MetaPageAuthStatus status={pageAuth} loading={loadingStatus} />
           {syncResult ? (
-            <p className="text-xs text-muted-foreground">
-              Last sync: fetched {syncResult.fetched}, inserted {syncResult.inserted}, updated {syncResult.updated}, failed {syncResult.failed}.
+            <p className="text-[10px] text-muted-foreground">
+              Last sync · fetched {syncResult.fetched} · inserted {syncResult.inserted} · updated {syncResult.updated} ·
+              failed {syncResult.failed}
             </p>
           ) : null}
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-2.5 p-3 sm:px-4 sm:pb-3">
           {error ? (
-            <div className="flex flex-col gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-sm text-rose-800">{error}</p>
+            <div className="flex flex-col gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-rose-800">{error}</p>
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
+                className="h-7 px-2 text-[11px]"
                 onClick={() => {
                   void loadOverview(selectedFormId).then((formId) => {
                     if (formId) void loadLeads(formId, page, limit)
@@ -278,14 +288,14 @@ export function MetaLeadAdsPanel() {
           ) : null}
 
           {loadingStatus ? (
-            <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" />
+            <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" />
               Loading Meta lead forms…
             </div>
           ) : (
-            <div className="grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-muted-foreground">Lead forms</p>
+            <div className="grid gap-2.5 lg:grid-cols-[13.5rem_minmax(0,1fr)]">
+              <div className="space-y-1">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-sky-800/70">Lead forms</p>
                 <MetaLeadFormList
                   forms={forms}
                   selectedFormId={selectedFormId}
@@ -293,27 +303,25 @@ export function MetaLeadAdsPanel() {
                   disabled={syncing}
                 />
               </div>
-              <div className="min-w-0 space-y-3">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <div className="relative min-w-0 flex-1">
-                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      value={search}
-                      onChange={(event) => setSearch(event.target.value)}
-                      placeholder="Search this page by name, phone, email, campaign, or ad"
-                      className="h-9 pl-8"
-                      disabled={!selectedFormId}
-                    />
-                  </div>
+              <div className="min-w-0 space-y-2">
+                <div className="relative min-w-0">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-sky-500/70" />
+                  <Input
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Search name, phone, email, campaign, ad…"
+                    className="h-8 border-sky-200/80 bg-white pl-8 text-xs focus-visible:ring-sky-200"
+                    disabled={!selectedFormId}
+                  />
                 </div>
 
                 {!selectedFormId ? (
-                  <p className="rounded-xl border border-dashed border-violet-200 bg-white/70 px-3 py-8 text-center text-sm text-muted-foreground">
+                  <p className="rounded-lg border border-dashed border-sky-200 bg-sky-50/30 px-3 py-6 text-center text-xs text-muted-foreground">
                     Select a lead form to view stored leads.
                   </p>
                 ) : loadingLeads ? (
-                  <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                  <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+                    <Loader2 className="size-4 animate-spin" />
                     Loading stored leads…
                   </div>
                 ) : (
@@ -329,11 +337,11 @@ export function MetaLeadAdsPanel() {
                 )}
 
                 {selectedFormId ? (
-                  <div className="flex flex-col gap-2 text-sm sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-col gap-1.5 text-[11px] sm:flex-row sm:items-center sm:justify-between">
                     <p className="text-muted-foreground">
-                      Showing page {pagination.page} of {totalPages} • Total rows: {pagination.total}
+                      Page {pagination.page}/{totalPages || 0} · {pagination.total} rows
                     </p>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <Select
                         value={String(limit)}
                         onValueChange={(value) => {
@@ -343,7 +351,7 @@ export function MetaLeadAdsPanel() {
                           setSearch("")
                         }}
                       >
-                        <SelectTrigger className="h-8 w-24">
+                        <SelectTrigger className="h-7 w-20 text-[11px]">
                           <SelectValue placeholder="Rows" />
                         </SelectTrigger>
                         <SelectContent>
@@ -354,10 +362,24 @@ export function MetaLeadAdsPanel() {
                           ))}
                         </SelectContent>
                       </Select>
-                      <Button type="button" size="sm" variant="outline" disabled={!canGoPrev} onClick={() => setPage((current) => Math.max(1, current - 1))}>
-                        Previous
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2 text-[11px]"
+                        disabled={!canGoPrev}
+                        onClick={() => setPage((current) => Math.max(1, current - 1))}
+                      >
+                        Prev
                       </Button>
-                      <Button type="button" size="sm" variant="outline" disabled={!canGoNext} onClick={() => setPage((current) => current + 1)}>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2 text-[11px]"
+                        disabled={!canGoNext}
+                        onClick={() => setPage((current) => current + 1)}
+                      >
                         Next
                       </Button>
                     </div>
@@ -369,7 +391,13 @@ export function MetaLeadAdsPanel() {
         </CardContent>
       </Card>
 
-      <MetaLeadDetailDialog lead={detailLead} open={Boolean(detailLead)} onOpenChange={(open) => { if (!open) setDetailLead(null) }} />
+      <MetaLeadDetailDialog
+        lead={detailLead}
+        open={Boolean(detailLead)}
+        onOpenChange={(open) => {
+          if (!open) setDetailLead(null)
+        }}
+      />
     </div>
   )
 }

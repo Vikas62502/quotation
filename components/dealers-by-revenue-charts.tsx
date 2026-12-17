@@ -321,11 +321,11 @@ function DealerBarChart({
   return (
     <ChartContainer
       config={config}
-      className={cn("aspect-auto w-full", isMobile ? "h-[18rem]" : "h-[24rem]")}
+      className={cn("aspect-auto w-full", isMobile ? "h-[13rem]" : "h-[15rem]")}
     >
       <BarChart
         data={data}
-        margin={{ left: 4, right: isMobile ? 8 : 18, top: 32, bottom: isMobile ? 0 : 8 }}
+        margin={{ left: 4, right: isMobile ? 8 : 18, top: 26, bottom: 2 }}
         barCategoryGap={isMobile ? "12%" : "18%"}
       >
         <CartesianGrid vertical={false} stroke="#cbd5e1" strokeDasharray="4 10" strokeOpacity={0.45} />
@@ -335,8 +335,8 @@ function DealerBarChart({
           tickLine={false}
           axisLine={false}
           interval={0}
-          height={isMobile ? 0 : 52}
-          tick={isMobile ? false : <TwoLineDealerTick />}
+          height={0}
+          tick={false}
         />
         <YAxis
           type="number"
@@ -351,7 +351,7 @@ function DealerBarChart({
           content={<DealerChartTooltip formatValue={formatValue} />}
           wrapperStyle={{ outline: "none" }}
         />
-        <Bar dataKey="value" maxBarSize={isMobile ? 36 : 52} shape={(props) => <Bar3DShape {...props} />}>
+        <Bar dataKey="value" maxBarSize={isMobile ? 32 : 44} shape={(props) => <Bar3DShape {...props} />}>
           {data.map((row) => (
             <Cell
               key={`${row.rank}-${row.name}`}
@@ -404,8 +404,8 @@ function DealerPieChart({
   }, [data, total])
 
   return (
-    <div className="grid items-center gap-4 lg:grid-cols-[minmax(0,1fr)_15.5rem]">
-      <div className="relative mx-auto h-[24rem] w-full max-w-[34rem]">
+    <div className="grid items-center gap-3 2xl:grid-cols-[minmax(0,1fr)_14rem]">
+      <div className="relative mx-auto h-[14rem] w-full max-w-[26rem]">
         <svg viewBox="0 0 400 280" className="h-full w-full" role="img">
           <ellipse cx={cx} cy={cy + depth + 10} rx={rx * 0.92} ry={18} fill="#0f172a" opacity={0.08} />
           {slices.map((row) => {
@@ -448,7 +448,7 @@ function DealerPieChart({
           </div>
         ) : null}
       </div>
-      <ul className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-1">
+      <ul className="grid gap-1.5 sm:grid-cols-2 2xl:grid-cols-1">
         {data.map((row) => {
           const share = total > 0 ? Math.round((row.value / total) * 100) : 0
           return (
@@ -489,7 +489,7 @@ function MetricTab({
     <TabsTrigger
       value={value}
       className={cn(
-        "gap-1.5 rounded-full text-xs sm:text-sm",
+        "gap-1 rounded-full px-2 text-xs",
         "data-[state=active]:bg-emerald-400 data-[state=active]:text-emerald-950 data-[state=active]:shadow-md data-[state=active]:shadow-emerald-400/40",
       )}
     >
@@ -507,32 +507,36 @@ function ShapeSwitch({
   onChange: (next: ChartShape) => void
 }) {
   return (
-    <div className="inline-flex h-10 items-center rounded-full border border-emerald-100 bg-white/90 p-1 shadow-sm">
+    <div className="inline-flex h-8 items-center rounded-full border border-emerald-100 bg-white/90 p-0.5 shadow-sm">
       <button
         type="button"
+        title="Bar chart"
+        aria-label="Bar chart"
+        aria-pressed={value === "bar"}
         onClick={() => onChange("bar")}
         className={cn(
-          "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-all sm:text-sm",
+          "inline-flex h-7 w-7 items-center justify-center rounded-full transition-all",
           value === "bar"
             ? "bg-cyan-400 text-cyan-950 shadow-md shadow-cyan-400/30"
             : "text-slate-500 hover:text-slate-800",
         )}
       >
-        <BarChart3 className="size-3.5" />
-        Bars
+        <BarChart3 className="size-4" />
       </button>
       <button
         type="button"
+        title="Pie chart"
+        aria-label="Pie chart"
+        aria-pressed={value === "pie"}
         onClick={() => onChange("pie")}
         className={cn(
-          "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-all sm:text-sm",
+          "inline-flex h-7 w-7 items-center justify-center rounded-full transition-all",
           value === "pie"
             ? "bg-emerald-400 text-emerald-950 shadow-md shadow-emerald-400/40"
             : "text-slate-500 hover:text-slate-800",
         )}
       >
-        <PieChartIcon className="size-3.5" />
-        Pie
+        <PieChartIcon className="size-4" />
       </button>
     </div>
   )
@@ -611,27 +615,27 @@ export function DealersByRevenueCharts({
     metric === "capacity" ? capacityChartConfig : metric === "quotations" ? quotationsChartConfig : revenueChartConfig
 
   return (
-    <div className="space-y-3">
-      <Tabs value={metric} onValueChange={(value) => setMetric(value as ChartMetric)}>
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-          <TabsList className="h-10 w-full max-w-md rounded-full bg-cyan-50/80 p-1">
+    <div className="space-y-2">
+      <Tabs value={metric} onValueChange={(value) => setMetric(value as ChartMetric)} className="gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <TabsList className="h-8 w-auto rounded-full bg-cyan-50/80 p-0.5">
             <MetricTab value="capacity" icon={Zap} label="kW" />
             <MetricTab value="revenue" icon={IndianRupee} label="Revenue" />
             <MetricTab value="quotations" icon={Users} label="Quotations" />
           </TabsList>
-          <div className="flex flex-wrap items-center gap-2">
-            <ShapeSwitch value={shape} onChange={setShape} />
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-gradient-to-r from-emerald-50 to-lime-50 px-3 py-1.5 shadow-sm">
+          <ShapeSwitch value={shape} onChange={setShape} />
+          <div className="flex min-w-0 flex-1 items-center">
+            <div className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-emerald-200 bg-gradient-to-r from-emerald-50 to-lime-50 px-2.5 py-1 shadow-sm">
               <span className="rounded-full bg-emerald-400 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-950">
                 Max
               </span>
-              <span className="text-sm font-semibold text-slate-800">{leader.name}</span>
-              <span className="text-sm font-bold tabular-nums text-emerald-600">{formatLeader}</span>
+              <span className="truncate text-xs font-semibold text-slate-800">{leader.name}</span>
+              <span className="shrink-0 text-xs font-bold tabular-nums text-emerald-600">{formatLeader}</span>
             </div>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-cyan-100 bg-gradient-to-b from-cyan-50/50 via-white to-emerald-50/40 p-2 shadow-inner sm:p-3">
+        <div className="rounded-2xl border border-cyan-100 bg-gradient-to-b from-cyan-50/50 via-white to-emerald-50/40 p-1.5 shadow-inner sm:p-2">
           <TabsContent value={metric} className="mt-0">
             {shape === "pie" ? (
               <DealerPieChart

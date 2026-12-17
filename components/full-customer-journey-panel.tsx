@@ -16,7 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { ChevronDown, ChevronRight, Filter, Phone, Route, Search, Share2 } from "lucide-react"
+import { Check, ChevronDown, ChevronRight, Clock3, FileText, Filter, Loader2, Phone, Route, Search, Share2 } from "lucide-react"
 import { formatYmdLocal } from "@/lib/calling-report-date-range"
 import { formatPersonName } from "@/lib/name-display"
 import { cn } from "@/lib/utils"
@@ -59,27 +59,7 @@ import { IncrementalListSentinel } from "@/components/incremental-list-sentinel"
 const JOURNEY_LIST_BATCH_SIZE = 20
 
 const JOURNEY_CARD_DEFAULT =
-  "rounded-2xl border-teal-200/80 bg-gradient-to-b from-white via-cyan-50/30 to-teal-50/50 shadow-sm overflow-hidden"
-
-function statusBadgeClass(status: JourneyStageStatus) {
-  if (status === "completed") {
-    return "border border-emerald-300/80 bg-gradient-to-r from-emerald-100 to-teal-50 text-emerald-800"
-  }
-  if (status === "in_progress") {
-    return "border border-amber-300/80 bg-gradient-to-r from-amber-100 to-orange-50 text-amber-900"
-  }
-  return "border border-slate-200 bg-slate-50 text-slate-500"
-}
-
-function stageShellClass(status: JourneyStageStatus) {
-  if (status === "completed") {
-    return "border-emerald-200/80 bg-gradient-to-b from-white to-emerald-50/70 shadow-[0_0_12px_-4px_rgba(16,185,129,0.35)]"
-  }
-  if (status === "in_progress") {
-    return "border-amber-200/80 bg-gradient-to-b from-white to-amber-50/70 shadow-[0_0_12px_-4px_rgba(245,158,11,0.3)]"
-  }
-  return "border-slate-200/70 bg-white/80"
-}
+  "gap-0 py-0 rounded-2xl border-teal-200/80 bg-gradient-to-b from-white via-cyan-50/30 to-teal-50/50 shadow-sm overflow-hidden"
 
 function sourceBadgeForRow(row: FullCustomerJourneyRow) {
   if (!rowHasCallingData(row)) {
@@ -114,6 +94,95 @@ const STAGE_ORDER: FullJourneyStageKey[] = [
   "metering",
   "finalConfirmation",
 ]
+
+const GENERIC_STAGE_TEXT = new Set(["pending", "completed", "approved", "complete", "done", "in progress"])
+
+const initialsOf = (name: string) => {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return "?"
+  return ((parts[0][0] || "") + (parts.length > 1 ? parts[parts.length - 1][0] || "" : "")).toUpperCase()
+}
+
+/** Horizontal stepper: one node per stage, joined by a progress line. */
+function JourneyStepper({ row }: { row: FullCustomerJourneyRow }) {
+  return (
+    <ol className="grid grid-cols-4 gap-x-1 gap-y-2.5 sm:grid-cols-7 sm:gap-x-0">
+      {STAGE_ORDER.map((key, index) => {
+        const status = row.stages[key]
+        const nextDone = index < STAGE_ORDER.length - 1 && row.stages[STAGE_ORDER[index + 1]] !== "pending"
+        const text = fullJourneyStageBadgeText(row, key)
+        const showText = !GENERIC_STAGE_TEXT.has(text.trim().toLowerCase())
+        const date = row.stageDates[key]
+        return (
+          <li key={key} className="relative flex min-w-0 flex-col items-center gap-1 text-center">
+            {index < STAGE_ORDER.length - 1 ? (
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute left-1/2 top-3 hidden h-0.5 w-full -translate-y-1/2 rounded-full sm:block",
+                  status === "completed" && nextDone
+                    ? "bg-gradient-to-r from-emerald-400 to-emerald-300"
+                    : status === "completed"
+                      ? "bg-gradient-to-r from-emerald-300 to-slate-200"
+                      : "bg-slate-200",
+                )}
+              />
+            ) : null}
+            <span
+              title={text}
+              className={cn(
+                "relative z-10 flex size-6 items-center justify-center rounded-full border-2 transition-transform group-hover/row:scale-110",
+                status === "completed" &&
+                  "border-emerald-500 bg-gradient-to-br from-emerald-400 to-emerald-600 text-white shadow-md shadow-emerald-300/60",
+                status === "in_progress" &&
+                  "border-amber-400 bg-gradient-to-br from-amber-100 to-amber-50 text-amber-700 shadow-md shadow-amber-200/70",
+                status === "pending" && "border-slate-200 bg-white text-slate-400",
+              )}
+            >
+              {status === "completed" ? (
+                <Check className="size-3.5" strokeWidth={3.2} />
+              ) : status === "in_progress" ? (
+                <Loader2 className="size-3" strokeWidth={2.6} />
+              ) : (
+                <Clock3 className="size-3" strokeWidth={2.2} />
+              )}
+            </span>
+            <span
+              className={cn(
+                "text-[10px] font-semibold leading-tight",
+                status === "pending" ? "text-slate-500" : "text-slate-800",
+              )}
+            >
+              {FULL_JOURNEY_STAGE_LABELS[key]}
+            </span>
+            {showText ? (
+              <span
+                title={text}
+                className="max-w-full truncate rounded-full border border-emerald-200 bg-emerald-50 px-1.5 text-[10px] font-medium text-emerald-800"
+              >
+                {text}
+              </span>
+            ) : null}
+            {date ? (
+              <span
+                className="text-[9.5px] leading-tight text-muted-foreground"
+                title={new Date(date).toLocaleString()}
+              >
+                {formatJourneyStageDateTime(date)
+                  .split(", ")
+                  .map((part, i) => (
+                    <span key={i} className={cn("block", i === 1 && "text-slate-400")}>
+                      {part}
+                    </span>
+                  ))}
+              </span>
+            ) : null}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
 
 function JourneyTimeline({ row }: { row: FullCustomerJourneyRow }) {
   const events = useMemo(() => timelineForFullJourneyRow(row), [row])
@@ -391,91 +460,92 @@ export function FullCustomerJourneyPanel({
 
   return (
     <Card className={cn(JOURNEY_CARD_DEFAULT, className)}>
-      <CardHeader className="space-y-3 p-3 sm:p-6 pb-3">
-        <div className="flex items-start gap-2.5 sm:gap-3">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl border border-teal-200 bg-gradient-to-br from-teal-100 via-cyan-50 to-sky-100 flex items-center justify-center shrink-0 shadow-[0_0_14px_-4px_rgba(20,184,166,0.55)]">
-            <Route className="w-4 h-4 sm:w-5 sm:h-5 text-teal-700" />
+      <div className="h-1.5 w-full bg-gradient-to-r from-teal-400 via-cyan-400 to-fuchsia-400" />
+      <CardHeader className="space-y-0 p-3 pb-2.5 sm:px-5 sm:pb-3 sm:pt-3">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex min-w-0 items-center gap-3 xl:max-w-[22rem]">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-400 to-cyan-600 text-white shadow-lg shadow-teal-300/50">
+            <Route className="size-5" />
           </div>
           <div className="min-w-0">
-            <CardTitle className="text-base sm:text-lg text-teal-950">{title}</CardTitle>
-            <CardDescription className="mt-0.5 text-xs sm:text-sm text-teal-900/70 line-clamp-2 sm:line-clamp-none">
-              {description}
-            </CardDescription>
+            <CardTitle className="text-base text-teal-950 sm:text-lg">{title}</CardTitle>
+            <CardDescription className="mt-0.5 text-[11px] leading-snug text-teal-900/70 sm:text-xs">{description}</CardDescription>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2">
-          <div className="rounded-xl border border-teal-200/80 bg-gradient-to-b from-white to-teal-50/70 px-2.5 sm:px-3 py-2 shadow-sm">
-            <p className="text-[10px] uppercase tracking-wide text-teal-800/70">All</p>
-            <p className="text-base sm:text-lg font-semibold tabular-nums text-teal-950">{sourceCounts.all}</p>
-          </div>
-          <div className="rounded-xl border border-fuchsia-200/80 bg-gradient-to-b from-white to-fuchsia-50/70 px-2.5 sm:px-3 py-2 shadow-[0_0_14px_-6px_rgba(217,70,239,0.45)]">
-            <p className="text-[10px] uppercase tracking-wide text-fuchsia-800/70 flex items-center gap-1">
-              <Share2 className="w-3 h-3 shrink-0" />
-              <span className="truncate">Social</span>
-            </p>
-            <p className="text-base sm:text-lg font-semibold tabular-nums text-fuchsia-950">{sourceCounts.social}</p>
-          </div>
-          <div className="rounded-xl border border-cyan-200/80 bg-gradient-to-b from-white to-cyan-50/70 px-2.5 sm:px-3 py-2 shadow-[0_0_14px_-6px_rgba(6,182,212,0.4)]">
-            <p className="text-[10px] uppercase tracking-wide text-cyan-800/70 flex items-center gap-1">
-              <Phone className="w-3 h-3 shrink-0" />
-              <span className="truncate">Calling</span>
-            </p>
-            <p className="text-base sm:text-lg font-semibold tabular-nums text-cyan-950">{sourceCounts.calling}</p>
-          </div>
-          <div className="rounded-xl border border-sky-200/80 bg-gradient-to-b from-white to-sky-50/70 px-2.5 sm:px-3 py-2 shadow-sm">
-            <p className="text-[10px] uppercase tracking-wide text-sky-800/70 truncate">Quotation</p>
-            <p className="text-base sm:text-lg font-semibold tabular-nums text-sky-950">{sourceCounts.quotationOnly}</p>
-          </div>
+        <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-4 xl:max-w-[44rem]">
+          {(
+            [
+              {
+                key: "all",
+                filter: "all",
+                label: "All journeys",
+                count: sourceCounts.all,
+                Icon: Route,
+                idle: "border-teal-200/80 from-white to-teal-50/70 text-teal-950",
+                active: "border-teal-400 ring-2 ring-teal-300/60 from-teal-50 to-cyan-100/70 text-teal-950",
+                disc: "from-teal-400 to-teal-600 shadow-teal-300/50",
+              },
+              {
+                key: "social",
+                filter: "social",
+                label: "Social media",
+                count: sourceCounts.social,
+                Icon: Share2,
+                idle: "border-fuchsia-200/80 from-white to-fuchsia-50/70 text-fuchsia-950",
+                active: "border-fuchsia-400 ring-2 ring-fuchsia-300/60 from-fuchsia-50 to-violet-100/70 text-fuchsia-950",
+                disc: "from-fuchsia-400 to-violet-600 shadow-fuchsia-300/50",
+              },
+              {
+                key: "calling",
+                filter: "normal",
+                label: "Calling data",
+                count: sourceCounts.calling,
+                Icon: Phone,
+                idle: "border-cyan-200/80 from-white to-cyan-50/70 text-cyan-950",
+                active: "border-cyan-400 ring-2 ring-cyan-300/60 from-cyan-50 to-sky-100/70 text-cyan-950",
+                disc: "from-cyan-400 to-sky-600 shadow-cyan-300/50",
+              },
+              {
+                key: "quotation",
+                filter: "not_calling_data",
+                label: "Direct quotation",
+                count: sourceCounts.quotationOnly,
+                Icon: FileText,
+                idle: "border-sky-200/80 from-white to-sky-50/70 text-sky-950",
+                active: "border-sky-400 ring-2 ring-sky-300/60 from-sky-50 to-indigo-100/70 text-sky-950",
+                disc: "from-sky-400 to-indigo-600 shadow-sky-300/50",
+              },
+            ] as const
+          ).map((tile) => {
+            const selected = callingSourceFilter === tile.filter
+            return (
+              <button
+                key={tile.key}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setCallingSourceFilter(selected && tile.filter !== "all" ? "all" : (tile.filter as JourneyCallingSourceFilter))}
+                className={cn(
+                  "flex items-center gap-2 rounded-xl border bg-gradient-to-br px-2.5 py-1.5 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md",
+                  selected ? tile.active : tile.idle,
+                )}
+              >
+                <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-white shadow-md", tile.disc)}>
+                  <tile.Icon className="size-3.5" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-lg font-bold leading-none tabular-nums">{tile.count.toLocaleString("en-IN")}</span>
+                  <span className="mt-0.5 block truncate text-[10.5px] font-medium opacity-75">{tile.label}</span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
         </div>
       </CardHeader>
-      <CardContent className="p-3 sm:p-6 pt-0">
-        <div className="space-y-3 mb-3">
-          <div className="grid grid-cols-3 gap-1 sm:flex sm:flex-wrap sm:gap-1.5 rounded-xl border border-teal-100 bg-gradient-to-r from-teal-50/70 via-white to-fuchsia-50/60 p-1 shadow-sm">
-            {(
-              [
-                {
-                  key: "all" as const,
-                  label: `All (${sourceCounts.all})`,
-                  shortLabel: `All (${sourceCounts.all})`,
-                  activeClass: "border-teal-200 bg-gradient-to-r from-teal-100 to-cyan-50 text-teal-900",
-                },
-                {
-                  key: "social" as const,
-                  label: `Social Media (${sourceCounts.social})`,
-                  shortLabel: `Social (${sourceCounts.social})`,
-                  activeClass:
-                    "border-fuchsia-300 bg-gradient-to-r from-fuchsia-100 to-violet-50 text-fuchsia-900 shadow-[0_0_12px_-4px_rgba(217,70,239,0.5)]",
-                },
-                {
-                  key: "normal" as const,
-                  label: `Calling data (${sourceCounts.calling})`,
-                  shortLabel: `Calling (${sourceCounts.calling})`,
-                  activeClass:
-                    "border-cyan-300 bg-gradient-to-r from-cyan-100 to-sky-50 text-cyan-900 shadow-[0_0_12px_-4px_rgba(6,182,212,0.45)]",
-                },
-              ] as const
-            ).map((item) => (
-              <Button
-                key={item.key}
-                type="button"
-                size="sm"
-                variant="ghost"
-                className={cn(
-                  "h-10 sm:h-8 px-1.5 sm:px-3 text-[11px] sm:text-xs text-slate-600 hover:bg-white/80 justify-center",
-                  callingSourceFilter === item.key && `border shadow-sm hover:opacity-95 ${item.activeClass}`,
-                )}
-                onClick={() => setCallingSourceFilter(item.key)}
-              >
-                {item.key === "social" ? <Share2 className="w-3.5 h-3.5 mr-0.5 sm:mr-1 shrink-0" /> : null}
-                {item.key === "normal" ? <Phone className="w-3.5 h-3.5 mr-0.5 sm:mr-1 shrink-0" /> : null}
-                <span className="sm:hidden truncate">{item.shortLabel}</span>
-                <span className="hidden sm:inline">{item.label}</span>
-              </Button>
-            ))}
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-2">
+      <CardContent className="p-3 pt-0 sm:px-5 sm:pb-4 sm:pt-0">
+        <div className="mb-2.5 space-y-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-teal-500/80" />
               <Input
@@ -555,7 +625,7 @@ export function FullCustomerJourneyPanel({
                       ? "Calling data"
                       : callingSourceFilter === "calling_data"
                         ? "Calling Data"
-                        : "Not Calling Data"}
+                        : "Direct quotation"}
                 </Badge>
               ) : null}
               {connectionFilter !== "all" ? (
@@ -742,7 +812,7 @@ export function FullCustomerJourneyPanel({
             ) : null}
           </div>
         ) : (
-          <div ref={scrollRootRef} className={`${maxHeightClassName} overflow-y-auto space-y-2.5 pr-1`}>
+          <div ref={scrollRootRef} className={`${maxHeightClassName} overflow-y-auto space-y-2 pr-1`}>
             {isLoading ? (
               <p className="text-xs text-teal-800/70">Updating journey data…</p>
             ) : null}
@@ -765,93 +835,96 @@ export function FullCustomerJourneyPanel({
               const SourceIcon = source.Icon
               const isSocial = source.label === "Social Media"
               const isCalling = source.label === "Calling data"
+              const doneCount = STAGE_ORDER.filter((key) => row.stages[key] === "completed").length
 
               return (
                 <div
                   key={row.id}
                   className={cn(
-                    "rounded-2xl border px-2.5 sm:px-3 py-2.5 space-y-2.5 shadow-sm transition-colors",
+                    "group/row rounded-2xl border border-l-4 bg-gradient-to-r px-3 py-2.5 shadow-sm transition-all hover:-translate-y-px hover:shadow-md",
                     isSocial
-                      ? "border-fuchsia-200/80 border-l-4 border-l-fuchsia-400 bg-gradient-to-r from-fuchsia-50/80 via-white to-violet-50/40"
+                      ? "border-fuchsia-200/80 border-l-fuchsia-400 from-fuchsia-50/80 via-white to-violet-50/40"
                       : isCalling
-                        ? "border-cyan-200/80 border-l-4 border-l-cyan-400 bg-gradient-to-r from-cyan-50/80 via-white to-sky-50/40"
-                        : "border-sky-200/80 border-l-4 border-l-sky-400 bg-gradient-to-r from-sky-50/70 via-white to-teal-50/30",
+                        ? "border-cyan-200/80 border-l-cyan-400 from-cyan-50/80 via-white to-sky-50/40"
+                        : "border-sky-200/80 border-l-sky-400 from-sky-50/70 via-white to-teal-50/30",
                   )}
                 >
-                  <button
-                    type="button"
-                    className="w-full text-left flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
-                    onClick={() => setExpandedId(expanded ? null : row.id)}
-                  >
-                    <div className="flex items-start gap-2 min-w-0">
-                      {expanded ? (
-                        <ChevronDown className="w-4 h-4 mt-0.5 shrink-0 text-teal-600" />
-                      ) : (
-                        <ChevronRight className="w-4 h-4 mt-0.5 shrink-0 text-teal-600/70" />
-                      )}
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold truncate text-slate-900">{row.customerName}</p>
-                        <p className="text-xs text-muted-foreground truncate">
+                  <div className="grid gap-x-4 gap-y-2.5 lg:grid-cols-[minmax(0,14.5rem)_minmax(0,1fr)] lg:items-center">
+                    <button
+                      type="button"
+                      className="flex min-w-0 items-center gap-2.5 text-left"
+                      onClick={() => setExpandedId(expanded ? null : row.id)}
+                      aria-expanded={expanded}
+                    >
+                      <span
+                        className={cn(
+                          "flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br text-xs font-bold text-white shadow-md",
+                          isSocial
+                            ? "from-fuchsia-400 to-violet-600 shadow-fuchsia-300/50"
+                            : isCalling
+                              ? "from-cyan-400 to-sky-600 shadow-cyan-300/50"
+                              : "from-sky-400 to-indigo-600 shadow-sky-300/50",
+                        )}
+                      >
+                        {initialsOf(row.customerName)}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1 text-sm font-semibold text-slate-900">
+                          <span className="truncate">{row.customerName}</span>
+                          {expanded ? (
+                            <ChevronDown className="size-3.5 shrink-0 text-teal-600" />
+                          ) : (
+                            <ChevronRight className="size-3.5 shrink-0 text-teal-600/70" />
+                          )}
+                        </span>
+                        <span className="block truncate text-[11px] text-muted-foreground">
                           {row.customerMobile || "No mobile"}
                           {row.quotationId ? ` • ${row.quotationId}` : ""}
                           {row.leadId ? ` • Lead ${row.leadId}` : ""}
-                        </p>
-                        {showDealerDetails ? (
-                          <p className="text-xs text-muted-foreground">
-                            Dealer: {dealerName} • {dealerMobile}
-                          </p>
-                        ) : null}
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                      <Badge variant="outline" className={cn("text-xs gap-1", source.className)}>
-                        <SourceIcon className="w-3 h-3" />
-                        {source.label}
-                      </Badge>
-                      {row.fileLoginLabel ? (
-                        <Badge variant="outline" className="text-xs border-amber-200 bg-amber-50 text-amber-900">
-                          File login: {row.fileLoginLabel}
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="text-xs border-slate-200 bg-slate-50 text-slate-600">
-                          Calling
-                        </Badge>
-                      )}
-                      <Badge variant="outline" className="text-xs border-violet-200 bg-violet-50 text-violet-800">
-                        {row.holdHolder}
-                      </Badge>
-                      <Badge
-                        variant="outline"
-                        className="text-xs border-emerald-300 bg-gradient-to-r from-emerald-100 to-teal-50 text-emerald-800"
-                      >
-                        {row.holdLabel}
-                      </Badge>
-                    </div>
-                  </button>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-1.5 sm:gap-2">
-                    {STAGE_ORDER.map((key) => (
-                      <div
-                        key={key}
-                        className={cn(
-                          "rounded-xl border px-1.5 sm:px-2 py-1.5 flex flex-col gap-1 min-w-0",
-                          stageShellClass(row.stages[key]),
-                        )}
-                      >
-                        <span className="text-[10px] text-muted-foreground leading-tight">
-                          {FULL_JOURNEY_STAGE_LABELS[key]}
                         </span>
-                        <Badge className={cn("text-[10px] w-fit max-w-full whitespace-normal text-left leading-tight", statusBadgeClass(row.stages[key]))}>
-                          {fullJourneyStageBadgeText(row, key)}
+                        {showDealerDetails ? (
+                          <span className="block truncate text-[11px] text-muted-foreground">
+                            <span className="font-medium text-slate-700">{dealerName}</span> • {dealerMobile}
+                          </span>
+                        ) : null}
+                      </span>
+                    </button>
+
+                    <div className="min-w-0 space-y-2">
+                      <div className="flex flex-wrap items-center gap-1 lg:justify-end">
+                        <Badge variant="outline" className={cn("gap-1 px-1.5 py-0 text-[11px]", source.className)}>
+                          <SourceIcon className="size-3" />
+                          {source.label}
+                        </Badge>
+                        {row.fileLoginLabel ? (
+                          <Badge variant="outline" className="border-amber-200 bg-amber-50 px-1.5 py-0 text-[11px] text-amber-900">
+                            File login: {row.fileLoginLabel}
+                          </Badge>
+                        ) : null}
+                        <Badge variant="outline" className="border-violet-200 bg-violet-50 px-1.5 py-0 text-[11px] text-violet-800">
+                          {row.holdHolder}
+                        </Badge>
+                        <Badge
+                          variant="outline"
+                          className="border-emerald-300 bg-gradient-to-r from-emerald-100 to-teal-50 px-1.5 py-0 text-[11px] text-emerald-800"
+                        >
+                          {row.holdLabel}
                         </Badge>
                         <span
-                          className="text-[10px] text-muted-foreground leading-snug break-words"
-                          title={row.stageDates[key] ? new Date(row.stageDates[key]!).toLocaleString() : undefined}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-1.5 text-[11px] font-semibold tabular-nums text-slate-700"
+                          title="Journey stages completed"
                         >
-                          {formatJourneyStageDateTime(row.stageDates[key])}
+                          <span className="h-1.5 w-8 overflow-hidden rounded-full bg-slate-200">
+                            <span
+                              className="block h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-500"
+                              style={{ width: `${(doneCount / STAGE_ORDER.length) * 100}%` }}
+                            />
+                          </span>
+                          {doneCount}/{STAGE_ORDER.length}
                         </span>
                       </div>
-                    ))}
+                      <JourneyStepper row={row} />
+                    </div>
                   </div>
 
                   {expanded ? (

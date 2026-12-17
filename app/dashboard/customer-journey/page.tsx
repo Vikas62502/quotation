@@ -12,6 +12,7 @@ import type { JourneyCallingAction } from "@/lib/full-customer-journey"
 import { normalizeJourneyCallingActions } from "@/lib/journey-calling-actions"
 import { readDealerCallingActions } from "@/lib/dealer-calling-action-history"
 import { isQuotationAdminAccess } from "@/lib/admin-access"
+import { Route } from "lucide-react"
 import { DealerPageHero } from "@/components/dealer-page-hero"
 import { DEALER_PANEL_TONES, DEALER_PORTAL_PAGE_BG } from "@/lib/dealer-portal-ui"
 
@@ -180,9 +181,10 @@ export default function CustomerJourneyPage() {
   return (
     <div className={DEALER_PORTAL_PAGE_BG}>
       <DashboardNav />
-      <main className="container mx-auto px-3 sm:px-4 py-4 sm:py-8">
+      <main className="container mx-auto px-3 py-3 sm:px-4 sm:py-4">
         <DealerPageHero
           tone="teal"
+          icon={Route}
           title="Customer Journey"
           description="Approved quotations only. Calling Data → Calling Action → Quotation → Final Confirmation"
         />

@@ -21,7 +21,7 @@ import { ProductSelectionForm } from "@/components/product-selection-form"
 import { QuotationConfirmation } from "@/components/quotation-confirmation"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Check } from "lucide-react"
+import { Check, FileText } from "lucide-react"
 import { normalizeMobileForMatch } from "@/lib/quotation-api-payload"
 
 const steps = [
@@ -263,10 +263,11 @@ function NewQuotationPageContent() {
     <div className={DEALER_PORTAL_PAGE_BG}>
       <DashboardNav />
 
-      <main className="container mx-auto px-4 py-8">
+      <main className="container mx-auto px-3 py-3 sm:px-4 sm:py-4">
         <div className="max-w-4xl mx-auto">
           <DealerPageHero
             tone="orange"
+            icon={FileText}
             title={reviseQuotationId ? "Revise Quotation" : "New Quotation"}
             description={
               reviseQuotationId

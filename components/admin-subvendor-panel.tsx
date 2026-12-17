@@ -1,6 +1,8 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useIncrementalList } from "@/hooks/use-incremental-list"
+import { IncrementalListSentinel } from "@/components/incremental-list-sentinel"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -26,7 +28,24 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command"
-import { Search, Plus, Pencil, Trash2, Building2, UserPlus, Truck, Check, ChevronsUpDown, Download, Upload, FileText, X } from "lucide-react"
+import {
+  Search,
+  Plus,
+  Pencil,
+  Trash2,
+  Building2,
+  UserPlus,
+  Truck,
+  Check,
+  ChevronsUpDown,
+  Download,
+  Upload,
+  FileText,
+  X,
+  IndianRupee,
+  Percent,
+  Wallet,
+} from "lucide-react"
 import type { Quotation } from "@/lib/quotation-context"
 import { keepCurrentQuotationsOnly } from "@/lib/quotation-current"
 import { summarizeQuotationPayment } from "@/lib/dealer-payment-summary"
@@ -118,6 +137,80 @@ import {
 function formatLedgerInr(amount: number) {
   return `₹${Math.round(amount || 0).toLocaleString("en-IN")}`
 }
+
+function LeaserMetric({
+  label,
+  value,
+  hint,
+  valueClassName,
+  className,
+  asButton,
+  onClick,
+  hideLabel = false,
+}: {
+  label: string
+  value: ReactNode
+  hint?: ReactNode
+  valueClassName?: string
+  className?: string
+  asButton?: boolean
+  onClick?: () => void
+  hideLabel?: boolean
+}) {
+  const body = (
+    <>
+      {hideLabel ? (
+        <span className="sr-only">{label}</span>
+      ) : (
+        <p className="truncate text-[9px] font-semibold uppercase tracking-wide text-muted-foreground" title={label}>
+          {label}
+        </p>
+      )}
+      <p
+        className={cn(
+          "truncate whitespace-nowrap text-[12px] font-semibold leading-tight tabular-nums tracking-tight sm:text-[13px]",
+          !hideLabel && "mt-0.5",
+          valueClassName,
+        )}
+      >
+        {value}
+      </p>
+      {hint ? (
+        <p
+          className="mt-0.5 truncate text-[10px] leading-snug text-muted-foreground"
+          title={typeof hint === "string" ? hint : undefined}
+        >
+          {hint}
+        </p>
+      ) : null}
+    </>
+  )
+  if (asButton) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className={cn(
+          "min-w-0 overflow-hidden rounded-md px-1 py-0.5 text-left transition-colors hover:bg-violet-50/90",
+          className,
+        )}
+      >
+        {body}
+      </button>
+    )
+  }
+  return <div className={cn("min-w-0 overflow-hidden", className)}>{body}</div>
+}
+
+const LEASER_OUTSIDE_GRID =
+  "grid-cols-[minmax(14rem,16rem)_repeat(10,minmax(6.75rem,1fr))_minmax(6.75rem,7.25rem)]"
+const LEASER_INSIDE_GRID =
+  "grid-cols-[minmax(14rem,16rem)_repeat(8,minmax(6.75rem,1fr))_minmax(6.75rem,7.25rem)]"
+const LEASER_STICKY_VENDOR =
+  "sticky left-0 z-[12] bg-white shadow-[8px_0_14px_-10px_rgba(15,23,42,0.28)]"
+const LEASER_STICKY_ACTIONS =
+  "sticky right-0 z-[12] bg-white pl-2 pr-1 shadow-[-10px_0_16px_-12px_rgba(15,23,42,0.3)]"
+
 
 function formatLedgerSystemSize(kw: number) {
   if (!Number.isFinite(kw) || kw <= 0) return "—"
@@ -1309,19 +1402,32 @@ export function AdminSubvendorPanel({
       ) : embedded && lockKind === "office_inside" ? (
         <div className="space-y-3">{insideVendorBody}</div>
       ) : (
-    <Card className={embedded ? "border-0 shadow-none py-0" : "rounded-2xl border-orange-200/80 bg-gradient-to-b from-white to-orange-50/45 shadow-sm overflow-hidden"}>
-              {embedded ? null : (
-      <CardHeader>
-        <div>
-          <CardTitle>Subvendors</CardTitle>
-            <p className="text-sm text-muted-foreground mt-1">
-              Dealer Office records are selected from dealers, then maintained in the customer ledger.
-              Vendor Outside records use basic registration.
-            </p>
-        </div>
-      </CardHeader>
-              )}
-      <CardContent className={embedded ? "p-0" : undefined}>
+    <Card
+      className={
+        embedded
+          ? "gap-0 border-0 py-0 shadow-none"
+          : "gap-0 overflow-hidden rounded-2xl border-indigo-200/80 bg-gradient-to-b from-white to-indigo-50/40 py-0 shadow-sm"
+      }
+    >
+      {embedded ? null : (
+        <>
+          <div className="h-1.5 w-full bg-gradient-to-r from-indigo-400 via-violet-400 to-orange-300" />
+          <CardHeader className="space-y-0 p-3 sm:px-5 sm:pt-3 sm:pb-2">
+            <div className="flex items-start gap-2.5">
+              <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
+                <Building2 className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <CardTitle className="text-base text-indigo-950 sm:text-lg">Subvendors</CardTitle>
+                <p className="mt-0.5 text-[11px] text-indigo-900/65 sm:text-xs">
+                  Dealer Office from dealers + ledger · Vendor Outside basic registration
+                </p>
+              </div>
+            </div>
+          </CardHeader>
+        </>
+      )}
+      <CardContent className={embedded ? "p-0" : "p-3 pt-0 sm:px-5 sm:pb-4"}>
         <Tabs
           value={kind}
           onValueChange={(value) => {
@@ -1329,40 +1435,32 @@ export function AdminSubvendorPanel({
             setKind(value === "office_outside" ? "office_outside" : "office_inside")
             if (!onSearchChange) setSearch("")
           }}
-          className="space-y-4"
+          className="space-y-2.5"
         >
-          <TabsList className="grid h-auto w-full grid-cols-1 sm:grid-cols-2 gap-2 bg-transparent p-0">
+          <TabsList className="flex h-auto w-full flex-wrap gap-0.5 rounded-xl border border-indigo-200/70 bg-gradient-to-r from-indigo-50/90 via-violet-50/60 to-orange-50/40 p-0.5">
             <TabsTrigger
               value="office_inside"
-              className="h-auto items-start justify-start gap-3 rounded-xl border border-border/70 bg-muted/20 px-4 py-3 text-left whitespace-normal data-[state=active]:border-primary data-[state=active]:bg-background data-[state=active]:shadow-sm"
+              className="h-8 flex-1 gap-1.5 rounded-lg border border-transparent px-2.5 text-[11px] font-semibold text-indigo-900/75 data-[state=active]:border-indigo-200 data-[state=active]:bg-indigo-100 data-[state=active]:text-indigo-950 data-[state=active]:shadow-sm sm:text-xs"
             >
-              <Building2 className="mt-0.5 h-4 w-4 shrink-0" />
-              <span className="min-w-0">
-                <span className="block text-sm font-semibold text-foreground">
-                  Dealer Office ({insideRows.length})
-                </span>
-                <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
-                  Select dealers, then maintain the customer ledger
-                </span>
+              <Building2 className="size-3.5 shrink-0" />
+              <span className="truncate">Dealer Office</span>
+              <span className="inline-flex min-w-5 items-center justify-center rounded-md bg-white/80 px-1 text-[10px] font-bold tabular-nums text-indigo-800">
+                {insideRows.length}
               </span>
             </TabsTrigger>
             <TabsTrigger
               value="office_outside"
-              className="h-auto items-start justify-start gap-3 rounded-xl border border-border/70 bg-muted/20 px-4 py-3 text-left whitespace-normal data-[state=active]:border-primary data-[state=active]:bg-background data-[state=active]:shadow-sm"
+              className="h-8 flex-1 gap-1.5 rounded-lg border border-transparent px-2.5 text-[11px] font-semibold text-indigo-900/75 data-[state=active]:border-indigo-200 data-[state=active]:bg-indigo-100 data-[state=active]:text-indigo-950 data-[state=active]:shadow-sm sm:text-xs"
             >
-              <UserPlus className="mt-0.5 h-4 w-4 shrink-0" />
-              <span className="min-w-0">
-                <span className="block text-sm font-semibold text-foreground">
-                  Vendor Outside ({outsideRows.length})
-                </span>
-                <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
-                  Basic registration for external vendors
-                </span>
+              <Truck className="size-3.5 shrink-0" />
+              <span className="truncate">Vendor Outside</span>
+              <span className="inline-flex min-w-5 items-center justify-center rounded-md bg-white/80 px-1 text-[10px] font-bold tabular-nums text-indigo-800">
+                {outsideRows.length}
               </span>
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="office_inside" className="space-y-4">
+          <TabsContent value="office_inside" className="mt-0 space-y-2.5">
             <VendorToolbar
               search={search}
               onSearch={setSearch}
@@ -1404,7 +1502,7 @@ export function AdminSubvendorPanel({
             ) : null}
           </TabsContent>
 
-          <TabsContent value="office_outside" className="space-y-4">
+          <TabsContent value="office_outside" className="mt-0 space-y-2.5">
             {outsideVendorBody}
           </TabsContent>
         </Tabs>
@@ -1413,24 +1511,31 @@ export function AdminSubvendorPanel({
       )}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>
-              {kind === "office_inside"
-                ? editingId
-                  ? "Edit Dealer Office"
-                  : "Select dealer"
-                : editingId
-                  ? "Edit Vendor Outside"
-                  : "Register vendor"}
-            </DialogTitle>
-            <DialogDescription>
-              {kind === "office_inside"
-                ? "Choose a dealer from Users. Their name and contact details come from the dealer profile."
-                : "Enter basic registration details for a vendor who works outside the office."}
-            </DialogDescription>
+        <DialogContent className="flex max-h-[85vh] max-w-lg flex-col gap-0 overflow-hidden border-indigo-200/80 p-0 sm:max-w-lg [&_[data-slot=dialog-close]]:top-3 [&_[data-slot=dialog-close]]:right-3 [&_[data-slot=dialog-close]]:text-white [&_[data-slot=dialog-close]]:opacity-90">
+          <DialogHeader className="shrink-0 space-y-0 border-b border-indigo-100/80 bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-3 pr-12 text-left text-white">
+            <div className="flex items-start gap-2.5">
+              <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/15">
+                {editingId ? <Pencil className="size-4" /> : <Plus className="size-4" />}
+              </span>
+              <div className="min-w-0">
+                <DialogTitle className="text-sm font-semibold tracking-tight text-white sm:text-base">
+                  {kind === "office_inside"
+                    ? editingId
+                      ? "Edit Dealer Office"
+                      : "Select dealer"
+                    : editingId
+                      ? "Edit Vendor Outside"
+                      : "Register vendor"}
+                </DialogTitle>
+                <DialogDescription className="mt-0.5 text-[11px] text-indigo-50/90">
+                  {kind === "office_inside"
+                    ? "Choose a dealer from Users. Name and contact come from the dealer profile."
+                    : "Basic registration for a vendor outside the office."}
+                </DialogDescription>
+              </div>
+            </div>
           </DialogHeader>
-          <div className="space-y-3">
+          <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain bg-gradient-to-b from-indigo-50/30 via-white to-violet-50/20 p-3 sm:p-4">
             {kind === "office_inside" ? (
               <div>
                 <Label>Dealer *</Label>
@@ -1543,14 +1648,31 @@ export function AdminSubvendorPanel({
               </div>
             </div>
             <div>
-              <Label>Notes</Label>
+              <Label className="text-xs">Notes</Label>
               <Textarea
-                rows={3}
+                rows={2}
                 value={form.notes}
                 onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
               />
             </div>
-            <Button className="w-full" onClick={() => void save()} disabled={!canSave || savingVendor}>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-indigo-100 bg-white px-3 py-2.5 sm:px-4">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 border-indigo-200 text-indigo-900"
+              onClick={() => setDialogOpen(false)}
+            >
+              <X className="mr-1 size-3.5" />
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              className="h-8 gap-1.5 bg-indigo-700 text-white hover:bg-indigo-800"
+              onClick={() => void save()}
+              disabled={!canSave || savingVendor}
+            >
               {savingVendor
                 ? "Saving..."
                 : kind === "office_inside"
@@ -1924,6 +2046,19 @@ function DealerLeaserManager({
   const [saving, setSaving] = useState(false)
   const [profitFilesVendorId, setProfitFilesVendorId] = useState<string | null>(null)
   const isOutside = variant === "office_outside"
+  const leaserListScrollRef = useRef<HTMLDivElement | null>(null)
+  const {
+    visibleItems: visibleVendors,
+    hasMore: hasMoreVendors,
+    loadMore: loadMoreVendors,
+    sentinelRef: vendorListSentinelRef,
+    visibleCount: visibleVendorCount,
+    totalCount: vendorListTotal,
+  } = useIncrementalList(vendors, {
+    batchSize: 12,
+    resetKey: `${variant}|${vendors.length}|${vendors[0]?.id ?? ""}`,
+    rootRef: leaserListScrollRef,
+  })
   const manageVendor = vendors.find((row) => row.id === manageVendorId) ?? null
   const profitFilesVendor = vendors.find((row) => row.id === profitFilesVendorId) ?? null
   const profitFiles = useMemo(() => {
@@ -2405,199 +2540,237 @@ function DealerLeaserManager({
   )
 
   return (
-    <div className="rounded-xl border border-border/70 bg-card p-3 sm:p-4 space-y-3">
+    <div className="space-y-2.5 rounded-xl border border-indigo-200/70 bg-white p-3 shadow-sm sm:p-4">
       <div>
-        <p className="text-sm font-semibold">Dealer leaser</p>
-        <p className="text-xs text-muted-foreground mt-0.5">
+        <p className="text-sm font-semibold text-indigo-950">Dealer leaser</p>
+        <p className="mt-0.5 text-[11px] text-indigo-900/60">
           {isOutside
             ? "Subtotal, total amount, and paid amount from Accounts. Add bills (basic). Charges = file + others. GST = (subtotal − bill) × 9.8%. If bill is ₹0, GST, profit vendor, and remaining are ₹0. Profit vendor = paid amount − bill − charges − GST."
             : "Paid amount from Accounts. Cost of site vendor, profit vendor, payment, and remaining for each office vendor."}
         </p>
       </div>
-      <div className="space-y-2">
-        {vendors.map((vendor) => {
-          const stats = statsById[vendor.id] ?? emptyVendorLeaserStats
-          const showingProfitFiles = !isOutside && profitFilesVendorId === vendor.id
-          const vendorProfitFiles = showingProfitFiles ? profitFiles : []
-          const fileCount = showingProfitFiles ? vendorProfitFiles.length : stats.totalFile
-          const fileKw = showingProfitFiles ? profitFilesKw : stats.totalKw
-          const fileSubtotal = showingProfitFiles ? profitFilesSubtotal : stats.subtotal
-          const filePaid = showingProfitFiles ? profitFilesPaid : stats.paidAmount
-          const fileProposal = showingProfitFiles ? profitFilesProposal : stats.proposal
-          return (
-            <div
-              key={vendor.id}
-              className={cn(
-                "grid grid-cols-2 gap-2 items-center rounded-lg border border-border/50 px-3 py-2.5",
-                isOutside
-                  ? "lg:grid-cols-[minmax(0,1.05fr)_repeat(10,minmax(3.6rem,0.46fr))_auto]"
-                  : "lg:grid-cols-[minmax(0,1.15fr)_repeat(8,minmax(4.5rem,0.55fr))_auto]",
-              )}
-            >
-              <div className="col-span-2 lg:col-span-1 min-w-0">
-                <p className="text-sm font-medium truncate">{vendor.name}</p>
-                <p className="text-[11px] text-muted-foreground truncate">
-                  {vendor.mobile || vendor.contactName || vendor.dealerId}
-                </p>
-              </div>
-              <div className="min-w-0">
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">File / kW</p>
-                <p
+      <div
+        ref={leaserListScrollRef}
+        className="native-scroll-list max-h-[min(70vh,820px)] overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl border border-indigo-200/70 bg-white shadow-sm [scrollbar-gutter:stable]"
+      >
+        <div className="overflow-x-auto overscroll-x-contain pb-1">
+          <div className={cn("min-w-[78rem]", isOutside && "min-w-[94rem]")}>
+          <div
+            className={cn(
+              "sticky top-0 z-20 grid items-center gap-x-3 gap-y-1 border-b border-indigo-200/70 bg-indigo-50 px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-indigo-900/70",
+              isOutside ? LEASER_OUTSIDE_GRID : LEASER_INSIDE_GRID,
+            )}
+          >
+            <p className={cn(LEASER_STICKY_VENDOR, "bg-indigo-50 px-0.5")}>
+              {isOutside ? "Vendor" : "Dealer"}
+            </p>
+            <p>File / kW</p>
+            <p>Subtotal</p>
+            {isOutside ? (
+              <>
+                <p>Total amount</p>
+                <p>Paid</p>
+                <p>Bill</p>
+                <p>Charges</p>
+                <p>GST</p>
+              </>
+            ) : (
+              <>
+                <p>Paid</p>
+                <p>Proposal</p>
+                <p>Cost of site</p>
+              </>
+            )}
+            <p>Profit vendor</p>
+            <p>Payment</p>
+            <p>Remaining</p>
+            <p className={cn(LEASER_STICKY_ACTIONS, "bg-indigo-50 text-right")}>
+              Actions
+            </p>
+          </div>
+
+          <div className="divide-y divide-indigo-100/80">
+            {visibleVendors.map((vendor) => {
+              const stats = statsById[vendor.id] ?? emptyVendorLeaserStats
+              const showingProfitFiles = !isOutside && profitFilesVendorId === vendor.id
+              const vendorProfitFiles = showingProfitFiles ? profitFiles : []
+              const fileCount = showingProfitFiles ? vendorProfitFiles.length : stats.totalFile
+              const fileKw = showingProfitFiles ? profitFilesKw : stats.totalKw
+              const fileSubtotal = showingProfitFiles ? profitFilesSubtotal : stats.subtotal
+              const filePaid = showingProfitFiles ? profitFilesPaid : stats.paidAmount
+              const fileProposal = showingProfitFiles ? profitFilesProposal : stats.proposal
+              const stickyBg = showingProfitFiles ? "bg-violet-50" : "bg-white"
+              const stickyHover = showingProfitFiles
+                ? "group-hover:bg-violet-50"
+                : "group-hover:bg-indigo-50"
+              return (
+                <div
+                  key={vendor.id}
                   className={cn(
-                    "text-sm font-semibold tabular-nums",
-                    showingProfitFiles ? "text-violet-700" : undefined,
+                    "group grid items-center gap-x-3 gap-y-1 px-3 py-2 transition-colors hover:bg-indigo-50/60",
+                    isOutside ? LEASER_OUTSIDE_GRID : LEASER_INSIDE_GRID,
+                    showingProfitFiles && "bg-violet-50/50",
                   )}
                 >
-                  {fileCount}
-                </p>
-                <p
-                  className={cn(
-                    "text-[10px] tabular-nums leading-snug",
-                    showingProfitFiles ? "text-violet-600" : "text-muted-foreground",
-                  )}
-                >
-                  {formatLedgerSystemSize(fileKw)}
-                  {showingProfitFiles ? " · PI files" : ""}
-                </p>
-              </div>
-              <div className="min-w-0">
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Subtotal</p>
-                <p
-                  className={cn(
-                    "text-sm font-semibold tabular-nums",
-                    showingProfitFiles ? "text-violet-700" : undefined,
-                  )}
-                >
-                  {formatLedgerInr(fileSubtotal)}
-                </p>
-                {showingProfitFiles ? (
-                  <p className="text-[10px] text-violet-600 leading-snug">PI files only</p>
-                ) : null}
-              </div>
-              {isOutside ? (
-                <>
-                  <div className="min-w-0">
-                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Total amount</p>
-                    <p className="text-sm font-semibold tabular-nums">{formatLedgerInr(stats.totalAmount)}</p>
-                    <p className="text-[10px] text-muted-foreground tabular-nums leading-snug">
-                      L {formatLedgerInr(stats.loanAmount)} · C {formatLedgerInr(stats.cashAmount)}
+                  <div className={cn(LEASER_STICKY_VENDOR, "min-w-0 overflow-hidden px-0.5", stickyBg, stickyHover)}>
+                    <p className="truncate text-[13px] font-semibold leading-snug text-indigo-950" title={vendor.name}>
+                      {vendor.name}
                     </p>
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Paid amount</p>
-                    <p className="text-sm font-semibold tabular-nums">{formatLedgerInr(stats.paidAmount)}</p>
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Bill</p>
-                    <p className="text-sm font-semibold tabular-nums">{formatLedgerInr(stats.billSum)}</p>
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Charges</p>
-                    <p className="text-sm font-semibold tabular-nums">{formatLedgerInr(stats.charges)}</p>
-                    <p className="text-[10px] text-muted-foreground">File + others</p>
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">GST</p>
-                    <p className="text-sm font-semibold tabular-nums">{formatLedgerInr(stats.gstAmount)}</p>
-                    <p className="text-[10px] text-muted-foreground">
-                      {stats.billSum <= 0 ? "₹0 when bill is ₹0" : "(Subtotal − bill) × 9.8%"}
+                    <p className="mt-0.5 truncate text-[11px] tabular-nums text-muted-foreground">
+                      {vendor.mobile || vendor.contactName || vendor.dealerId || "—"}
                     </p>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="min-w-0">
-                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Paid amount</p>
-                    <p
+                    <span
                       className={cn(
-                        "text-sm font-semibold tabular-nums",
-                        showingProfitFiles ? "text-violet-700" : undefined,
+                        "mt-1 inline-flex w-fit rounded-md border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide",
+                        isOutside
+                          ? "border-violet-200/80 bg-violet-50 text-violet-700"
+                          : "border-sky-200/80 bg-sky-50 text-sky-700",
                       )}
                     >
-                      {formatLedgerInr(filePaid)}
-                    </p>
-                    {showingProfitFiles ? (
-                      <p className="text-[10px] text-violet-600 leading-snug">PI files only</p>
-                    ) : null}
+                      {isOutside ? "Outside vendor" : "Dealer office"}
+                    </span>
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Proposal</p>
-                    <p
-                      className={cn(
-                        "text-sm font-semibold tabular-nums",
-                        showingProfitFiles ? "text-violet-700" : undefined,
-                      )}
-                    >
-                      {formatLedgerInr(fileProposal)}
-                    </p>
-                    {showingProfitFiles ? (
-                      <p className="text-[10px] text-violet-600 leading-snug">PI files only</p>
-                    ) : null}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Cost of site vendor</p>
-                    <p className="text-sm font-semibold tabular-nums">{formatLedgerInr(stats.costOfSite)}</p>
-                  </div>
-                </>
-              )}
-              <div className="min-w-0">
-                {isOutside ? (
-                  <>
-                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Profit vendor</p>
-                    <p className="text-sm font-semibold tabular-nums text-emerald-800 dark:text-emerald-300">
-                      {formatLedgerInr(stats.profitVendor)}
-                    </p>
-                    <p className="text-[10px] text-muted-foreground mt-0.5">
-                      {stats.billSum <= 0 ? "₹0 when bill is ₹0" : "Paid − bill − charges − GST"}
-                    </p>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="min-w-0 w-full text-left rounded-md -mx-1 px-1 py-0.5 hover:bg-violet-50/90"
-                    onClick={() =>
-                      setProfitFilesVendorId((current) => (current === vendor.id ? null : vendor.id))
+
+                  <LeaserMetric
+                    hideLabel
+                    label="File / kW"
+                    value={fileCount}
+                    valueClassName={showingProfitFiles ? "text-violet-700" : undefined}
+                    hint={
+                      <>
+                        <span className={showingProfitFiles ? "text-violet-600" : undefined}>
+                          {formatLedgerSystemSize(fileKw)}
+                        </span>
+                        {showingProfitFiles ? " · PI" : ""}
+                      </>
                     }
-                  >
-                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Profit vendor</p>
-                    <p className="text-sm font-semibold tabular-nums text-emerald-800 dark:text-emerald-300">
-                      {formatLedgerInr(stats.profitVendor)}
-                    </p>
-                    <p className="text-[10px] text-violet-700 tabular-nums mt-0.5">
-                      {formatProfitRatioLabel(vendor.profitRatio)} of profit · files with PI
-                    </p>
-                  </button>
-                )}
-              </div>
-              <div className="min-w-0">
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Total payment</p>
-                <p className="text-sm font-semibold tabular-nums">
-                  {formatLedgerInr(stats.currentBalance)}
-                </p>
-              </div>
-              <div className="min-w-0">
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Total remaining</p>
-                <p
-                  className={cn(
-                    "text-sm font-semibold tabular-nums",
-                    stats.totalRemaining < 0 ? "text-rose-700" : undefined,
+                  />
+                  <LeaserMetric
+                    hideLabel
+                    label="Subtotal"
+                    value={formatLedgerInr(fileSubtotal)}
+                    valueClassName={showingProfitFiles ? "text-violet-700" : undefined}
+                    hint={showingProfitFiles ? "PI files only" : undefined}
+                  />
+                  {isOutside ? (
+                    <>
+                      <LeaserMetric
+                    hideLabel
+                        label="Total amount"
+                        value={formatLedgerInr(stats.totalAmount)}
+                        hint={`L ${formatLedgerInr(stats.loanAmount)} · C ${formatLedgerInr(stats.cashAmount)}`}
+                      />
+                      <LeaserMetric hideLabel label="Paid" value={formatLedgerInr(stats.paidAmount)} />
+                      <LeaserMetric hideLabel label="Bill" value={formatLedgerInr(stats.billSum)} />
+                      <LeaserMetric
+                        hideLabel
+                        label="Charges"
+                        value={formatLedgerInr(stats.charges)}
+                        hint="File + others"
+                      />
+                      <LeaserMetric
+                        hideLabel
+                        label="GST"
+                        value={formatLedgerInr(stats.gstAmount)}
+                        hint={stats.billSum <= 0 ? "₹0 when bill is ₹0" : "(Sub − bill) × 9.8%"}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <LeaserMetric
+                        hideLabel
+                        label="Paid"
+                        value={formatLedgerInr(filePaid)}
+                        valueClassName={showingProfitFiles ? "text-violet-700" : undefined}
+                        hint={showingProfitFiles ? "PI files only" : undefined}
+                      />
+                      <LeaserMetric
+                        hideLabel
+                        label="Proposal"
+                        value={formatLedgerInr(fileProposal)}
+                        valueClassName={showingProfitFiles ? "text-violet-700" : undefined}
+                        hint={showingProfitFiles ? "PI files only" : undefined}
+                      />
+                      <LeaserMetric
+                        hideLabel
+                        label="Cost of site"
+                        value={formatLedgerInr(stats.costOfSite)}
+                      />
+                    </>
                   )}
-                >
-                  {formatLedgerInr(stats.totalRemaining)}
-                </p>
-                {vendor.kind === "office_outside" && stats.billSum <= 0 ? (
-                  <p className="text-[10px] text-muted-foreground mt-0.5">₹0 when bill is ₹0</p>
-                ) : null}
-              </div>
-              <div className="col-span-2 lg:col-span-1 flex justify-end">
-                <Button size="sm" className="h-8" onClick={() => openManage(vendor.id)}>
-                  Manage
-                </Button>
-              </div>
-            </div>
-          )
-        })}
+                  {isOutside ? (
+                    <LeaserMetric
+                      hideLabel
+                      label="Profit vendor"
+                      value={formatLedgerInr(stats.profitVendor)}
+                      valueClassName="text-emerald-800 dark:text-emerald-300"
+                      hint={stats.billSum <= 0 ? "₹0 when bill is ₹0" : "Paid − bill − charges − GST"}
+                    />
+                  ) : (
+                    <LeaserMetric
+                      hideLabel
+                      label="Profit vendor"
+                      value={formatLedgerInr(stats.profitVendor)}
+                      valueClassName="text-emerald-800 dark:text-emerald-300"
+                      hint={`${formatProfitRatioLabel(vendor.profitRatio)} of profit · PI files`}
+                      asButton
+                      onClick={() =>
+                        setProfitFilesVendorId((current) => (current === vendor.id ? null : vendor.id))
+                      }
+                    />
+                  )}
+                  <LeaserMetric
+                    hideLabel
+                    label="Payment"
+                    value={formatLedgerInr(stats.currentBalance)}
+                  />
+                  <LeaserMetric
+                    hideLabel
+                    label="Remaining"
+                    value={formatLedgerInr(stats.totalRemaining)}
+                    valueClassName={stats.totalRemaining < 0 ? "text-rose-700" : undefined}
+                    hint={
+                      vendor.kind === "office_outside" && stats.billSum <= 0
+                        ? "₹0 when bill is ₹0"
+                        : undefined
+                    }
+                  />
+
+                  <div
+                    className={cn(
+                      LEASER_STICKY_ACTIONS,
+                      "flex justify-end py-0.5",
+                      stickyBg,
+                      stickyHover,
+                    )}
+                  >
+                    <Button
+                      size="sm"
+                      className="h-7 bg-orange-500 px-2.5 text-[11px] font-semibold text-white hover:bg-orange-600"
+                      onClick={() => openManage(vendor.id)}
+                    >
+                      Manage
+                    </Button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+          </div>
+        </div>
+        {visibleVendors.length > 0 ? (
+          <IncrementalListSentinel
+            sentinelRef={vendorListSentinelRef}
+            visibleCount={visibleVendorCount}
+            totalCount={vendorListTotal}
+            hasMore={hasMoreVendors}
+            onLoadMore={loadMoreVendors}
+            showManualLoadMore={false}
+            className="px-3 pb-2"
+          />
+        ) : null}
       </div>
+
 
       <Dialog
         open={Boolean(profitFilesVendorId) && !isOutside}
@@ -3143,20 +3316,25 @@ function VendorToolbar({
   hideSearch?: boolean
 }) {
   return (
-    <div className={hideSearch ? "flex justify-end" : "flex flex-col sm:flex-row gap-3"}>
+    <div className={hideSearch ? "flex justify-end" : "flex flex-col gap-1.5 sm:flex-row sm:items-center"}>
       {hideSearch ? null : (
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+        <div className="relative min-w-0 flex-1">
+          <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-indigo-500/70" />
           <Input
             placeholder={searchPlaceholder}
             value={search}
             onChange={(e) => onSearch(e.target.value)}
-            className="pl-9"
+            className="h-8 border-indigo-200/80 bg-white pl-8 text-sm focus-visible:ring-indigo-200"
           />
         </div>
       )}
-      <Button size="sm" className="shrink-0 h-9" onClick={onAdd} disabled={addDisabled}>
-        <Plus className="w-4 h-4 mr-1" />
+      <Button
+        size="sm"
+        className="h-8 shrink-0 gap-1 bg-orange-500 px-2.5 text-[11px] font-semibold text-white hover:bg-orange-600 sm:text-xs"
+        onClick={onAdd}
+        disabled={addDisabled}
+      >
+        <Plus className="size-3.5" />
         {addLabel}
       </Button>
     </div>
@@ -3194,12 +3372,18 @@ function VendorGrid({
 }) {
   if (rows.length === 0) {
     return (
-      <div className="text-center py-12 text-muted-foreground">
-        <Truck className="w-12 h-12 mx-auto mb-4 opacity-50" />
-        <p>{emptyLabel}</p>
-        {emptyHint ? <p className="text-xs mt-1">{emptyHint}</p> : null}
+      <div className="rounded-xl border border-dashed border-indigo-200/80 bg-indigo-50/30 py-10 text-center text-muted-foreground">
+        <Truck className="mx-auto mb-3 size-10 text-indigo-400/50" />
+        <p className="text-sm font-medium text-indigo-950/80">{emptyLabel}</p>
+        {emptyHint ? <p className="mx-auto mt-1 max-w-sm text-xs text-indigo-900/60">{emptyHint}</p> : null}
         {showAdd ? (
-          <Button variant="link" className="mt-2" onClick={onAdd}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-3 h-7 border-indigo-200 text-indigo-900"
+            onClick={onAdd}
+          >
+            <Plus className="mr-1 size-3.5" />
             {addLabel}
           </Button>
         ) : null}
@@ -3208,63 +3392,102 @@ function VendorGrid({
   }
 
   return (
-    <div className={compact ? "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3" : "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"}>
+    <div
+      className={
+        compact
+          ? "grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3"
+          : "grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3"
+      }
+    >
       {rows.map((row) => {
         const profitAmount = profitById?.[row.id] ?? 0
+        const isOffice = kindLabel.toLowerCase().includes("dealer")
         return (
-        <div key={row.id} className="rounded-xl border border-border/70 bg-card p-4 shadow-sm">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="font-medium truncate">{row.name}</p>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                <Badge variant="outline" className="text-[10px] font-medium">
-                  {kindLabel}
-                </Badge>
+          <div
+            key={row.id}
+            className="rounded-xl border border-indigo-200/70 bg-white p-2.5 shadow-sm transition-colors hover:border-indigo-300 hover:bg-indigo-50/30"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex min-w-0 items-start gap-2">
+                <span
+                  className={cn(
+                    "mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-white",
+                    isOffice
+                      ? "bg-gradient-to-br from-indigo-500 to-violet-600"
+                      : "bg-gradient-to-br from-orange-400 to-amber-500",
+                  )}
+                >
+                  {isOffice ? <Building2 className="size-3.5" /> : <Truck className="size-3.5" />}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-indigo-950">{row.name}</p>
+                  <Badge
+                    variant="outline"
+                    className="mt-0.5 h-5 border-indigo-200 bg-indigo-50 px-1.5 text-[10px] font-semibold text-indigo-900"
+                  >
+                    {kindLabel}
+                  </Badge>
+                </div>
+              </div>
+              <div className="flex shrink-0 gap-0.5">
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-7 w-7 border-indigo-200 text-indigo-900 hover:bg-indigo-50"
+                  title="Edit"
+                  onClick={() => onEdit(row)}
+                >
+                  <Pencil className="size-3.5" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-7 w-7 border-rose-200 text-rose-700 hover:bg-rose-50"
+                  title="Delete"
+                  onClick={() => onRemove(row.id)}
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
               </div>
             </div>
-            <div className="flex shrink-0 gap-1">
-              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onEdit(row)}>
-                <Pencil className="w-3.5 h-3.5" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 text-destructive"
-                onClick={() => onRemove(row.id)}
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </Button>
-            </div>
+            {showStats ? (
+              <div className="mt-2 grid grid-cols-3 gap-1.5">
+                <div className="rounded-lg border border-emerald-200/70 bg-emerald-50/50 px-1.5 py-1.5">
+                  <p className="inline-flex items-center gap-0.5 text-[9px] font-semibold uppercase tracking-wide text-emerald-800/70">
+                    <Percent className="size-2.5" />
+                    Profit
+                  </p>
+                  <p className="mt-0.5 text-[12px] font-semibold tabular-nums leading-tight text-emerald-800">
+                    {formatLedgerInr(profitAmount)}
+                  </p>
+                  <p className="mt-0.5 truncate text-[10px] tabular-nums text-emerald-800/65">
+                    {profitHint === "complete" ? "Complete" : formatProfitRatioLabel(row.profitRatio)}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-indigo-200/70 bg-indigo-50/40 px-1.5 py-1.5">
+                  <p className="inline-flex items-center gap-0.5 text-[9px] font-semibold uppercase tracking-wide text-indigo-900/60">
+                    <IndianRupee className="size-2.5" />
+                    File cost
+                  </p>
+                  <p className="mt-0.5 text-[12px] font-semibold tabular-nums leading-tight text-indigo-950">
+                    ₹{parseFileCostPerKw(row.fileCostPerKw).toLocaleString("en-IN")}/kW
+                  </p>
+                </div>
+                <div className="rounded-lg border border-violet-200/70 bg-violet-50/40 px-1.5 py-1.5">
+                  <p className="inline-flex items-center gap-0.5 text-[9px] font-semibold uppercase tracking-wide text-violet-900/60">
+                    <Wallet className="size-2.5" />
+                    Leaser
+                  </p>
+                  <p className="mt-0.5 text-[12px] font-semibold tabular-nums leading-tight text-violet-950">
+                    {formatLedgerInr(row.leaserPaid)}
+                  </p>
+                  <p className="mt-0.5 truncate text-[10px] tabular-nums text-violet-900/65">
+                    Rem {formatLedgerInr(row.leaserRemaining)}
+                  </p>
+                </div>
+              </div>
+            ) : null}
           </div>
-          {showStats ? (
-          <div className="mt-3 space-y-2">
-            <div>
-              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Profit</p>
-              <p className="text-sm font-semibold tabular-nums text-emerald-800 dark:text-emerald-300">
-                {formatLedgerInr(profitAmount)}
-              </p>
-              <p className="text-[11px] text-muted-foreground tabular-nums mt-0.5">
-                {profitHint === "complete" ? "Complete" : formatProfitRatioLabel(row.profitRatio)}
-              </p>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">File cost</p>
-                <p className="text-sm font-semibold tabular-nums">
-                  ₹{parseFileCostPerKw(row.fileCostPerKw).toLocaleString("en-IN")}/kW
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Leaser</p>
-                <p className="text-sm font-semibold tabular-nums">{formatLedgerInr(row.leaserPaid)}</p>
-                <p className="text-[11px] text-muted-foreground tabular-nums mt-0.5">
-                  Remaining {formatLedgerInr(row.leaserRemaining)}
-                </p>
-              </div>
-            </div>
-          </div>
-          ) : null}
-        </div>
         )
       })}
     </div>
@@ -3318,17 +3541,20 @@ function InsideVendorLedger({
   }
 
   return (
-    <div className="rounded-xl border border-border/70 bg-card shadow-sm">
-      <div className="flex flex-col gap-3 border-b border-border/70 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm font-semibold">Dealer Office ledger</p>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Same card layout as Accounts. Edit amounts from Manage.
-          </p>
+    <div className="rounded-xl border border-indigo-200/70 bg-white shadow-sm">
+      <div className="flex flex-col gap-2 border-b border-indigo-100 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+        <div className="flex min-w-0 items-start gap-2">
+          <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700">
+            <FileText className="size-3.5" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-indigo-950">Dealer Office ledger</p>
+            <p className="text-[11px] text-indigo-900/60">Edit amounts from Manage.</p>
+          </div>
         </div>
-        <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center">
           <Select value={vendorId} onValueChange={onVendorId}>
-            <SelectTrigger className="h-9 w-full sm:w-52">
+            <SelectTrigger className="h-8 w-full border-indigo-200 sm:w-48">
               <SelectValue placeholder="All vendors" />
             </SelectTrigger>
             <SelectContent>
@@ -3340,13 +3566,13 @@ function InsideVendorLedger({
               ))}
             </SelectContent>
           </Select>
-          <div className="relative sm:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <div className="relative sm:w-56">
+            <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-indigo-500/70" />
             <Input
               placeholder="Search customer or vendor..."
               value={search}
               onChange={(e) => onSearch(e.target.value)}
-              className="h-9 pl-9"
+              className="h-8 border-indigo-200/80 pl-8 text-sm focus-visible:ring-indigo-200"
             />
           </div>
         </div>

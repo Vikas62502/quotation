@@ -10,6 +10,8 @@ type IncrementalListSentinelProps = {
   hasMore: boolean
   onLoadMore: () => void
   className?: string
+  /** When false, only the scroll sentinel remains (no Load more button). Default true. */
+  showManualLoadMore?: boolean
 }
 
 export function IncrementalListSentinel({
@@ -19,21 +21,24 @@ export function IncrementalListSentinel({
   hasMore,
   onLoadMore,
   className,
+  showManualLoadMore = true,
 }: IncrementalListSentinelProps) {
   if (totalCount === 0) return null
 
   return (
     <div className={className ?? "pt-3 pb-1"}>
-      <p className="text-xs text-center text-muted-foreground">
+      <p className="text-center text-xs text-muted-foreground">
         Showing {visibleCount.toLocaleString()} of {totalCount.toLocaleString()}
         {hasMore ? " — scroll for more" : ""}
       </p>
       {hasMore ? (
         <>
-          <div ref={sentinelRef} className="h-1 w-full" aria-hidden />
-          <Button type="button" variant="outline" size="sm" className="w-full mt-2" onClick={onLoadMore}>
-            Load more
-          </Button>
+          <div ref={sentinelRef} className="h-8 w-full" aria-hidden />
+          {showManualLoadMore ? (
+            <Button type="button" variant="outline" size="sm" className="mt-2 w-full" onClick={onLoadMore}>
+              Load more
+            </Button>
+          ) : null}
         </>
       ) : null}
     </div>

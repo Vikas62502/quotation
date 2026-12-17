@@ -48,6 +48,7 @@ export type JourneyCallingAction = CallingActionLike & {
   dealerName?: string
   customerName?: string
   customerMobile?: string
+  customerAltMobile?: string
   actionAt?: string
   nextFollowUpAt?: string
   callRemark?: string
@@ -150,6 +151,7 @@ function safeIso(value: string | undefined | null): string {
 }
 
 function formatActionLabel(action: JourneyCallingAction): string {
+  if (String(action.action || "").toLowerCase().trim() === "queued") return "Calling data"
   const status =
     String(action.statusText || action.status_text || "").trim() ||
     String(action.action || "").replace(/_/g, " ")
@@ -572,6 +574,28 @@ function isApprovedJourneyQuotation(quotation?: Quotation | null): quotation is 
   return String(quotation?.status || "").toLowerCase() === "approved"
 }
 
+function journeyNameKey(value?: string | null): string {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+}
+
+/** Same person when names are equal, or one full name contains the other (at least two words). */
+export function callingCustomerNamesMatch(
+  actionName: string | undefined | null,
+  quotationName: string | undefined | null,
+): boolean {
+  const action = journeyNameKey(actionName)
+  const quotation = journeyNameKey(quotationName)
+  if (!action || !quotation) return false
+  if (action === quotation) return true
+  const actionTokens = action.split(" ").filter((token) => token.length > 1)
+  const quotationTokens = quotation.split(" ").filter((token) => token.length > 1)
+  if (actionTokens.length < 2 || quotationTokens.length < 2) return false
+  return quotation.includes(action) || action.includes(quotation)
+}
+
 /**
  * One journey row per approved-quotation customer.
  * Calling actions attach by last-10 mobile digits and optional quotation↔lead id.
@@ -606,17 +630,39 @@ export function buildFullCustomerJourneyRows(input: {
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, " ")
       .trim()
+  const quotationCustomerName = (quotation: Quotation) =>
+    nameKey(formatPersonName(quotation.customer?.firstName, quotation.customer?.lastName, ""))
 
   for (const action of input.callingActions) {
-    if (mobileKey(action.customerMobile).length >= 8) continue
     const name = nameKey(action.customerName)
-    if (name.length < 3) continue
+    if (name.split(" ").filter((token) => token.length > 1).length < 2 && name.length < 8) continue
     pushAction(actionsByName, name, action)
+    const alt = mobileKey(action.customerAltMobile)
+    if (alt && alt !== mobileKey(action.customerMobile)) pushAction(actionsByMobile, alt, action)
   }
   for (const quotation of quotations) {
-    const name = nameKey(formatPersonName(quotation.customer?.firstName, quotation.customer?.lastName, ""))
+    const name = quotationCustomerName(quotation)
     if (!name) continue
     quotationNameCounts.set(name, (quotationNameCounts.get(name) || 0) + 1)
+  }
+
+  // Attach a calling row by name only when that name belongs to one approved quotation.
+  const actionsByUniqueQuotationName = new Map<string, JourneyCallingAction[]>()
+  for (const [actionName, actions] of actionsByName) {
+    const actionFirst = actionName.split(" ")[0] || ""
+    let matchedQuotation = ""
+    let matchedCount = 0
+    for (const [quotationName, quotationCount] of quotationNameCounts) {
+      if ((quotationName.split(" ")[0] || "") !== actionFirst) continue
+      if (!callingCustomerNamesMatch(actionName, quotationName)) continue
+      matchedCount += quotationCount
+      matchedQuotation = quotationName
+      if (matchedCount > 1) break
+    }
+    if (matchedCount !== 1 || !matchedQuotation) continue
+    const list = actionsByUniqueQuotationName.get(matchedQuotation) || []
+    list.push(...actions)
+    actionsByUniqueQuotationName.set(matchedQuotation, list)
   }
 
   const quotationsByMobile = new Map<string, Quotation[]>()
@@ -641,8 +687,8 @@ export function buildFullCustomerJourneyRows(input: {
     const byMobile = actionsByMobile.get(mobile) || []
     const leadId = readQuotationCallingLeadId(quotation as unknown as Record<string, unknown>)
     const byLead = leadId ? actionsByLeadId.get(leadId) || [] : []
-    const name = nameKey(formatPersonName(quotation.customer?.firstName, quotation.customer?.lastName, ""))
-    const byName = name && quotationNameCounts.get(name) === 1 ? actionsByName.get(name) || [] : []
+    const name = quotationCustomerName(quotation)
+    const byName = name ? actionsByUniqueQuotationName.get(name) || [] : []
     const merged = new Map<string, JourneyCallingAction>()
     for (const action of byMobile) merged.set(action.id, action)
     for (const action of byLead) merged.set(action.id, action)

@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Plus, Trash2, Save, X } from "lucide-react"
+import { Plus, Trash2, Save, X, Package } from "lucide-react"
 import { api } from "@/lib/api"
 import { useProductCatalog, type ProductCatalog } from "@/lib/use-product-catalog"
 
@@ -303,32 +303,44 @@ export function AdminProductManagement() {
   )
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-2xl font-bold">Product Catalog Management</h2>
-          <p className="text-muted-foreground">Manage product categories, brands, and options</p>
+    <div className="space-y-2.5">
+      <div className="overflow-hidden rounded-xl border border-emerald-200/80 bg-white shadow-sm">
+        <div className="h-1.5 w-full bg-gradient-to-r from-emerald-400 via-teal-400 to-lime-400" />
+        <div className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm">
+              <Package className="size-4" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold tracking-tight text-emerald-950 sm:text-lg">
+                Product Catalog
+              </h2>
+              <p className="mt-0.5 text-[11px] leading-snug text-emerald-900/65">
+                Categories, brands, and options
+              </p>
+            </div>
+          </div>
+          {useApi ? (
+            <Button size="sm" onClick={handleSave} disabled={isSaving} className="h-8 gap-1.5 px-3 text-xs">
+              <Save className="size-3.5" />
+              {isSaving ? "Saving…" : "Save Changes"}
+            </Button>
+          ) : null}
         </div>
-        {useApi && (
-          <Button onClick={handleSave} disabled={isSaving}>
-            <Save className="w-4 h-4 mr-2" />
-            {isSaving ? "Saving..." : "Save Changes"}
-          </Button>
-        )}
       </div>
 
-      {saveMessage && (
+      {saveMessage ? (
         <div
-          className={`p-4 rounded-lg ${
+          className={`rounded-lg border px-3 py-2 text-xs ${
             saveMessage.type === "success"
-              ? "bg-green-50 text-green-800 border border-green-200"
-              : "bg-red-50 text-red-800 border border-red-200"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+              : "border-rose-200 bg-rose-50 text-rose-900"
           }`}
         >
           {saveMessage.text.includes(";") && saveMessage.type === "error" ? (
             <div className="space-y-1">
-              <div className="font-semibold mb-2">Validation errors:</div>
-              <ul className="list-disc list-inside space-y-1">
+              <div className="mb-1 font-semibold">Validation errors:</div>
+              <ul className="list-inside list-disc space-y-0.5">
                 {saveMessage.text.split(";").map((error, index) => (
                   <li key={index}>{error.trim()}</li>
                 ))}
@@ -338,34 +350,36 @@ export function AdminProductManagement() {
             saveMessage.text
           )}
         </div>
-      )}
+      ) : null}
 
-      {!useApi && (
-        <div className="p-4 bg-yellow-50 text-yellow-800 border border-yellow-200 rounded-lg">
+      {!useApi ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
           API is disabled. Product catalog changes will not be saved.
         </div>
-      )}
+      ) : null}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
         {/* Panels */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Solar Panels</CardTitle>
-            <CardDescription>Manage panel brands and sizes</CardDescription>
+        <Card className="gap-0 overflow-hidden rounded-xl border-emerald-200/70 py-0 shadow-sm">
+          <div className="h-1 w-full bg-gradient-to-r from-emerald-400 to-lime-400" />
+          <CardHeader className="space-y-0.5 border-b border-emerald-100/80 p-3 sm:px-4 sm:py-2.5">
+            <CardTitle className="text-sm text-emerald-950">Solar Panels</CardTitle>
+            <CardDescription className="text-[10px]">Brands and sizes</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-3 p-3 sm:px-4 sm:pb-3">
             {renderList(editedCatalog.panels.brands, "panels", "brands", "Panel Brands")}
             {renderList(editedCatalog.panels.sizes, "panels", "sizes", "Panel Sizes")}
           </CardContent>
         </Card>
 
         {/* Inverters */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Inverters</CardTitle>
-            <CardDescription>Manage inverter types, brands, and sizes</CardDescription>
+        <Card className="gap-0 overflow-hidden rounded-xl border-teal-200/70 py-0 shadow-sm">
+          <div className="h-1 w-full bg-gradient-to-r from-teal-400 to-cyan-400" />
+          <CardHeader className="space-y-0.5 border-b border-teal-100/80 p-3 sm:px-4 sm:py-2.5">
+            <CardTitle className="text-sm text-teal-950">Inverters</CardTitle>
+            <CardDescription className="text-[10px]">Types, brands, and sizes</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-3 p-3 sm:px-4 sm:pb-3">
             {renderList(editedCatalog.inverters.types, "inverters", "types", "Inverter Types")}
             {renderList(editedCatalog.inverters.brands, "inverters", "brands", "Inverter Brands")}
             {renderList(editedCatalog.inverters.sizes, "inverters", "sizes", "Inverter Sizes")}
@@ -373,47 +387,51 @@ export function AdminProductManagement() {
         </Card>
 
         {/* Structures */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Structures</CardTitle>
-            <CardDescription>Manage structure types and sizes</CardDescription>
+        <Card className="gap-0 overflow-hidden rounded-xl border-amber-200/70 py-0 shadow-sm">
+          <div className="h-1 w-full bg-gradient-to-r from-amber-400 to-orange-400" />
+          <CardHeader className="space-y-0.5 border-b border-amber-100/80 p-3 sm:px-4 sm:py-2.5">
+            <CardTitle className="text-sm text-amber-950">Structures</CardTitle>
+            <CardDescription className="text-[10px]">Types and sizes</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-3 p-3 sm:px-4 sm:pb-3">
             {renderList(editedCatalog.structures.types, "structures", "types", "Structure Types")}
             {renderList(editedCatalog.structures.sizes, "structures", "sizes", "Structure Sizes")}
           </CardContent>
         </Card>
 
         {/* Meters */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Meters</CardTitle>
-            <CardDescription>Manage meter brands</CardDescription>
+        <Card className="gap-0 overflow-hidden rounded-xl border-sky-200/70 py-0 shadow-sm">
+          <div className="h-1 w-full bg-gradient-to-r from-sky-400 to-blue-400" />
+          <CardHeader className="space-y-0.5 border-b border-sky-100/80 p-3 sm:px-4 sm:py-2.5">
+            <CardTitle className="text-sm text-sky-950">Meters</CardTitle>
+            <CardDescription className="text-[10px]">Meter brands</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-3 p-3 sm:px-4 sm:pb-3">
             {renderList(editedCatalog.meters.brands, "meters", "brands", "Meter Brands")}
           </CardContent>
         </Card>
 
         {/* Cables */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Cables</CardTitle>
-            <CardDescription>Manage cable brands and sizes</CardDescription>
+        <Card className="gap-0 overflow-hidden rounded-xl border-violet-200/70 py-0 shadow-sm">
+          <div className="h-1 w-full bg-gradient-to-r from-violet-400 to-fuchsia-400" />
+          <CardHeader className="space-y-0.5 border-b border-violet-100/80 p-3 sm:px-4 sm:py-2.5">
+            <CardTitle className="text-sm text-violet-950">Cables</CardTitle>
+            <CardDescription className="text-[10px]">Brands and sizes</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-3 p-3 sm:px-4 sm:pb-3">
             {renderList(editedCatalog.cables.brands, "cables", "brands", "Cable Brands")}
             {renderList(editedCatalog.cables.sizes, "cables", "sizes", "Cable Sizes")}
           </CardContent>
         </Card>
 
         {/* ACDB/DCDB */}
-        <Card>
-          <CardHeader>
-            <CardTitle>ACDB & DCDB</CardTitle>
-            <CardDescription>Manage ACDB and DCDB options</CardDescription>
+        <Card className="gap-0 overflow-hidden rounded-xl border-rose-200/70 py-0 shadow-sm">
+          <div className="h-1 w-full bg-gradient-to-r from-rose-400 to-pink-400" />
+          <CardHeader className="space-y-0.5 border-b border-rose-100/80 p-3 sm:px-4 sm:py-2.5">
+            <CardTitle className="text-sm text-rose-950">ACDB & DCDB</CardTitle>
+            <CardDescription className="text-[10px]">ACDB and DCDB options</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-3 p-3 sm:px-4 sm:pb-3">
             {renderList(editedCatalog.acdb.options, "acdb", "options", "ACDB Options")}
             {renderList(editedCatalog.dcdb.options, "dcdb", "options", "DCDB Options")}
           </CardContent>

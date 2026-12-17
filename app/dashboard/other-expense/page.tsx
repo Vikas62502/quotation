@@ -227,9 +227,10 @@ export default function DealerOtherExpensePage() {
   return (
     <div className={`min-h-screen ${DEALER_PORTAL_PAGE_BG}`}>
       <DashboardNav />
-      <main className="max-w-5xl mx-auto px-4 py-6">
+      <main className="mx-auto max-w-5xl px-3 py-3 sm:px-4 sm:py-4">
         <DealerPageHero
           tone="orange"
+          icon={Receipt}
           title="Other expense"
           description="Dealer Office only. Accounts approves these lines, then the amount is added to this file’s profit."
         />

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
+import { QuotationStatusChip } from "@/components/status-icon"
 import { Search, Eye, FileText, Calendar, Download, FilePlus2, RotateCcw, History, LogIn, Receipt } from "lucide-react"
 import { SiteAdditionExpenseSubmitDialog } from "@/components/site-addition-expense-submit-dialog"
 import { useDealerOfficePerson } from "@/lib/dealer-office-other-expenses"
@@ -825,14 +826,9 @@ export default function QuotationsPage() {
 
   const renderHistoryStatusBadges = (quotation: Quotation) => {
     const visitStatus = getVisitStatus(quotation)
-    const statusLabel =
-      (quotation.status || "pending").charAt(0).toUpperCase() +
-      (quotation.status || "pending").slice(1)
     return (
       <div className="mt-2 flex flex-wrap items-center gap-1">
-        <Badge className={`text-[10px] ${getStatusBadgeColor(quotation.status)}`}>
-          {statusLabel}
-        </Badge>
+        <QuotationStatusChip status={quotation.status} className={`text-[10px] ${getStatusBadgeColor(quotation.status)}`} />
         <Badge className={`text-[10px] ${getVisitStatusBadgeColor(visitStatus)}`}>
           {visitStatus}
         </Badge>
@@ -911,9 +907,10 @@ export default function QuotationsPage() {
     <div className={DEALER_PORTAL_PAGE_BG}>
       <DashboardNav />
 
-      <main className="container mx-auto px-4 py-5 sm:py-8">
+      <main className="container mx-auto px-3 py-3 sm:px-4 sm:py-4">
         <DealerPageHero
           tone="sky"
+          icon={FileText}
           title="Quotations"
           description="View and manage all your quotations"
           action={
@@ -1013,9 +1010,7 @@ export default function QuotationsPage() {
                           </Badge>
                         ) : null}
                       </div>
-                      <Badge className={`text-[10px] ${getStatusBadgeColor(quotation.status)}`}>
-                        {(quotation.status || "pending").charAt(0).toUpperCase() + (quotation.status || "pending").slice(1)}
-                      </Badge>
+                      <QuotationStatusChip status={quotation.status} className={`text-[10px] ${getStatusBadgeColor(quotation.status)}`} />
                     </div>
                     <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
                       <p className="text-muted-foreground">System: <span className="text-foreground">{getSystemSize(quotation)}</span></p>
@@ -1115,10 +1110,7 @@ export default function QuotationsPage() {
                           </div>
                         </td>
                         <td className="py-3 px-2">
-                          <Badge className={`text-xs ${getStatusBadgeColor(quotation.status)}`}>
-                            {(quotation.status || "pending").charAt(0).toUpperCase() +
-                              (quotation.status || "pending").slice(1)}
-                          </Badge>
+                          <QuotationStatusChip status={quotation.status} className={`text-xs ${getStatusBadgeColor(quotation.status)}`} />
                         </td>
                         <td className="py-3 px-2">
                           <Badge className={`text-xs ${getVisitStatusBadgeColor(getVisitStatus(quotation))}`}>

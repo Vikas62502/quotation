@@ -5,8 +5,8 @@
 
 /* Solar Quotation System - Orange Solar Theme */
 :root {
-  --background: oklch(0.985 0.006 85);
-  --foreground: oklch(0.15 0.02 50);
+  --background: oklch(0.985 0.012 75);
+  --foreground: oklch(0.2 0.03 50);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.15 0.02 50);
   --popover: oklch(1 0 0);
@@ -19,12 +19,12 @@
   --muted: oklch(0.95 0.03 80);
   --muted-foreground: oklch(0.42 0.04 50);
   /* Accent color - warm amber for highlights */
-  --accent: oklch(0.86 0.16 70);
-  --accent-foreground: oklch(0.25 0.02 50);
+  --accent: oklch(0.93 0.07 70);
+  --accent-foreground: oklch(0.3 0.06 50);
   --destructive: oklch(0.55 0.22 25);
   --destructive-foreground: oklch(1 0 0);
-  --border: oklch(0.9 0.01 80);
-  --input: oklch(0.96 0.01 80);
+  --border: oklch(0.91 0.02 75);
+  --input: oklch(0.9 0.02 75);
   --ring: oklch(0.65 0.2 45);
   --chart-1: oklch(0.65 0.2 45);
   --chart-2: oklch(0.7 0.15 70);
@@ -100,7 +100,83 @@
 .dealer-portal-canvas,
 .admin-portal-canvas {
   min-height: 100vh;
-  background-color: oklch(0.985 0.006 85);
+  background-color: oklch(0.985 0.012 75);
+  background-image:
+    radial-gradient(ellipse 80% 40% at 0% -10%, oklch(0.95 0.04 55 / 0.55), transparent 55%),
+    radial-gradient(ellipse 60% 35% at 100% 0%, oklch(0.95 0.03 230 / 0.4), transparent 50%);
+}
+
+/* Portal sidebars — full-height left rail; header + main sit in the content column */
+@media (min-width: 768px) {
+  html.dealer-sidebar-open .dealer-portal-canvas,
+  html.dealer-sidebar-collapsed .dealer-portal-canvas,
+  html.dealer-sidebar-open .admin-portal-canvas,
+  html.dealer-sidebar-collapsed .admin-portal-canvas {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 100vh;
+  }
+  html.dealer-sidebar-open .dealer-portal-canvas,
+  html.dealer-sidebar-open .admin-portal-canvas {
+    grid-template-columns: 12.5rem minmax(0, 1fr);
+  }
+  html.dealer-sidebar-collapsed .dealer-portal-canvas,
+  html.dealer-sidebar-collapsed .admin-portal-canvas {
+    grid-template-columns: 3.25rem minmax(0, 1fr);
+  }
+  html.dealer-sidebar-open .dealer-portal-canvas > header,
+  html.dealer-sidebar-collapsed .dealer-portal-canvas > header,
+  html.dealer-sidebar-open .admin-portal-canvas > header,
+  html.dealer-sidebar-collapsed .admin-portal-canvas > header {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  html.dealer-sidebar-open .dealer-portal-canvas > aside.dealer-sidebar,
+  html.dealer-sidebar-collapsed .dealer-portal-canvas > aside.dealer-sidebar,
+  html.dealer-sidebar-open .admin-portal-canvas > aside.dealer-sidebar,
+  html.dealer-sidebar-collapsed .admin-portal-canvas > aside.dealer-sidebar {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100vh;
+    max-height: 100vh;
+    width: 100% !important;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  html.dealer-sidebar-open .dealer-portal-canvas > main,
+  html.dealer-sidebar-collapsed .dealer-portal-canvas > main,
+  html.dealer-sidebar-open .admin-portal-canvas > main,
+  html.dealer-sidebar-collapsed .admin-portal-canvas > main {
+    grid-column: 2;
+    grid-row: 2;
+    margin-left: 0 !important;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+/* Softer scrollbars across dashboards */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: oklch(0.8 0.06 60) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: oklch(0.82 0.06 60);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: oklch(0.72 0.1 55);
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .mobile-app-shell {

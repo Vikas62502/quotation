@@ -30,7 +30,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { FolderPlus, Loader2, PackagePlus, Save, Trash2 } from "lucide-react"
+import { FolderPlus, Loader2, PackagePlus, Save, SlidersHorizontal, Trash2 } from "lucide-react"
 import { api } from "@/lib/api"
 import { useProductCatalog } from "@/lib/use-product-catalog"
 import {
@@ -658,29 +658,40 @@ export function AdminCatalogComponentPricing() {
       : []
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h2 className="text-xl font-bold text-emerald-950 sm:text-2xl">Price set</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Panel: Type, Spec, per-watt. Inverter: kW, Phases, string, Price.
-            Structure: Kg → Weight × Per kg = Piece price; Piece → Amount only.
-            Cable: mm, per meter. Meter: Phase, Price per piece. Accessories: Product, Price.
-          </p>
+    <div className="space-y-2.5">
+      <div className="overflow-hidden rounded-xl border border-teal-200/80 bg-white shadow-sm">
+        <div className="h-1.5 w-full bg-gradient-to-r from-teal-400 via-emerald-400 to-cyan-400" />
+        <div className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-sm">
+              <SlidersHorizontal className="size-4" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold tracking-tight text-teal-950 sm:text-lg">Price set</h2>
+              <p className="mt-0.5 text-[11px] leading-snug text-teal-900/65">
+                Panel · Inverter · Structure · Cable · Meter · Accessories pricing
+              </p>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            onClick={() => void handleSave()}
+            disabled={isSaving}
+            className="h-8 shrink-0 gap-1.5 px-3 text-xs"
+          >
+            {isSaving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
+            {isSaving ? "Saving…" : "Save"}
+          </Button>
         </div>
-        <Button onClick={() => void handleSave()} disabled={isSaving} className="shrink-0">
-          {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-          {isSaving ? "Saving…" : "Save"}
-        </Button>
       </div>
 
       {message ? (
         <div
           className={cn(
-            "rounded-lg border px-4 py-3 text-sm",
+            "rounded-lg border px-3 py-2 text-xs",
             message.type === "success"
               ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-              : "border-red-200 bg-red-50 text-red-900",
+              : "border-rose-200 bg-rose-50 text-rose-900",
           )}
         >
           {message.text}
@@ -690,14 +701,14 @@ export function AdminCatalogComponentPricing() {
       <Tabs
         value={activeCategory}
         onValueChange={(v) => setActiveCategory(v as CatalogComponentKey)}
-        className="space-y-4"
+        className="space-y-2"
       >
-        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 rounded-xl border border-emerald-100 bg-gradient-to-r from-emerald-50/90 to-teal-50/80 p-1.5">
+        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-0.5 rounded-xl border border-teal-200/70 bg-teal-50/40 p-1">
           {CATALOG_COMPONENT_KEYS.map((key) => (
             <TabsTrigger
               key={key}
               value={key}
-              className="rounded-lg px-3 py-1.5 text-xs data-[state=active]:bg-emerald-600 data-[state=active]:text-white sm:text-sm"
+              className="h-7 rounded-lg px-2.5 text-[11px] font-semibold data-[state=active]:bg-teal-600 data-[state=active]:text-white sm:text-xs"
             >
               {CATALOG_COMPONENT_LABELS[key]}
             </TabsTrigger>
