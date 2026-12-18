@@ -131,6 +131,8 @@ export function mapApiRecordToCustomer(raw: unknown): Customer | null {
     email: pickStr(c.email, root.email, root.customerEmail, root.customer_email),
     address,
     remarks: pickStr(c.remarks, c.notes, root.remarks) || undefined,
+    leadSource: pickStr(c.leadSource, c.lead_source, root.leadSource, root.lead_source) || undefined,
+    campaignName: pickStr(c.campaignName, c.campaign_name, root.campaignName, root.campaign_name) || undefined,
   }
 }
 
@@ -157,6 +159,8 @@ export function customerFromPrefillSearchParams(params: URLSearchParams): Custom
   const prefillRemarks =
     params.get("prefillRemarks") ||
     [params.get("prefillCustomerNote"), params.get("prefillCallRemark")].filter(Boolean).join("\n\n")
+  const prefillLeadSource = params.get("prefillLeadSource") || ""
+  const prefillCampaign = params.get("prefillCampaign") || ""
 
   if (
     !prefillName &&
@@ -165,7 +169,9 @@ export function customerFromPrefillSearchParams(params: URLSearchParams): Custom
     !prefillCity &&
     !prefillState &&
     !prefillPincode &&
-    !prefillRemarks
+    !prefillRemarks &&
+    !prefillLeadSource &&
+    !prefillCampaign
   ) {
     return null
   }
@@ -186,6 +192,8 @@ export function customerFromPrefillSearchParams(params: URLSearchParams): Custom
       pincode: prefillPincode,
     },
     remarks: prefillRemarks.trim() || undefined,
+    leadSource: prefillLeadSource.trim() || undefined,
+    campaignName: prefillCampaign.trim() || undefined,
   }
 }
 
@@ -200,6 +208,8 @@ export function prefillSignatureFromSearchParams(params: URLSearchParams): strin
     params.get("prefillEmail") || "",
     params.get("prefillRemarks") ||
       [params.get("prefillCustomerNote"), params.get("prefillCallRemark")].filter(Boolean).join("\n\n"),
+    params.get("prefillLeadSource") || "",
+    params.get("prefillCampaign") || "",
   ].join("|")
 }
 
@@ -228,6 +238,8 @@ export function mergeCustomerPreferringComplete(
       pincode: pick(base.address?.pincode, rich.address?.pincode),
     },
     remarks: pick(base.remarks, rich.remarks) || undefined,
+    leadSource: pick(base.leadSource, rich.leadSource) || undefined,
+    campaignName: pick(base.campaignName, rich.campaignName) || undefined,
   }
 }
 

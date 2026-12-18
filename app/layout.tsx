@@ -4,8 +4,10 @@ import { Geist, Geist_Mono } from "next/font/google"
 import { Analytics } from "@vercel/analytics/next"
 import { AuthProvider } from "@/lib/auth-context"
 import { QuotationProvider } from "@/lib/quotation-context"
+import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/toaster"
 import { CapacitorApiBootstrap } from "@/components/capacitor-api-bootstrap"
+import { RouteLoadingOverlay } from "@/components/route-loading-overlay"
 import "./globals.css"
 
 const _geist = Geist({ subsets: ["latin"] })
@@ -37,14 +39,26 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body className="font-sans antialiased mobile-app-shell">
-        <CapacitorApiBootstrap />
-        <AuthProvider>
-          <QuotationProvider>{children}</QuotationProvider>
-        </AuthProvider>
-        <Toaster />
-        <Analytics />
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="light"
+          enableSystem={false}
+          themes={["light", "dark"]}
+          storageKey="chairbord-theme"
+          disableTransitionOnChange
+        >
+          <CapacitorApiBootstrap />
+          <AuthProvider>
+            <QuotationProvider>
+              {children}
+              <RouteLoadingOverlay />
+            </QuotationProvider>
+          </AuthProvider>
+          <Toaster />
+          <Analytics />
+        </ThemeProvider>
       </body>
     </html>
   )

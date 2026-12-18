@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
 import { Button } from "@/components/ui/button"
 import { SolarLogo } from "@/components/solar-logo"
+import { ThemeToggle } from "@/components/theme-toggle"
 import { Users, FileText, Shield, Zap, ArrowRight, CheckCircle, Menu } from "lucide-react"
 import {
   Sheet,
@@ -55,11 +56,11 @@ export default function HomePage() {
 
   return (
     <div className="dealer-portal-canvas">
-      {/* Header */}
       <header className="border-b border-border bg-background sticky top-0 z-50">
         <div className="container mx-auto px-4 py-4 flex items-center justify-between">
           <SolarLogo size="md" />
           <div className="hidden md:flex items-center gap-3">
+            <ThemeToggle />
             {loginLinks.map((item) => (
               <Button key={item.path} variant="ghost" onClick={() => router.push(item.path)}>
                 {item.label}
@@ -69,7 +70,8 @@ export default function HomePage() {
               Register
             </Button>
           </div>
-          <div className="md:hidden">
+          <div className="flex items-center gap-2 md:hidden">
+            <ThemeToggle />
             <Sheet>
               <SheetTrigger asChild>
                 <Button variant="outline" size="icon" aria-label="Open navigation menu">
@@ -160,32 +162,32 @@ export default function HomePage() {
           </div>
 
           <div className="grid md:grid-cols-3 gap-6 max-w-5xl mx-auto">
-            <div className="bg-gradient-to-br from-violet-50 to-white border border-violet-200 rounded-xl p-6 shadow-sm shadow-violet-200/50 hover:shadow-lg hover:-translate-y-0.5 transition-all">
-              <div className="w-12 h-12 rounded-xl bg-violet-100 text-violet-600 flex items-center justify-center mb-4">
+            <div className="bg-gradient-to-br from-violet-50 to-white border border-violet-200 rounded-xl p-6 shadow-sm shadow-violet-200/50 transition-all hover:-translate-y-0.5 hover:shadow-lg dark:border-white/10 dark:bg-[#141414] dark:bg-none dark:shadow-none">
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300">
                 <Users className="w-6 h-6" />
               </div>
-              <h3 className="text-lg font-semibold text-violet-950 mb-2">Customer Management</h3>
-              <p className="text-violet-800/80 text-sm leading-relaxed">
+              <h3 className="mb-2 text-lg font-semibold text-violet-950 dark:text-zinc-50">Customer Management</h3>
+              <p className="text-sm leading-relaxed text-violet-800/80 dark:text-zinc-400">
                 Track and manage all your customers in one place with detailed profiles and quotation history.
               </p>
             </div>
 
-            <div className="bg-gradient-to-br from-sky-50 to-white border border-sky-200 rounded-xl p-6 shadow-sm shadow-sky-200/50 hover:shadow-lg hover:-translate-y-0.5 transition-all">
-              <div className="w-12 h-12 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center mb-4">
+            <div className="bg-gradient-to-br from-sky-50 to-white border border-sky-200 rounded-xl p-6 shadow-sm shadow-sky-200/50 transition-all hover:-translate-y-0.5 hover:shadow-lg dark:border-white/10 dark:bg-[#141414] dark:bg-none dark:shadow-none">
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-sky-100 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300">
                 <FileText className="w-6 h-6" />
               </div>
-              <h3 className="text-lg font-semibold text-sky-950 mb-2">Quick Quotations</h3>
-              <p className="text-sky-800/80 text-sm leading-relaxed">
+              <h3 className="mb-2 text-lg font-semibold text-sky-950 dark:text-zinc-50">Quick Quotations</h3>
+              <p className="text-sm leading-relaxed text-sky-800/80 dark:text-zinc-400">
                 Generate professional quotations with DCR, Non-DCR, Hybrid, and fully customizable configurations.
               </p>
             </div>
 
-            <div className="bg-gradient-to-br from-emerald-50 to-white border border-emerald-200 rounded-xl p-6 shadow-sm shadow-emerald-200/50 hover:shadow-lg hover:-translate-y-0.5 transition-all">
-              <div className="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center mb-4">
+            <div className="bg-gradient-to-br from-emerald-50 to-white border border-emerald-200 rounded-xl p-6 shadow-sm shadow-emerald-200/50 transition-all hover:-translate-y-0.5 hover:shadow-lg dark:border-white/10 dark:bg-[#141414] dark:bg-none dark:shadow-none">
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300">
                 <Shield className="w-6 h-6" />
               </div>
-              <h3 className="text-lg font-semibold text-emerald-950 mb-2">Subsidy Calculation</h3>
-              <p className="text-emerald-800/80 text-sm leading-relaxed">
+              <h3 className="mb-2 text-lg font-semibold text-emerald-950 dark:text-zinc-50">Subsidy Calculation</h3>
+              <p className="text-sm leading-relaxed text-emerald-800/80 dark:text-zinc-400">
                 Automatic central and state subsidy calculations for DCR compliant solar installations.
               </p>
             </div>

@@ -478,6 +478,8 @@ export type SocialMediaCallingLeadLike = {
   customerNote?: string
   campaignName?: string
   campaign_name?: string
+  leadSource?: string
+  lead_source?: string
   formAnswers?: SocialFormAnswer[]
   form_answers?: SocialFormAnswer[]
   raw?: Record<string, string>
@@ -487,6 +489,14 @@ export type SocialMediaCallingLeadLike = {
 /** True when lead came from Meta / Google Sheet sync (not plain CSV upload). */
 export function isSocialMediaCallingLead(lead: SocialMediaCallingLeadLike | null | undefined): boolean {
   if (!lead) return false
+
+  const leadSource = String(lead.leadSource || lead.lead_source || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_")
+  if (leadSource === "social_media" || leadSource === "social") {
+    return true
+  }
 
   const sourceType = String(lead.sourceType || lead.source_type || "")
     .trim()

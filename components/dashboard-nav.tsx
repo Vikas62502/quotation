@@ -21,6 +21,8 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet"
 import { SolarLogo } from "@/components/solar-logo"
+import { ThemeToggle } from "@/components/theme-toggle"
+import { DealerFollowUpReminders } from "@/components/dealer-follow-up-reminders"
 import { PricingSheetViewDialog } from "@/components/pricing-sheet-view-dialog"
 import { PRICING_PDF_SCOPE_OPTIONS, type PricingPdfScope } from "@/lib/download-dcr-pricing-pdf"
 import { usePricingTables } from "@/lib/use-pricing-tables"
@@ -364,6 +366,8 @@ export function DashboardNav() {
       : []
 
   useEffect(() => {
+    // Full Admin page owns the portal rail itself — do not clear its html shell classes.
+    if (pathname.startsWith("/dashboard/admin") && isAdmin) return
     if (!showDealerSidebar) {
       document.documentElement.classList.remove("dealer-sidebar-open", "dealer-sidebar-collapsed")
       return
@@ -373,7 +377,7 @@ export function DashboardNav() {
     return () => {
       document.documentElement.classList.remove("dealer-sidebar-open", "dealer-sidebar-collapsed")
     }
-  }, [showDealerSidebar, sidebarOpen])
+  }, [showDealerSidebar, sidebarOpen, pathname, isAdmin])
 
   if (hideForOpsRoute || hideForOpsRole) return null
   if (!isAdmin && navItems.length === 0) return null
@@ -414,11 +418,11 @@ export function DashboardNav() {
         aria-current={active ? "page" : undefined}
         onClick={() => router.push(item.href)}
         className={cn(
-          "flex w-full items-center gap-2 rounded-lg border border-transparent text-left text-[12px] font-semibold transition-colors",
+          "sidebar-nav-item flex w-full items-center gap-2 rounded-lg border border-transparent text-left text-[12px] font-semibold transition-colors",
           compact ? "justify-center px-0 py-1.5" : "px-2 py-1.5",
           active
             ? cn("shadow-sm", item.activeClass)
-            : "text-muted-foreground hover:bg-orange-50 hover:text-foreground",
+            : "text-muted-foreground hover:bg-orange-50 hover:text-foreground dark:hover:bg-white dark:hover:text-zinc-950",
         )}
       >
         <Icon className={cn("size-3.5 shrink-0", active ? "" : item.iconClass)} />
@@ -496,7 +500,7 @@ export function DashboardNav() {
               <SheetClose asChild key={`price-${opt.value}`}>
                 <button
                   type="button"
-                  className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] font-semibold text-emerald-800/80 hover:bg-emerald-50"
+                  className="sidebar-nav-item flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] font-semibold text-emerald-800/80 hover:bg-emerald-50 dark:hover:bg-white dark:hover:text-zinc-950"
                   onClick={() => setPricingViewScope(opt.value as PricingPdfScope)}
                 >
                   <Eye className="size-3.5 text-emerald-500" />
@@ -513,7 +517,7 @@ export function DashboardNav() {
                       type="button"
                       aria-label="Pricing"
                       className={cn(
-                        "flex w-full items-center gap-2 rounded-lg border border-transparent text-left text-[12px] font-semibold text-emerald-800/80 transition-colors hover:bg-emerald-50 hover:text-emerald-900",
+                        "sidebar-nav-item flex w-full items-center gap-2 rounded-lg border border-transparent text-left text-[12px] font-semibold text-emerald-800/80 transition-colors hover:bg-emerald-50 hover:text-emerald-900 dark:hover:bg-white dark:hover:text-zinc-950",
                         compact ? "justify-center px-0 py-1.5" : "px-2 py-1.5",
                       )}
                     >
@@ -606,18 +610,33 @@ export function DashboardNav() {
         className={cn(
           "sticky top-0 z-50 border-b backdrop-blur",
           isAdmin || showDealerSidebar
-            ? "border-orange-100/80 bg-gradient-to-r from-orange-50/95 via-white/90 to-sky-50/95"
+            ? "border-orange-100/80 bg-gradient-to-r from-orange-50/95 via-white/90 to-sky-50/95 dark:border-white/[0.06] dark:from-[#0c0c0c] dark:via-[#0c0c0c] dark:to-[#0c0c0c]"
             : "border-border/70 bg-background/95 supports-[backdrop-filter]:bg-background/80",
         )}
       >
+        <div
+          className={cn(
+            "h-0.5 w-full bg-gradient-to-r from-orange-500 via-amber-400 to-sky-400",
+            !(isAdmin || showDealerSidebar) && "hidden",
+          )}
+          aria-hidden
+        />
         <div className={cn("px-3 sm:px-4", showDealerSidebar ? "md:pl-3" : "container mx-auto")}>
-          <div className="flex h-12 items-center gap-2 sm:gap-3">
+          <div className="flex h-11 items-center gap-2 sm:h-12 sm:gap-3">
             <button
               onClick={() => router.push(logoHref)}
-              className={cn("flex shrink-0 items-center", showDealerSidebar && "md:hidden")}
+              className={cn(
+                "flex shrink-0 items-center rounded-lg transition-opacity hover:opacity-90",
+                (showDealerSidebar || (isAdmin && pathname.startsWith("/dashboard/admin"))) && "md:hidden",
+              )}
             >
               <SolarLogo size="md" />
             </button>
+            {isAdmin && pathname.startsWith("/dashboard/admin") ? (
+              <span className="hidden items-center rounded-full border border-orange-200/80 bg-orange-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-orange-800 sm:inline-flex dark:border-orange-400/20 dark:bg-orange-400/10 dark:text-orange-300">
+                Admin
+              </span>
+            ) : null}
 
             {showAccessSwitcher ? (
               <DropdownMenu>
@@ -666,25 +685,40 @@ export function DashboardNav() {
               <div className="hidden flex-1 md:block" />
             )}
 
-            <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+            <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
               {showDealerSidebar ? (
                 <Button
                   type="button"
                   size="sm"
                   onClick={() => router.push("/dashboard/new-quotation")}
-                  className="hidden h-7 gap-1 bg-gradient-to-r from-orange-500 to-amber-500 px-2.5 text-[11px] text-white hover:from-orange-600 hover:to-amber-600 sm:inline-flex"
+                  className="h-7 gap-1 bg-gradient-to-r from-orange-500 to-amber-500 px-2 text-[11px] text-white hover:from-orange-600 hover:to-amber-600 sm:px-2.5"
                 >
-                  New Quotation
+                  <span className="sm:hidden">New</span>
+                  <span className="hidden sm:inline">New Quotation</span>
                 </Button>
               ) : null}
 
+              {showDealerSidebar || pathname.startsWith("/dashboard/calling-data") ? (
+                <DealerFollowUpReminders />
+              ) : null}
+
+              <ThemeToggle className="h-8 w-8 rounded-xl" />
+
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2">
-                    <div className="flex h-6 w-6 items-center justify-center rounded-full border border-orange-200 bg-orange-100">
-                      <User className="h-3 w-3 text-orange-700" />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 gap-1.5 rounded-xl px-1.5 hover:bg-orange-50 dark:hover:bg-white dark:hover:text-zinc-950 sm:px-2"
+                  >
+                    <div className="flex size-7 items-center justify-center rounded-full border border-orange-200/90 bg-gradient-to-br from-orange-100 to-amber-50 shadow-sm dark:border-orange-400/25 dark:from-orange-400/20 dark:to-amber-400/10">
+                      {isAdmin ? (
+                        <Shield className="size-3.5 text-orange-700 dark:text-orange-300" />
+                      ) : (
+                        <User className="size-3.5 text-orange-700 dark:text-orange-300" />
+                      )}
                     </div>
-                    <span className="hidden text-[11px] font-medium xl:block">
+                    <span className="hidden max-w-[7rem] truncate text-[11px] font-medium xl:block">
                       {dealer?.firstName} {dealer?.lastName}
                     </span>
                   </Button>
@@ -712,12 +746,15 @@ export function DashboardNav() {
                         <Menu className="h-5 w-5" />
                       </Button>
                     </SheetTrigger>
-                    <SheetContent side="left" className="w-[85vw] max-w-sm gap-0 overflow-hidden p-0">
-                      <SheetHeader className="shrink-0 border-b border-orange-100 px-4 pb-3 pr-12 pt-4">
-                        <SheetTitle>Dealer menu</SheetTitle>
-                        <SheetDescription>Navigate quotation tools</SheetDescription>
+                    <SheetContent
+                      side="left"
+                      className="w-[min(85vw,20rem)] gap-0 overflow-hidden p-0 dark:border-white/10 dark:bg-[#0c0c0c]"
+                    >
+                      <SheetHeader className="shrink-0 space-y-0.5 border-b border-orange-100 px-3 pb-2.5 pr-12 pt-3 dark:border-white/10">
+                        <SheetTitle className="text-sm">Menu</SheetTitle>
+                        <SheetDescription className="text-[11px]">Quick navigation</SheetDescription>
                       </SheetHeader>
-                      <div className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-3 py-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+                      <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain px-2.5 py-2.5 pb-[max(1rem,env(safe-area-inset-bottom))]">
                         {showAccessSwitcher ? (
                           <>
                             <p className="px-1 text-xs font-medium text-muted-foreground">Your access</p>

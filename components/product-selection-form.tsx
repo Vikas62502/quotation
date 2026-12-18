@@ -10,7 +10,20 @@ import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Checkbox } from "@/components/ui/checkbox"
-import { ArrowLeft, ArrowRight, Plus, Trash2, Sun, Zap, Cable, Gauge, Box, List, Shield } from "lucide-react"
+import {
+  ArrowLeft,
+  ArrowRight,
+  Plus,
+  Trash2,
+  Sun,
+  Zap,
+  Cable,
+  Gauge,
+  Box,
+  List,
+  Shield,
+  type LucideIcon,
+} from "lucide-react"
 import { DcrConfigDialog } from "@/components/dcr-config-dialog"
 import { NonDcrConfigDialog } from "@/components/non-dcr-config-dialog"
 import { BothConfigDialog } from "@/components/both-config-dialog"
@@ -186,25 +199,63 @@ function PanelCapacity2900Or3480Options({
 
 type QuotationSystemTypeOption = "dcr" | "non-dcr" | "both"
 
+const SECTION_ICON_TONES = {
+  orange: "bg-orange-500/15 text-orange-600 dark:bg-orange-400/15 dark:text-orange-400",
+  emerald: "bg-emerald-500/15 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-400",
+  sky: "bg-sky-500/15 text-sky-600 dark:bg-sky-400/15 dark:text-sky-400",
+  violet: "bg-violet-500/15 text-violet-600 dark:bg-violet-400/15 dark:text-violet-400",
+  amber: "bg-amber-500/15 text-amber-600 dark:bg-amber-400/15 dark:text-amber-400",
+} as const
+
+function SectionIcon({
+  icon: Icon,
+  tone = "orange",
+  className,
+}: {
+  icon: LucideIcon
+  tone?: keyof typeof SECTION_ICON_TONES
+  className?: string
+}) {
+  return (
+    <div
+      className={cn(
+        "flex size-7 shrink-0 items-center justify-center rounded-lg sm:size-8",
+        SECTION_ICON_TONES[tone],
+        className,
+      )}
+    >
+      <Icon className="size-3.5" />
+    </div>
+  )
+}
+
 const SYSTEM_TYPE_OPTIONS: Array<{
   value: QuotationSystemTypeOption
   label: string
   description: string
+  icon: LucideIcon
+  tone: keyof typeof SECTION_ICON_TONES
 }> = [
   {
     value: "dcr",
     label: "DCR",
-    description: "Subsidy-eligible domestic content panels. Select a DCR package.",
+    description: "Subsidy-eligible domestic panels",
+    icon: Shield,
+    tone: "emerald",
   },
   {
     value: "non-dcr",
     label: "NON DCR",
-    description: "Commercial / non-subsidy on-grid systems. Select a NON DCR package.",
+    description: "Commercial / non-subsidy on-grid",
+    icon: Zap,
+    tone: "sky",
   },
   {
     value: "both",
     label: "BOTH",
-    description: "Split DCR + Non-DCR configuration with subsidy on the DCR portion.",
+    description: "Split DCR + Non-DCR with subsidy",
+    icon: List,
+    tone: "violet",
   },
 ]
 
@@ -300,9 +351,22 @@ interface Props {
   onBack: () => void
   initialData?: ProductSelection
   quotationId?: string
+  /** Compact chrome when nested in Quotation Details edit dialog. */
+  variant?: "page" | "modal"
+  submitLabel?: string
+  isSaving?: boolean
 }
 
-export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationId }: Props) {
+export function ProductSelectionForm({
+  onSubmit,
+  onBack,
+  initialData,
+  quotationId,
+  variant = "page",
+  submitLabel,
+  isSaving = false,
+}: Props) {
+  const isModal = variant === "modal"
   const { catalog } = useProductCatalog()
   const { pricingTables, isLoading: isLoadingPricing, error: pricingError } = usePricingTables()
   const [error, setError] = useState("")
@@ -1734,55 +1798,75 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
 
   const showBatteryFields = formData.inverterType === "Hybrid Inverter"
 
+  const resolvedSubmitLabel =
+    submitLabel || (isModal ? "Save Configuration" : "Continue to Confirmation")
+
   return (
     <div>
-    <Card className="border-0 shadow-xl">
-      <CardHeader className="bg-gradient-to-r from-primary/10 to-primary/5 rounded-t-lg">
-        <CardTitle className="flex items-center gap-2 text-lg sm:text-xl">
-          <Sun className="w-5 h-5 text-primary" />
-          Product Selection
-        </CardTitle>
-        <CardDescription className="text-sm">Configure the solar system components for this quotation</CardDescription>
+    <Card
+      className={cn(
+        "gap-0 overflow-hidden border-border/80 py-0 shadow-none dark:border-white/[0.08]",
+        !isModal && "dark:bg-[#141414]",
+      )}
+    >
+      {!isModal ? (
+      <CardHeader className="flex flex-row items-center gap-2 space-y-0 border-b border-border/60 bg-gradient-to-r from-orange-500/10 to-transparent px-3 py-2.5 dark:border-white/[0.06] sm:px-3.5">
+        <SectionIcon icon={Sun} />
+        <div className="min-w-0">
+          <CardTitle className="text-sm font-semibold dark:text-zinc-50 sm:text-base">
+            Product Selection
+          </CardTitle>
+          <CardDescription className="text-[11px]">
+            Configure system type, then browse a package
+          </CardDescription>
+        </div>
       </CardHeader>
-      <CardContent className="pt-4 sm:pt-6">
-        <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
+      ) : null}
+      <CardContent className={cn(isModal ? "p-0 pt-0" : "p-3 sm:p-3.5")}>
+        <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-3.5">
           {error && (
-            <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive text-sm">
+            <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-2.5 text-sm text-destructive">
               {error}
             </div>
           )}
 
-          <div className="space-y-3">
-            <Label className="text-sm font-medium">System type *</Label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {SYSTEM_TYPE_OPTIONS.map((option) => (
+          <div className="space-y-2">
+            <Label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground dark:text-zinc-400">
+              System type *
+            </Label>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {SYSTEM_TYPE_OPTIONS.map((option) => {
+                const selected = effectiveSystemType === option.value
+                return (
                 <button
                   key={option.value}
                   type="button"
                   onClick={() => handleSystemTypeChange(option.value)}
                   className={cn(
-                    "rounded-lg border p-4 text-left transition-colors",
-                    effectiveSystemType === option.value
-                      ? "border-primary bg-primary/5 ring-2 ring-primary/30"
-                      : "border-border hover:border-primary/40",
+                    "rounded-xl border p-2.5 text-left transition-colors sm:p-3",
+                    selected
+                      ? "border-orange-500/50 bg-orange-500/10 ring-2 ring-orange-500/25 dark:border-orange-400/40 dark:bg-orange-400/10"
+                      : "border-border hover:border-orange-400/40 dark:border-white/10 dark:hover:border-white/20 dark:hover:bg-white/[0.03]",
                   )}
                 >
-                  <p className="font-medium text-foreground">{option.label}</p>
-                  <p className="text-xs text-muted-foreground mt-1">{option.description}</p>
+                  <div className="flex items-center gap-2">
+                    <SectionIcon icon={option.icon} tone={option.tone} className="size-7" />
+                    <p className="text-sm font-semibold text-foreground dark:text-zinc-50">{option.label}</p>
+                  </div>
+                  <p className="mt-1.5 text-[11px] leading-snug text-muted-foreground">{option.description}</p>
                 </button>
-              ))}
+                )
+              })}
             </div>
           </div>
 
           {showBothFields && (
             <>
               {/* BOTH Configuration Selector */}
-              <div className="border-t border-border pt-4 sm:pt-6">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4 mb-4">
+              <div className="border-t border-border/80 pt-3 dark:border-white/10">
+                <div className="mb-2.5 flex flex-col gap-2 sm:mb-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                   <div className="flex items-center gap-2 flex-1 min-w-0">
-                    <div className="w-8 h-8 rounded-full bg-purple-100 flex items-center justify-center flex-shrink-0">
-                      <List className="w-4 h-4 text-purple-600" />
-                    </div>
+                    <SectionIcon icon={List} tone="violet" />
                     <div className="min-w-0 flex-1">
                       <h3 className="text-sm font-medium break-words">BOTH (DCR + NON DCR) Configuration</h3>
                       <p className="text-xs text-muted-foreground">Select a pre-configured BOTH system</p>
@@ -1792,9 +1876,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
                     type="button"
                     variant="outline"
                     onClick={() => setBothConfigDialogOpen(true)}
-                    className="flex items-center justify-center gap-2 w-full sm:w-auto"
+                    className="flex w-full items-center justify-center gap-2 dark:border-white/15 dark:hover:bg-white dark:hover:text-zinc-950 sm:w-auto"
                   >
-                    <List className="w-4 h-4" />
+                    <List className="size-3.5" />
                     <span className="hidden sm:inline">Browse BOTH Configurations</span>
                     <span className="sm:hidden">Browse Configurations</span>
                   </Button>
@@ -1806,19 +1890,17 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
               {hasSelectedBothConfig && (
               <>
               {/* DCR Panel Selection */}
-              <div className="border-t border-border pt-4 sm:pt-6">
-                <div className="flex flex-wrap items-center gap-2 mb-4">
-                  <div className="w-8 h-8 rounded-full bg-green-100 flex items-center justify-center flex-shrink-0">
-                    <Sun className="w-4 h-4 text-green-600" />
-                  </div>
+              <div className="border-t border-border/80 pt-3 dark:border-white/10">
+                <div className="mb-2.5 flex flex-wrap items-center gap-2">
+                  <SectionIcon icon={Sun} tone="emerald" />
                   <h3 className="text-sm font-medium">DCR Panel Configuration</h3>
-                  <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full whitespace-nowrap">With Subsidy</span>
+                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">With Subsidy</span>
                   {(() => {
                     const panelW = formData.dcrPanelSize ? Number.parseFloat(formData.dcrPanelSize.replace("W", "")) : 0
                     const quantity = formData.dcrPanelQuantity || 0
                     const totalW = panelW * quantity
                     return totalW > 0 ? (
-                      <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-medium whitespace-nowrap">
+                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
                         Total: {totalW.toLocaleString()}W
                       </span>
                     ) : null
@@ -1917,19 +1999,17 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
               </div>
 
               {/* Non-DCR Panel Selection */}
-              <div className="border-t border-border pt-4 sm:pt-6">
-                <div className="flex flex-wrap items-center gap-2 mb-4">
-                  <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0">
-                    <Sun className="w-4 h-4 text-blue-600" />
-                  </div>
+              <div className="border-t border-border/80 pt-3 dark:border-white/10">
+                <div className="mb-2.5 flex flex-wrap items-center gap-2">
+                  <SectionIcon icon={Sun} tone="sky" />
                   <h3 className="text-sm font-medium">Non-DCR Panel Configuration</h3>
-                  <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full whitespace-nowrap">Without Subsidy</span>
+                  <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-sky-700 dark:bg-sky-400/15 dark:text-sky-300">Without Subsidy</span>
                   {(() => {
                     const panelW = formData.nonDcrPanelSize ? Number.parseFloat(formData.nonDcrPanelSize.replace("W", "")) : 0
                     const quantity = formData.nonDcrPanelQuantity || 0
                     const totalW = panelW * quantity
                     return totalW > 0 ? (
-                      <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-medium whitespace-nowrap">
+                      <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-sky-700 dark:bg-sky-400/15 dark:text-sky-300">
                         Total: {totalW.toLocaleString()}W
                       </span>
                     ) : null
@@ -2020,11 +2100,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
               </div>
 
               {/* Inverter Selection for Both */}
-              <div className="border-t border-border pt-4 sm:pt-6">
+              <div className="border-t border-border/80 pt-3 dark:border-white/10">
                 <div className="flex items-center gap-2 mb-4">
-                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                    <Zap className="w-4 h-4 text-primary" />
-                  </div>
+                  <SectionIcon icon={Zap} tone="amber" />
                   <h3 className="text-sm font-medium">Inverter Configuration</h3>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -2106,11 +2184,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
               </div>
 
               {/* Structure Selection for Both */}
-              <div className="border-t border-border pt-4 sm:pt-6">
+              <div className="border-t border-border/80 pt-3 dark:border-white/10">
                 <div className="flex items-center gap-2 mb-4">
-                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                    <Box className="w-4 h-4 text-primary" />
-                  </div>
+                  <SectionIcon icon={Box} />
                   <h3 className="text-sm font-medium">Structure Configuration</h3>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
@@ -2148,11 +2224,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
               {/* Meter & Cables for Both */}
               {showBothMeterCables && (
               <>
-              <div className="border-t border-border pt-4 sm:pt-6">
+              <div className="border-t border-border/80 pt-3 dark:border-white/10">
                 <div className="flex items-center gap-2 mb-4">
-                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                    <Cable className="w-4 h-4 text-primary" />
-                  </div>
+                  <SectionIcon icon={Cable} tone="sky" />
                   <h3 className="text-sm font-medium">Meter & Cables</h3>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
@@ -2235,11 +2309,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
               </div>
 
               {/* ACDB/DCDB for Both */}
-              <div className="border-t border-border pt-4 sm:pt-6">
+              <div className="border-t border-border/80 pt-3 dark:border-white/10">
                 <div className="flex items-center gap-2 mb-4">
-                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                    <Gauge className="w-4 h-4 text-primary" />
-                  </div>
+                  <SectionIcon icon={Gauge} tone="violet" />
                   <h3 className="text-sm font-medium">ACDB & DCDB</h3>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
@@ -2299,11 +2371,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
               </div>
 
               {/* Earthing Wire for BOTH */}
-              <div className="border-t border-border pt-4 sm:pt-6">
+              <div className="border-t border-border/80 pt-3 dark:border-white/10">
                 <div className="flex items-center gap-2 mb-4">
-                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                    <Shield className="w-4 h-4 text-primary" />
-                  </div>
+                  <SectionIcon icon={Shield} tone="emerald" />
                   <h3 className="text-sm font-medium">Earthing Wire</h3>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
@@ -2394,11 +2464,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
 
               {/* Battery Configuration for BOTH - shown when Hybrid Inverter is selected */}
               {showBatteryFields && (
-                <div className="border-t border-border pt-4 sm:pt-6">
+                <div className="border-t border-border/80 pt-3 dark:border-white/10">
                   <div className="flex items-center gap-2 mb-4">
-                    <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                      <Zap className="w-4 h-4 text-primary" />
-                    </div>
+                    <SectionIcon icon={Zap} tone="amber" />
                     <h3 className="text-sm font-medium">Battery Configuration</h3>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
@@ -2438,7 +2506,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
 
               {/* Subsidy Information for Both */}
               {showSubsidyFields && (
-              <div className="border-t border-border pt-4 sm:pt-6">
+              <div className="border-t border-border/80 pt-3 dark:border-white/10">
                 <h3 className="text-sm font-medium mb-4">Subsidy Information (for DCR panels)</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   <div>
@@ -2473,12 +2541,10 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
             <>
               {/* DCR Configuration Selector */}
               {showDcrFields && (
-                <div className="border-t border-border pt-4 sm:pt-6">
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4 mb-4">
+                <div className="border-t border-border/80 pt-3 dark:border-white/10">
+                  <div className="mb-2.5 flex flex-col gap-2 sm:mb-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                     <div className="flex items-center gap-2 flex-1 min-w-0">
-                      <div className="w-8 h-8 rounded-full bg-green-100 flex items-center justify-center flex-shrink-0">
-                        <List className="w-4 h-4 text-green-600" />
-                      </div>
+                      <SectionIcon icon={List} tone="emerald" />
                       <div className="min-w-0 flex-1">
                         <h3 className="text-sm font-medium break-words">DCR Configuration</h3>
                         <p className="text-xs text-muted-foreground">Select a pre-configured DCR system</p>
@@ -2488,9 +2554,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
                       type="button"
                       variant="outline"
                       onClick={() => setDcrConfigDialogOpen(true)}
-                      className="flex items-center justify-center gap-2 w-full sm:w-auto"
+                      className="flex w-full items-center justify-center gap-2 dark:border-white/15 dark:hover:bg-white dark:hover:text-zinc-950 sm:w-auto"
                     >
-                      <List className="w-4 h-4" />
+                      <List className="size-3.5" />
                       <span className="hidden sm:inline">Browse DCR Configurations</span>
                       <span className="sm:hidden">Browse Configurations</span>
                     </Button>
@@ -2501,12 +2567,10 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
 
               {/* NON DCR Configuration Selector */}
               {effectiveSystemType === "non-dcr" && (
-                <div className="border-t border-border pt-4 sm:pt-6">
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4 mb-4">
+                <div className="border-t border-border/80 pt-3 dark:border-white/10">
+                  <div className="mb-2.5 flex flex-col gap-2 sm:mb-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                     <div className="flex items-center gap-2 flex-1 min-w-0">
-                      <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0">
-                        <List className="w-4 h-4 text-blue-600" />
-                      </div>
+                      <SectionIcon icon={List} tone="sky" />
                       <div className="min-w-0 flex-1">
                         <h3 className="text-sm font-medium break-words">NON DCR Configuration</h3>
                         <p className="text-xs text-muted-foreground">Select a pre-configured NON DCR system</p>
@@ -2516,9 +2580,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
                       type="button"
                       variant="outline"
                       onClick={() => setNonDcrConfigDialogOpen(true)}
-                      className="flex items-center justify-center gap-2 w-full sm:w-auto"
+                      className="flex w-full items-center justify-center gap-2 dark:border-white/15 dark:hover:bg-white dark:hover:text-zinc-950 sm:w-auto"
                     >
-                      <List className="w-4 h-4" />
+                      <List className="size-3.5" />
                       <span className="hidden sm:inline">Browse NON DCR Configurations</span>
                       <span className="sm:hidden">Browse Configurations</span>
                     </Button>
@@ -2530,11 +2594,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
               {/* Panel Selection - visible only after Browse selection (DCR or NON DCR) */}
               {hasSelectedStandardConfig && (
               <>
-              <div className="border-t border-border pt-4 sm:pt-6">
-                <div className="flex flex-wrap items-center gap-2 mb-4">
-                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                    <Sun className="w-4 h-4 text-primary" />
-                  </div>
+              <div className="border-t border-border/80 pt-3 dark:border-white/10">
+                <div className="mb-2.5 flex flex-wrap items-center gap-2">
+                  <SectionIcon icon={Sun} />
                   <h3 className="text-sm font-medium">Panel Configuration</h3>
                   {(() => {
                     const panelW = formData.panelSize ? Number.parseFloat(formData.panelSize.replace("W", "")) : 0
@@ -2677,11 +2739,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
               </div>
 
               {/* Inverter Selection */}
-              <div className="border-t border-border pt-4 sm:pt-6">
+              <div className="border-t border-border/80 pt-3 dark:border-white/10">
                 <div className="flex items-center gap-2 mb-4">
-                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                    <Zap className="w-4 h-4 text-primary" />
-                  </div>
+                  <SectionIcon icon={Zap} tone="amber" />
                   <h3 className="text-sm font-medium">Inverter Configuration</h3>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
@@ -2758,11 +2818,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
               </div>
 
               {/* Structure Selection */}
-              <div className="border-t border-border pt-4 sm:pt-6">
+              <div className="border-t border-border/80 pt-3 dark:border-white/10">
                 <div className="flex items-center gap-2 mb-4">
-                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                    <Box className="w-4 h-4 text-primary" />
-                  </div>
+                  <SectionIcon icon={Box} />
                   <h3 className="text-sm font-medium">Structure Configuration</h3>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
@@ -2800,11 +2858,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
               {/* Meter & Cables */}
               {hasSelectedStandardConfig && (
               <>
-              <div className="border-t border-border pt-4 sm:pt-6">
+              <div className="border-t border-border/80 pt-3 dark:border-white/10">
                 <div className="flex items-center gap-2 mb-4">
-                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                    <Cable className="w-4 h-4 text-primary" />
-                  </div>
+                  <SectionIcon icon={Cable} tone="sky" />
                   <h3 className="text-sm font-medium">Meter & Cables</h3>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
@@ -2887,11 +2943,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
               </div>
 
               {/* ACDB/DCDB */}
-              <div className="border-t border-border pt-4 sm:pt-6">
+              <div className="border-t border-border/80 pt-3 dark:border-white/10">
                 <div className="flex items-center gap-2 mb-4">
-                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                    <Gauge className="w-4 h-4 text-primary" />
-                  </div>
+                  <SectionIcon icon={Gauge} tone="violet" />
                   <h3 className="text-sm font-medium">ACDB & DCDB</h3>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
@@ -2951,11 +3005,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
               </div>
 
               {/* Earthing Wire */}
-              <div className="border-t border-border pt-4 sm:pt-6">
+              <div className="border-t border-border/80 pt-3 dark:border-white/10">
                 <div className="flex items-center gap-2 mb-4">
-                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                    <Shield className="w-4 h-4 text-primary" />
-                  </div>
+                  <SectionIcon icon={Shield} tone="emerald" />
                   <h3 className="text-sm font-medium">Earthing Wire</h3>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
@@ -3046,11 +3098,9 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
 
               {/* Battery Configuration for DCR/NON DCR - shown when Hybrid Inverter is selected */}
               {showBatteryFields && (
-                <div className="border-t border-border pt-4 sm:pt-6">
+                <div className="border-t border-border/80 pt-3 dark:border-white/10">
                   <div className="flex items-center gap-2 mb-4">
-                    <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                      <Zap className="w-4 h-4 text-primary" />
-                    </div>
+                    <SectionIcon icon={Zap} tone="amber" />
                     <h3 className="text-sm font-medium">Battery Configuration</h3>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
@@ -3090,7 +3140,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
 
               {/* DCR Specific Fields */}
               {showDcrFields && showSubsidyFields && (
-                <div className="border-t border-border pt-4 sm:pt-6">
+                <div className="border-t border-border/80 pt-3 dark:border-white/10">
                   <h3 className="text-sm font-medium mb-4">Subsidy Information</h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                     <div>
@@ -3125,9 +3175,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
             <div className="border-t border-border pt-6">
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
-                    <Sun className="w-4 h-4 text-primary" />
-                  </div>
+                  <SectionIcon icon={Sun} />
                   <h3 className="text-sm font-medium">Custom Panel Configurations</h3>
                 </div>
                 <Button type="button" variant="outline" size="sm" onClick={addCustomPanel}>
@@ -3221,9 +3269,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
                   {/* Inverter Selection */}
                   <div className="border-t border-border pt-6 mt-6">
                     <div className="flex items-center gap-2 mb-4">
-                      <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
-                        <Zap className="w-4 h-4 text-primary" />
-                      </div>
+                      <SectionIcon icon={Zap} tone="amber" />
                       <h3 className="text-sm font-medium">Inverter Configuration</h3>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -3274,9 +3320,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
                   {/* Structure Selection */}
                   <div className="border-t border-border pt-6">
                     <div className="flex items-center gap-2 mb-4">
-                      <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
-                        <Box className="w-4 h-4 text-primary" />
-                      </div>
+                      <SectionIcon icon={Box} />
                       <h3 className="text-sm font-medium">Structure Configuration</h3>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -3312,9 +3356,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
                   {/* Meter & Cables */}
                   <div className="border-t border-border pt-6">
                     <div className="flex items-center gap-2 mb-4">
-                      <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
-                        <Cable className="w-4 h-4 text-primary" />
-                      </div>
+                      <SectionIcon icon={Cable} tone="sky" />
                       <h3 className="text-sm font-medium">Meter & Cables</h3>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -3399,9 +3441,7 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
                   {/* ACDB/DCDB */}
                   <div className="border-t border-border pt-6">
                     <div className="flex items-center gap-2 mb-4">
-                      <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
-                        <Gauge className="w-4 h-4 text-primary" />
-                      </div>
+                      <SectionIcon icon={Gauge} tone="violet" />
                       <h3 className="text-sm font-medium">ACDB & DCDB</h3>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -3524,14 +3564,39 @@ export function ProductSelectionForm({ onSubmit, onBack, initialData, quotationI
 
           {/* Navigation Buttons - visible only after Browse selection */}
           {(hasSelectedBothConfig || hasSelectedDcrConfig || hasSelectedNonDcrConfig) && (
-          <div className="flex flex-col sm:flex-row justify-between gap-3 sm:gap-0 pt-4 sm:pt-6 border-t border-border">
-            <Button type="button" variant="outline" onClick={onBack} className="w-full sm:w-auto h-11">
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              Back
+          <div
+            className={cn(
+              "flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:justify-between sm:gap-3 dark:border-white/10",
+              isModal ? "sticky bottom-0 bg-background/95 pb-1 backdrop-blur dark:bg-[#0f0f0f]/95" : "pt-4 sm:pt-6",
+            )}
+          >
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onBack}
+              disabled={isSaving}
+              className={cn(
+                "w-full sm:w-auto",
+                isModal
+                  ? "h-9 dark:border-white/15 dark:hover:bg-white dark:hover:text-zinc-950"
+                  : "h-11",
+              )}
+            >
+              <ArrowLeft className="mr-2 size-4" />
+              {isModal ? "Cancel" : "Back"}
             </Button>
-            <Button type="submit" className="w-full sm:w-auto h-11">
-              Continue to Confirmation
-              <ArrowRight className="w-4 h-4 ml-2" />
+            <Button
+              type="submit"
+              disabled={isSaving}
+              className={cn(
+                "w-full sm:w-auto",
+                isModal
+                  ? "h-9 bg-gradient-to-r from-orange-500 to-amber-500 text-white hover:from-orange-600 hover:to-amber-600"
+                  : "h-11",
+              )}
+            >
+              {isSaving ? "Saving…" : resolvedSubmitLabel}
+              {!isModal ? <ArrowRight className="ml-2 size-4" /> : null}
             </Button>
           </div>
           )}

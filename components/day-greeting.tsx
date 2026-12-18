@@ -77,24 +77,30 @@ export function DayGreeting({
     <div
       className={cn(
         "relative overflow-hidden rounded-xl border border-orange-200/80 bg-gradient-to-b from-white to-orange-50/45 shadow-sm",
+        "dark:border-white/[0.08] dark:bg-[#141414] dark:bg-none dark:shadow-none",
         className,
       )}
     >
-      <div className={DEALER_STRIP_TONES.orange} />
-      <div className="relative flex items-center gap-2.5 px-3 py-2 sm:px-4">
+      <div className={cn(DEALER_STRIP_TONES.orange, "max-sm:h-0.5 dark:from-orange-500/80 dark:via-amber-500/50 dark:to-transparent")} />
+      <div className="relative flex items-center gap-2 px-2.5 py-1.5 sm:gap-2.5 sm:px-3.5">
         <div
           className={cn(
-            "flex size-9 shrink-0 items-center justify-center rounded-xl text-white shadow-md",
+            "flex size-7 shrink-0 items-center justify-center rounded-lg text-white shadow-md sm:size-8",
             DEALER_ICON_BADGE_TONES.orange,
+            "dark:bg-orange-500/20 dark:text-orange-200 dark:shadow-none dark:ring-1 dark:ring-orange-400/30",
           )}
         >
-          <Icon className="size-4" />
+          <Icon className="size-3.5" />
         </div>
         <div className="min-w-0 flex-1 md:flex md:items-baseline md:gap-3">
-          <h1 className="shrink-0 text-base font-semibold tracking-tight text-orange-950 sm:text-lg">{hello}</h1>
-          <p className="truncate text-xs text-orange-900/70 sm:text-[13px]">{quoteFor(now, part)}</p>
+          <h1 className="truncate text-[13px] font-semibold tracking-tight text-orange-950 sm:text-sm dark:text-zinc-50">
+            {hello}
+          </h1>
+          <p className="hidden truncate text-[11px] text-orange-900/70 sm:block sm:text-xs dark:text-zinc-400">
+            {quoteFor(now, part)}
+          </p>
         </div>
-        <p className="hidden shrink-0 text-[11px] font-semibold uppercase tracking-wide text-orange-700/80 lg:block">
+        <p className="hidden shrink-0 text-[10px] font-semibold uppercase tracking-[0.08em] text-orange-700/80 lg:block dark:text-zinc-500">
           {when}
         </p>
       </div>

@@ -7,11 +7,28 @@ import { useAuth } from "@/lib/auth-context"
 import { DashboardNav } from "@/components/dashboard-nav"
 import { DayGreeting } from "@/components/day-greeting"
 import { AccessSwitchBar } from "@/components/access-switch-bar"
+import { MotivationalLoaderFallback } from "@/components/motivational-loader"
 import { SolarLogo } from "@/components/solar-logo"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Badge } from "@/components/ui/badge"
 import * as TooltipPrimitive from "@radix-ui/react-tooltip"
@@ -28,6 +45,8 @@ import {
   fyDateRange,
   fyLabel,
   type OverviewCallingCounts,
+  type OverviewInstallationCounts,
+  type OverviewMeteringCounts,
   fyMonths as fyMonthsForCalling,
 } from "@/components/admin-overview-ops-panels"
 import {
@@ -163,10 +182,7 @@ import { buildDocumentsMultipartFormData, firstPendingDocumentFileField } from "
 import { getRealtime } from "@/lib/realtime"
 import { governmentIds, indianStates } from "@/lib/quotation-data"
 const AdminPanelChunkFallback = () => (
-  <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
-    <Loader2 className="h-4 w-4 animate-spin" />
-    Loading panel…
-  </div>
+  <MotivationalLoaderFallback label="Loading panel" />
 )
 
 const AdminProductManagement = dynamic(
@@ -734,11 +750,41 @@ function formatOverviewRevenueInr(amount: number): string {
 }
 
 const OVERVIEW_TILE_TONES = {
-  orange: { bg: "linear-gradient(135deg, #fb923c 0%, #ea580c 100%)", shadow: "shadow-orange-300/50" },
-  emerald: { bg: "linear-gradient(135deg, #34d399 0%, #059669 100%)", shadow: "shadow-emerald-300/50" },
-  sky: { bg: "linear-gradient(135deg, #38bdf8 0%, #2563eb 100%)", shadow: "shadow-sky-300/50" },
-  amber: { bg: "linear-gradient(135deg, #fbbf24 0%, #d97706 100%)", shadow: "shadow-amber-300/50" },
-  violet: { bg: "linear-gradient(135deg, #c084fc 0%, #7c3aed 100%)", shadow: "shadow-violet-300/50" },
+  orange: {
+    light: "bg-[linear-gradient(135deg,#fb923c_0%,#ea580c_100%)] text-white shadow-lg shadow-orange-300/40",
+    dark: "border-l-orange-400 text-zinc-100",
+    icon: "text-orange-300",
+    label: "dark:text-zinc-400",
+    hint: "dark:text-zinc-500",
+  },
+  emerald: {
+    light: "bg-[linear-gradient(135deg,#34d399_0%,#059669_100%)] text-white shadow-lg shadow-emerald-300/40",
+    dark: "border-l-emerald-400 text-zinc-100",
+    icon: "text-emerald-300",
+    label: "dark:text-zinc-400",
+    hint: "dark:text-zinc-500",
+  },
+  sky: {
+    light: "bg-[linear-gradient(135deg,#38bdf8_0%,#2563eb_100%)] text-white shadow-lg shadow-sky-300/40",
+    dark: "border-l-sky-400 text-zinc-100",
+    icon: "text-sky-300",
+    label: "dark:text-zinc-400",
+    hint: "dark:text-zinc-500",
+  },
+  amber: {
+    light: "bg-[linear-gradient(135deg,#fbbf24_0%,#d97706_100%)] text-white shadow-lg shadow-amber-300/40",
+    dark: "border-l-amber-400 text-zinc-100",
+    icon: "text-amber-300",
+    label: "dark:text-zinc-400",
+    hint: "dark:text-zinc-500",
+  },
+  violet: {
+    light: "bg-[linear-gradient(135deg,#c084fc_0%,#7c3aed_100%)] text-white shadow-lg shadow-violet-300/40",
+    dark: "border-l-violet-400 text-zinc-100",
+    icon: "text-violet-300",
+    label: "dark:text-zinc-400",
+    hint: "dark:text-zinc-500",
+  },
 } as const
 
 function OverviewStatCard({
@@ -758,21 +804,41 @@ function OverviewStatCard({
   return (
     <div
       className={cn(
-        "relative min-w-0 overflow-hidden rounded-xl px-3.5 py-2.5 min-h-[5.5rem] text-white shadow-lg transition-transform duration-200 hover:-translate-y-0.5 [container-type:inline-size]",
-        t.shadow,
+        "relative min-w-0 overflow-hidden rounded-xl px-3 py-2 min-h-[4.75rem] transition-colors duration-200 [container-type:inline-size]",
+        t.light,
+        "dark:border dark:border-white/[0.08] dark:border-l-[3px] dark:bg-[#141414] dark:bg-none dark:shadow-none",
+        t.dark,
       )}
-      style={{ background: t.bg }}
     >
-      <Icon className="pointer-events-none absolute -bottom-3 -right-2 h-16 w-16 text-white/15" />
-      <div className="pointer-events-none absolute -left-6 -top-10 h-24 w-24 rounded-full bg-white/10" />
+      <Icon className="pointer-events-none absolute -bottom-3 -right-2 h-14 w-14 text-white/15 dark:opacity-20" />
+      <div className="pointer-events-none absolute -left-6 -top-10 h-24 w-24 rounded-full bg-white/10 dark:hidden" />
       <div className="relative flex items-start justify-between gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-white/85 leading-tight">{label}</p>
-        <div className="w-6 h-6 rounded-lg bg-white/20 backdrop-blur-sm flex items-center justify-center shrink-0">
-          <Icon className="w-3.5 h-3.5" />
+        <p
+          className={cn(
+            "text-[10px] font-semibold uppercase tracking-[0.08em] text-white/85 leading-tight",
+            t.label,
+          )}
+        >
+          {label}
+        </p>
+        <div
+          className={cn(
+            "flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-white/20 backdrop-blur-sm dark:bg-white/[0.06]",
+            t.icon,
+          )}
+        >
+          <Icon className="h-3.5 w-3.5" />
         </div>
       </div>
-      <p className="relative mt-1 whitespace-nowrap text-[clamp(1.125rem,10.5cqw,1.875rem)] font-bold tabular-nums tracking-tight leading-none">{value}</p>
-      <p className="relative mt-1 truncate text-[10.5px] text-white/80 leading-tight" title={hint}>{hint}</p>
+      <p className="relative mt-1 whitespace-nowrap text-[clamp(1.05rem,10cqw,1.65rem)] font-semibold tabular-nums tracking-tight leading-none">
+        {value}
+      </p>
+      <p
+        className={cn("relative mt-1 truncate text-[10px] text-white/75 leading-tight", t.hint)}
+        title={hint}
+      >
+        {hint}
+      </p>
     </div>
   )
 }
@@ -862,40 +928,40 @@ const ADMIN_SIDEBAR_GROUPS: { label: string; items: AdminSidebarItem[] }[] = [
   {
     label: "Insights",
     items: [
-      { value: "overview", label: "Overview", icon: LayoutDashboard, activeClass: "bg-orange-100 text-orange-800 border-orange-200/80", iconClass: "text-orange-500" },
-      { value: "customer-journey", label: "Customer Journey", icon: Route, activeClass: "bg-teal-100 text-teal-800 border-teal-200/80", iconClass: "text-teal-500" },
-      { value: "calling-reports", label: "Calling Reports", icon: Phone, activeClass: "bg-rose-100 text-rose-800 border-rose-200/80", iconClass: "text-rose-500" },
-      { value: "visitor-reports", label: "Visitor Reports", icon: Eye, activeClass: "bg-violet-100 text-violet-800 border-violet-200/80", iconClass: "text-violet-500" },
+      { value: "overview", label: "Overview", icon: LayoutDashboard, activeClass: "bg-orange-100 text-orange-800 border-orange-200/80 dark:bg-orange-500/15 dark:text-orange-200 dark:border-orange-400/30", iconClass: "text-orange-500" },
+      { value: "customer-journey", label: "Customer Journey", icon: Route, activeClass: "bg-teal-100 text-teal-800 border-teal-200/80 dark:bg-teal-500/15 dark:text-teal-200 dark:border-teal-400/30", iconClass: "text-teal-500" },
+      { value: "calling-reports", label: "Calling Reports", icon: Phone, activeClass: "bg-rose-100 text-rose-800 border-rose-200/80 dark:bg-rose-500/15 dark:text-rose-200 dark:border-rose-400/30", iconClass: "text-rose-500" },
+      { value: "visitor-reports", label: "Visitor Reports", icon: Eye, activeClass: "bg-violet-100 text-violet-800 border-violet-200/80 dark:bg-violet-500/15 dark:text-violet-200 dark:border-violet-400/30", iconClass: "text-violet-500" },
     ],
   },
   {
     label: "Workflow",
     items: [
-      { value: "quotations__all", label: "Quotations", icon: FileText, activeClass: "bg-sky-100 text-sky-800 border-sky-200/80", iconClass: "text-sky-500" },
-      { value: "payments", label: "Accounts", icon: IndianRupee, activeClass: "bg-emerald-100 text-emerald-800 border-emerald-200/80", iconClass: "text-emerald-500" },
-      { value: "inventory", label: "Inventory", icon: Package, activeClass: "bg-orange-100 text-orange-800 border-orange-200/80", iconClass: "text-orange-500" },
-      { value: "banking", label: "Banking", icon: Building, activeClass: "bg-amber-100 text-amber-800 border-amber-200/80", iconClass: "text-amber-500" },
-      { value: "quotations__installation", label: "Installation", icon: Wrench, activeClass: "bg-orange-100 text-orange-800 border-orange-200/80", iconClass: "text-orange-500" },
-      { value: "quotations__metering", label: "Metering", icon: Gauge, activeClass: "bg-cyan-100 text-cyan-800 border-cyan-200/80", iconClass: "text-cyan-500" },
-      { value: "quotations__confirmation", label: "Final confirmation", icon: CheckCircle2, activeClass: "bg-green-100 text-green-800 border-green-200/80", iconClass: "text-green-500" },
+      { value: "quotations__all", label: "Quotations", icon: FileText, activeClass: "bg-sky-100 text-sky-800 border-sky-200/80 dark:bg-sky-500/15 dark:text-sky-200 dark:border-sky-400/30", iconClass: "text-sky-500" },
+      { value: "payments", label: "Accounts", icon: IndianRupee, activeClass: "bg-emerald-100 text-emerald-800 border-emerald-200/80 dark:bg-emerald-500/15 dark:text-emerald-200 dark:border-emerald-400/30", iconClass: "text-emerald-500" },
+      { value: "inventory", label: "Inventory", icon: Package, activeClass: "bg-orange-100 text-orange-800 border-orange-200/80 dark:bg-orange-500/15 dark:text-orange-200 dark:border-orange-400/30", iconClass: "text-orange-500" },
+      { value: "banking", label: "Banking", icon: Building, activeClass: "bg-amber-100 text-amber-800 border-amber-200/80 dark:bg-amber-500/15 dark:text-amber-200 dark:border-amber-400/30", iconClass: "text-amber-500" },
+      { value: "quotations__installation", label: "Installation", icon: Wrench, activeClass: "bg-orange-100 text-orange-800 border-orange-200/80 dark:bg-orange-500/15 dark:text-orange-200 dark:border-orange-400/30", iconClass: "text-orange-500" },
+      { value: "quotations__metering", label: "Metering", icon: Gauge, activeClass: "bg-cyan-100 text-cyan-800 border-cyan-200/80 dark:bg-cyan-500/15 dark:text-cyan-200 dark:border-cyan-400/30", iconClass: "text-cyan-500" },
+      { value: "quotations__confirmation", label: "Final confirmation", icon: CheckCircle2, activeClass: "bg-green-100 text-green-800 border-green-200/80 dark:bg-green-500/15 dark:text-green-200 dark:border-green-400/30", iconClass: "text-green-500" },
     ],
   },
   {
     label: "People",
     items: [
-      { value: "dealers", label: "Users", icon: Users, activeClass: "bg-fuchsia-100 text-fuchsia-800 border-fuchsia-200/80", iconClass: "text-fuchsia-500" },
-      { value: "subvendor", label: "Subvendor", icon: UserCheck, activeClass: "bg-indigo-100 text-indigo-800 border-indigo-200/80", iconClass: "text-indigo-500" },
-      { value: "customers", label: "Customers", icon: UserPlus, activeClass: "bg-pink-100 text-pink-800 border-pink-200/80", iconClass: "text-pink-500" },
-      { value: "hr", label: "HR", icon: ClipboardList, activeClass: "bg-lime-100 text-lime-800 border-lime-200/80", iconClass: "text-lime-600" },
-      { value: "meta-lead-ads", label: "Meta Lead Ads", icon: Sparkles, activeClass: "bg-blue-100 text-blue-800 border-blue-200/80", iconClass: "text-blue-500" },
+      { value: "dealers", label: "Users", icon: Users, activeClass: "bg-fuchsia-100 text-fuchsia-800 border-fuchsia-200/80 dark:bg-fuchsia-500/15 dark:text-fuchsia-200 dark:border-fuchsia-400/30", iconClass: "text-fuchsia-500" },
+      { value: "subvendor", label: "Subvendor", icon: UserCheck, activeClass: "bg-indigo-100 text-indigo-800 border-indigo-200/80 dark:bg-indigo-500/15 dark:text-indigo-200 dark:border-indigo-400/30", iconClass: "text-indigo-500" },
+      { value: "customers", label: "Customers", icon: UserPlus, activeClass: "bg-pink-100 text-pink-800 border-pink-200/80 dark:bg-pink-500/15 dark:text-pink-200 dark:border-pink-400/30", iconClass: "text-pink-500" },
+      { value: "hr", label: "HR", icon: ClipboardList, activeClass: "bg-lime-100 text-lime-800 border-lime-200/80 dark:bg-lime-500/15 dark:text-lime-200 dark:border-lime-400/30", iconClass: "text-lime-600" },
+      { value: "meta-lead-ads", label: "Meta Lead Ads", icon: Sparkles, activeClass: "bg-blue-100 text-blue-800 border-blue-200/80 dark:bg-blue-500/15 dark:text-blue-200 dark:border-blue-400/30", iconClass: "text-blue-500" },
     ],
   },
   {
     label: "Setup",
     items: [
-      { value: "catalog__products", label: "Catalog", icon: Package, activeClass: "bg-yellow-100 text-yellow-800 border-yellow-200/80", iconClass: "text-yellow-600" },
-      { value: "project-estimated-cost", label: "Project Estimated Cost", icon: SlidersHorizontal, activeClass: "bg-slate-200 text-slate-800 border-slate-300/80", iconClass: "text-slate-500" },
-      { value: "pi-upload", label: "PI Upload", icon: Upload, activeClass: "bg-purple-100 text-purple-800 border-purple-200/80", iconClass: "text-purple-500" },
+      { value: "catalog__products", label: "Catalog", icon: Package, activeClass: "bg-yellow-100 text-yellow-800 border-yellow-200/80 dark:bg-yellow-500/15 dark:text-yellow-200 dark:border-yellow-400/30", iconClass: "text-yellow-600" },
+      { value: "project-estimated-cost", label: "Project Estimated Cost", icon: SlidersHorizontal, activeClass: "bg-slate-200 text-slate-800 border-slate-300/80 dark:bg-white/10 dark:text-zinc-200 dark:border-white/15", iconClass: "text-slate-500" },
+      { value: "pi-upload", label: "PI Upload", icon: Upload, activeClass: "bg-purple-100 text-purple-800 border-purple-200/80 dark:bg-purple-500/15 dark:text-purple-200 dark:border-purple-400/30", iconClass: "text-purple-500" },
     ],
   },
 ]
@@ -922,25 +988,60 @@ const ADMIN_QUOTATION_OP_ACTIVE: Record<AdminOperationalTab, string> = {
 
 const AdminEmbeddedAccountManagement = dynamic(
   () => import("@/components/account-management-view").then((m) => m.AccountManagementView),
-  { ssr: false, loading: () => <p className="py-10 text-center text-sm text-muted-foreground">Loading Account Management…</p> },
+  { ssr: false, loading: () => <MotivationalLoaderFallback label="Loading accounts" /> },
 )
 const AdminEmbeddedInventory = dynamic(
   () => import("@/components/inventory/admin-inventory-embed").then((m) => m.AdminInventoryEmbed),
-  { ssr: false, loading: () => <p className="py-10 text-center text-sm text-muted-foreground">Loading inventory…</p> },
+  { ssr: false, loading: () => <MotivationalLoaderFallback label="Loading inventory" /> },
 )
 
+const ADMIN_PASTEL_DARK =
+  "dark:border-white/[0.08] dark:bg-[#141414] dark:bg-none dark:from-transparent dark:to-transparent dark:shadow-none"
 const ADMIN_PASTEL = {
-  orange: "rounded-2xl border-orange-200/80 bg-gradient-to-b from-white to-orange-50/45 shadow-sm overflow-hidden",
-  rose: "rounded-2xl border-rose-200/80 bg-gradient-to-b from-white to-rose-50/45 shadow-sm overflow-hidden",
-  violet: "rounded-2xl border-violet-200/80 bg-gradient-to-b from-white to-violet-50/45 shadow-sm overflow-hidden",
-  sky: "rounded-2xl border-sky-200/80 bg-gradient-to-b from-white to-sky-50/45 shadow-sm overflow-hidden",
-  teal: "rounded-2xl border-teal-200/80 bg-gradient-to-b from-white to-teal-50/45 shadow-sm overflow-hidden",
-  cyan: "rounded-2xl border-cyan-200/80 bg-gradient-to-b from-white to-cyan-50/45 shadow-sm overflow-hidden",
-  emerald: "rounded-2xl border-emerald-200/80 bg-gradient-to-b from-white to-emerald-50/45 shadow-sm overflow-hidden",
-  amber: "rounded-2xl border-amber-200/80 bg-gradient-to-b from-white to-amber-50/45 shadow-sm overflow-hidden",
-  fuchsia: "rounded-2xl border-fuchsia-200/80 bg-gradient-to-b from-white to-fuchsia-50/45 shadow-sm overflow-hidden",
-  lime: "rounded-2xl border-lime-200/80 bg-gradient-to-b from-white to-lime-50/45 shadow-sm overflow-hidden",
-  indigo: "rounded-2xl border-indigo-200/80 bg-gradient-to-b from-white to-indigo-50/45 shadow-sm overflow-hidden",
+  orange: cn(
+    "rounded-2xl border-orange-200/80 bg-gradient-to-b from-white to-orange-50/45 shadow-sm overflow-hidden",
+    ADMIN_PASTEL_DARK,
+  ),
+  rose: cn(
+    "rounded-2xl border-rose-200/80 bg-gradient-to-b from-white to-rose-50/45 shadow-sm overflow-hidden",
+    ADMIN_PASTEL_DARK,
+  ),
+  violet: cn(
+    "rounded-2xl border-violet-200/80 bg-gradient-to-b from-white to-violet-50/45 shadow-sm overflow-hidden",
+    ADMIN_PASTEL_DARK,
+  ),
+  sky: cn(
+    "rounded-2xl border-sky-200/80 bg-gradient-to-b from-white to-sky-50/45 shadow-sm overflow-hidden",
+    ADMIN_PASTEL_DARK,
+  ),
+  teal: cn(
+    "rounded-2xl border-teal-200/80 bg-gradient-to-b from-white to-teal-50/45 shadow-sm overflow-hidden",
+    ADMIN_PASTEL_DARK,
+  ),
+  cyan: cn(
+    "rounded-2xl border-cyan-200/80 bg-gradient-to-b from-white to-cyan-50/45 shadow-sm overflow-hidden",
+    ADMIN_PASTEL_DARK,
+  ),
+  emerald: cn(
+    "rounded-2xl border-emerald-200/80 bg-gradient-to-b from-white to-emerald-50/45 shadow-sm overflow-hidden",
+    ADMIN_PASTEL_DARK,
+  ),
+  amber: cn(
+    "rounded-2xl border-amber-200/80 bg-gradient-to-b from-white to-amber-50/45 shadow-sm overflow-hidden",
+    ADMIN_PASTEL_DARK,
+  ),
+  fuchsia: cn(
+    "rounded-2xl border-fuchsia-200/80 bg-gradient-to-b from-white to-fuchsia-50/45 shadow-sm overflow-hidden",
+    ADMIN_PASTEL_DARK,
+  ),
+  lime: cn(
+    "rounded-2xl border-lime-200/80 bg-gradient-to-b from-white to-lime-50/45 shadow-sm overflow-hidden",
+    ADMIN_PASTEL_DARK,
+  ),
+  indigo: cn(
+    "rounded-2xl border-indigo-200/80 bg-gradient-to-b from-white to-indigo-50/45 shadow-sm overflow-hidden",
+    ADMIN_PASTEL_DARK,
+  ),
 } as const
 type AdminOperationalProgressTab =
   | "all"
@@ -1646,7 +1747,7 @@ function meteringOverdueTone(
 
 type InstallOverdueFilter = "all" | "lt5" | "gte5" | "gte10"
 
-/** Match overdue chips to the same tone used for row background colours. */
+/** Match overdue chips to the same tone used for row highlight colours. */
 function matchesOverdueToneFilter(
   tone: "none" | "yellow" | "red",
   filter: InstallOverdueFilter,
@@ -1665,15 +1766,24 @@ function overdueRowClasses(tone: "none" | "yellow" | "red"): {
 } {
   if (tone === "red") {
     return {
-      row: "bg-red-100/95 hover:bg-red-200/80",
-      sticky: "bg-red-100",
+      // Light: soft red wash. Dark: no wash — overdue shows as rose text (+ left edge).
+      row: cn(
+        "bg-red-100/95 hover:bg-red-200/80 text-red-950",
+        "dark:!bg-transparent dark:hover:!bg-white/[0.04] dark:text-rose-300 dark:border-l-2 dark:border-l-rose-400",
+        "dark:[&_p]:!text-rose-300 dark:[&_.text-muted-foreground]:!text-rose-400/80",
+      ),
+      sticky: "bg-red-100 dark:!bg-[#121212] dark:text-rose-300",
       title: "Date overdue by 10 days or more",
     }
   }
   if (tone === "yellow") {
     return {
-      row: "bg-amber-100/95 hover:bg-amber-200/70",
-      sticky: "bg-amber-100",
+      row: cn(
+        "bg-amber-100/95 hover:bg-amber-200/70 text-amber-950",
+        "dark:!bg-transparent dark:hover:!bg-white/[0.04] dark:text-amber-300 dark:border-l-2 dark:border-l-amber-400",
+        "dark:[&_p]:!text-amber-300 dark:[&_.text-muted-foreground]:!text-amber-400/80",
+      ),
+      sticky: "bg-amber-100 dark:!bg-[#121212] dark:text-amber-300",
       title: "Date overdue by 5 days or more",
     }
   }
@@ -2020,6 +2130,7 @@ export default function AdminPanelPage() {
   } | null>(null)
   const [overviewCallingToday, setOverviewCallingToday] = useState<OverviewCallingCounts | null | undefined>(undefined)
   const [adminSidebarOpen, setAdminSidebarOpen] = useState(true)
+  const [adminMobileSectionOpen, setAdminMobileSectionOpen] = useState(false)
   const adminSidebarHydratedRef = useRef(false)
   useEffect(() => {
     try {
@@ -2037,6 +2148,17 @@ export default function AdminPanelPage() {
       /* ignore */
     }
   }, [adminSidebarOpen])
+
+  // Full-admin menu uses the portal rail. Reports-only users rely on AccessSwitchBar for the same
+  // html.dealer-sidebar-* classes — never clear them here or content stacks under the aside.
+  useEffect(() => {
+    if (reportsOnlyAccess) return
+    document.documentElement.classList.add(adminSidebarOpen ? "dealer-sidebar-open" : "dealer-sidebar-collapsed")
+    document.documentElement.classList.remove(adminSidebarOpen ? "dealer-sidebar-collapsed" : "dealer-sidebar-open")
+    return () => {
+      document.documentElement.classList.remove("dealer-sidebar-open", "dealer-sidebar-collapsed")
+    }
+  }, [reportsOnlyAccess, adminSidebarOpen])
   const [overviewPreviewLoading, setOverviewPreviewLoading] = useState(false)
   const [thisMonthQuotationsFromStats, setThisMonthQuotationsFromStats] = useState<number | null>(null)
   /** Overview cards from GET /admin/statistics — avoids waiting on full quotation list. */
@@ -3410,6 +3532,7 @@ export default function AdminPanelPage() {
     if (heavyAdminDataLoadedRef.current) return
 
     const needsHeavyData = [
+      "overview",
       "quotations",
       "installation",
       "metering",
@@ -3595,7 +3718,13 @@ export default function AdminPanelPage() {
     quotations,
   ])
 
+  const overviewProgressTabRef = useRef<AdminOperationalProgressTab | null>(null)
   useEffect(() => {
+    if (overviewProgressTabRef.current) {
+      setOperationalProgressTab(overviewProgressTabRef.current)
+      overviewProgressTabRef.current = null
+      return
+    }
     setOperationalProgressTab(operationalTab === "installation" || operationalTab === "metering" ? "pending" : "all")
   }, [operationalTab])
 
@@ -5595,6 +5724,15 @@ export default function AdminPanelPage() {
     [activeTab, overviewSectionQuotations],
   )
 
+  /** Workflow overview cards count every approved file (not unique-customer collapsed). */
+  const overviewApprovedFiles = useMemo(
+    () =>
+      activeTab !== "overview"
+        ? []
+        : overviewSectionQuotations.filter((q) => String(q.status || "").toLowerCase() === "approved"),
+    [activeTab, overviewSectionQuotations],
+  )
+
   const dealerStats = useMemo(() => {
     if (activeTab !== "overview") return []
     const dealersForStats =
@@ -5699,6 +5837,15 @@ export default function AdminPanelPage() {
       : activeTab === "catalog"
         ? `catalog__${catalogSubTab}`
         : activeTab
+
+  const adminMobileNavItem = useMemo(() => {
+    const flat = ADMIN_SIDEBAR_GROUPS.flatMap((group) => group.items)
+    if (activeTab === "catalog") {
+      return flat.find((item) => item.value.startsWith("catalog__")) ?? flat[0]
+    }
+    return flat.find((item) => item.value === adminMobileNavValue) ?? flat[0]
+  }, [activeTab, adminMobileNavValue])
+  const AdminMobileSectionIcon = adminMobileNavItem.icon
 
   const quotationSubTabTriggerClass = (sub: AdminOperationalTab) =>
     cn(
@@ -7110,6 +7257,96 @@ export default function AdminPanelPage() {
     resetKey: visitorReportListResetKey,
     enabled: activeTab === "visitor-reports",
   })
+
+  /**
+   * Overview Install/Meter — all-time counts from the full quotations list (not preview slice / FY).
+   * Same predicates as the Installation / Metering tabs.
+   */
+  const overviewInstallationCounts = useMemo((): OverviewInstallationCounts => {
+    if (activeTab !== "overview") return { pending: 0, partial: 0, done: 0 }
+    const releaseMap = readInstallerReleaseMap()
+    const counts: OverviewInstallationCounts = { pending: 0, partial: 0, done: 0 }
+    for (const q of quotations) {
+      const row = q as unknown as Record<string, unknown>
+      if (!shouldShowInAdminInstallationTab(row, releaseMap)) continue
+      if (isInstallationForcedPending(q.id)) {
+        counts.pending += 1
+        continue
+      }
+      if (isInstallationPartialApproved(row)) {
+        counts.partial += 1
+        continue
+      }
+      if (isInstallationApprovedForAdminTab(row)) {
+        counts.done += 1
+        continue
+      }
+      counts.pending += 1
+    }
+    return counts
+  }, [activeTab, quotations])
+
+  const overviewMeteringCounts = useMemo((): OverviewMeteringCounts => {
+    if (activeTab !== "overview") {
+      return { processing: 0, approved: 0, wcc: 0, meter_install: 0, mco: 0 }
+    }
+    const rank: Record<"processing" | "approved" | "meter_install" | "mco", number> = {
+      processing: 1,
+      approved: 2,
+      meter_install: 4,
+      mco: 5,
+    }
+    const resolveStage = (q: Quotation): "processing" | "approved" | "meter_install" | "mco" | null => {
+      if (isAdminMeteringRetrievedLocal(q.id)) return null
+      const fromWorkflow = getMeteringWorkflowStage(q as unknown as Record<string, unknown>)
+      const override = adminMeteringStageOverride[q.id]
+      if (!override) return fromWorkflow
+      if (!fromWorkflow) return override
+      return rank[override] >= rank[fromWorkflow] ? override : fromWorkflow
+    }
+    const isWccPending = (q: Quotation): boolean => {
+      const stage = resolveStage(q)
+      if (stage === "meter_install" || stage === "mco") return false
+      if (getAdminMeteringProgress(q.id) === "wcc") return true
+      if (isMeteringWccAfterDiscomFlag(q)) {
+        if (!isInstallationUploadComplete(q, installerQueueApprovedIds)) return false
+        if (stage === "meter_install" || stage === "mco") return false
+        return true
+      }
+      return false
+    }
+    const counts: OverviewMeteringCounts = {
+      processing: 0,
+      approved: 0,
+      wcc: 0,
+      meter_install: 0,
+      mco: 0,
+    }
+    for (const q of quotations) {
+      if (isWccPending(q)) {
+        counts.wcc += 1
+        continue
+      }
+      const stage = resolveStage(q)
+      if (stage === "processing") counts.processing += 1
+      else if (stage === "approved") counts.approved += 1
+      else if (stage === "meter_install") counts.meter_install += 1
+      else if (stage === "mco") counts.mco += 1
+    }
+    return counts
+  }, [activeTab, quotations, adminMeteringStageOverride, installerQueueApprovedIds])
+
+  const openOverviewInstallation = (progress: "pending" | "partial" | "done" = "pending") => {
+    overviewProgressTabRef.current = progress
+    onAdminMobileNavChange("quotations__installation")
+  }
+
+  const openOverviewMetering = (
+    progress: "pending" | "done" | "wcc" | "meter_install" | "mco" = "pending",
+  ) => {
+    overviewProgressTabRef.current = progress
+    onAdminMobileNavChange("quotations__metering")
+  }
 
   if (!isAuthenticated || !isQuotationAdminAccess({ role, username: dealer?.username, access })) return null
 
@@ -10655,32 +10892,135 @@ export default function AdminPanelPage() {
 
   return (
     <div className="admin-portal-canvas">
+      {!reportsOnlyAccess ? (
+        <aside
+          aria-label="Admin sections"
+          className={cn(
+            "dealer-sidebar hidden flex-col gap-0.5 border-r border-orange-100/80 bg-gradient-to-b from-orange-50/90 via-white to-sky-50/80 p-1.5 shadow-sm md:flex dark:border-white/[0.06]",
+            adminSidebarOpen ? "w-[12.5rem]" : "w-[3.25rem]",
+          )}
+        >
+          <div
+            className={cn(
+              "flex shrink-0 items-center gap-1 border-b border-orange-100/80 pb-1.5",
+              adminSidebarOpen ? "justify-between px-1" : "flex-col gap-1",
+            )}
+          >
+            <button
+              type="button"
+              onClick={() => onAdminMobileNavChange("overview")}
+              className={cn("flex min-w-0 items-center", adminSidebarOpen ? "px-0.5" : "justify-center")}
+              aria-label="Home"
+            >
+              <SolarLogo
+                size="sm"
+                className={adminSidebarOpen ? "[&_img]:h-8 [&_img]:w-auto" : "[&_img]:h-7 [&_img]:w-7"}
+              />
+            </button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 shrink-0 rounded-lg text-orange-700 hover:bg-orange-100 hover:text-orange-900"
+              aria-label={adminSidebarOpen ? "Close menu" : "Open menu"}
+              title={adminSidebarOpen ? "Close menu" : "Open menu"}
+              onClick={() => setAdminSidebarOpen((open) => !open)}
+            >
+              {adminSidebarOpen ? <PanelLeftClose className="size-3.5" /> : <PanelLeftOpen className="size-3.5" />}
+            </Button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5 pt-1">
+            <TooltipPrimitive.Provider delayDuration={80} skipDelayDuration={200}>
+              {ADMIN_SIDEBAR_GROUPS.map((group) => (
+                <div key={group.label} className="space-y-0.5">
+                  {adminSidebarOpen ? (
+                    <div className="px-2 pb-0.5 pt-1 text-[9px] font-bold uppercase tracking-wider text-muted-foreground/75">
+                      {group.label}
+                    </div>
+                  ) : (
+                    <div className="mx-1.5 my-1 h-px bg-orange-100" />
+                  )}
+                  {group.items.map((item) => {
+                    const Icon = item.icon
+                    const active = item.value.startsWith("catalog__")
+                      ? activeTab === "catalog"
+                      : adminMobileNavValue === item.value
+                    return (
+                      <TooltipPrimitive.Root
+                        key={item.value}
+                        delayDuration={80}
+                        open={adminSidebarOpen ? false : undefined}
+                      >
+                        <TooltipPrimitive.Trigger asChild>
+                          <button
+                            type="button"
+                            aria-label={item.label}
+                            aria-current={active ? "page" : undefined}
+                            onClick={() => onAdminMobileNavChange(item.value)}
+                            className={cn(
+                              "flex w-full items-center gap-2 rounded-lg border border-transparent text-left text-[12px] font-semibold transition-colors",
+                              adminSidebarOpen ? "px-2 py-1.5" : "justify-center px-0 py-1.5",
+                              active
+                                ? cn("shadow-sm", item.activeClass)
+                                : "text-muted-foreground hover:bg-orange-50 hover:text-foreground dark:hover:bg-white/[0.06]",
+                            )}
+                          >
+                            <Icon className={cn("size-3.5 shrink-0", active ? "" : item.iconClass)} />
+                            {adminSidebarOpen ? <span className="min-w-0 truncate">{item.label}</span> : null}
+                          </button>
+                        </TooltipPrimitive.Trigger>
+                        <TooltipPrimitive.Portal>
+                          <TooltipPrimitive.Content
+                            side="right"
+                            sideOffset={10}
+                            className={cn(
+                              "z-50 flex items-center gap-2 rounded-xl border bg-white px-3 py-2 text-sm font-semibold shadow-xl shadow-orange-200/50 animate-in fade-in-0 zoom-in-95 slide-in-from-left-2",
+                              item.activeClass,
+                            )}
+                          >
+                            <Icon className="h-4 w-4 shrink-0" />
+                            {item.label}
+                          </TooltipPrimitive.Content>
+                        </TooltipPrimitive.Portal>
+                      </TooltipPrimitive.Root>
+                    )
+                  })}
+                </div>
+              ))}
+            </TooltipPrimitive.Provider>
+          </div>
+        </aside>
+      ) : null}
+
       {reportsOnlyAccess ? (
-        <>
-          <AccessSwitchBar
-            current={limitedAdminAccessView(activeTab, operationalTab).key}
-            title={limitedAdminAccessView(activeTab, operationalTab).title}
-          />
-        </>
+        <AccessSwitchBar
+          current={limitedAdminAccessView(activeTab, operationalTab).key}
+          title={limitedAdminAccessView(activeTab, operationalTab).title}
+        />
       ) : (
         <DashboardNav />
       )}
 
-      <main className="container mx-auto px-3 sm:px-4 py-3 sm:py-4">
+      <main
+        className={cn(
+          "container mx-auto px-3 sm:px-4",
+          reportsOnlyAccess ? "py-2.5 sm:py-3" : "py-3 sm:py-4",
+        )}
+      >
         <DayGreeting
           name={dealer?.firstName || accountManager?.firstName}
-          className="mb-3"
+          className={reportsOnlyAccess ? "mb-2" : "mb-2 sm:mb-3"}
         />
         {reportsOnlyAccess ? (
-          <div className="mb-4 flex items-start gap-3">
-            <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
-              <ClipboardList className="w-4 h-4 text-primary" />
+          <div className="mb-2.5 flex items-center gap-2.5 rounded-xl border border-border/80 bg-card/50 px-2.5 py-2 dark:border-white/[0.08] dark:bg-white/[0.03]">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-orange-500/15 text-orange-600 dark:bg-orange-400/15 dark:text-orange-400">
+              <ClipboardList className="size-3.5" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-xl sm:text-2xl font-semibold text-foreground">
+              <h1 className="text-sm font-semibold tracking-tight text-foreground dark:text-zinc-50 sm:text-base">
                 {limitedAdminAccessView(activeTab, operationalTab).title}
               </h1>
-              <p className="text-sm text-muted-foreground mt-1">
+              <p className="text-[11px] leading-snug text-muted-foreground dark:text-zinc-400">
                 {activeTab === "quotations" && operationalTab === "installation"
                   ? "Same Installation screen as Admin."
                   : activeTab === "quotations" && operationalTab === "metering"
@@ -10700,130 +11040,91 @@ export default function AdminPanelPage() {
         <Tabs
           value={activeTab}
           onValueChange={onAdminDesktopTabChange}
-          className={cn("space-y-4", !reportsOnlyAccess && "md:flex-row md:items-start md:gap-4 md:space-y-0")}
+          className={reportsOnlyAccess ? "space-y-2.5" : "space-y-3 sm:space-y-4"}
         >
           {!reportsOnlyAccess ? (
           <div className="md:hidden">
-            <div className="text-xs font-medium text-orange-800/70 mb-2">Select Section</div>
-            <Select value={adminMobileNavValue} onValueChange={onAdminMobileNavChange}>
-              <SelectTrigger className="w-full h-11 rounded-xl border-orange-200/80 bg-gradient-to-r from-orange-50/90 via-white to-sky-50/80 shadow-sm text-base">
-                <SelectValue placeholder="Select section" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="overview">Overview</SelectItem>
-                <SelectItem value="customer-journey">Customer Journey</SelectItem>
-                <SelectItem value="calling-reports">Calling Reports</SelectItem>
-                <SelectItem value="visitor-reports">Visitor Reports</SelectItem>
-                <>
-                    <SelectItem value="quotations__all">Quotations (all)</SelectItem>
-                    <SelectItem value="payments">Accounts</SelectItem>
-                    <SelectItem value="inventory">Inventory</SelectItem>
-                    <SelectItem value="banking">Banking</SelectItem>
-                    <SelectItem value="quotations__installation">Installation</SelectItem>
-                    <SelectItem value="quotations__metering">Metering</SelectItem>
-                    <SelectItem value="quotations__confirmation">Final confirmation</SelectItem>
-                    <SelectItem value="dealers">Users</SelectItem>
-                    <SelectItem value="subvendor">Subvendor</SelectItem>
-                    <SelectItem value="customers">Customers</SelectItem>
-                    <SelectItem value="hr">HR</SelectItem>
-                    <SelectItem value="meta-lead-ads">Meta Lead Ads</SelectItem>
-                    <SelectItem value="catalog__products">Catalog — Products</SelectItem>
-                    <SelectItem value="catalog__price_set">Catalog — Price set</SelectItem>
-                    <SelectItem value="catalog__pricing">Catalog — System pricing</SelectItem>
-                    <SelectItem value="project-estimated-cost">Project Estimated Cost</SelectItem>
-                    <SelectItem value="pi-upload">PI Upload</SelectItem>
-                </>
-              </SelectContent>
-            </Select>
+            <Sheet open={adminMobileSectionOpen} onOpenChange={setAdminMobileSectionOpen}>
+              <SheetTrigger asChild>
+                <button
+                  type="button"
+                  className="flex h-10 w-full items-center gap-2.5 rounded-xl border border-orange-200/80 bg-gradient-to-r from-orange-50/95 via-white to-sky-50/80 px-2.5 text-left shadow-sm transition-colors active:bg-orange-50/80 dark:border-white/10 dark:from-[#141414] dark:via-[#141414] dark:to-[#141414] dark:active:bg-white/[0.04]"
+                >
+                  <span
+                    className={cn(
+                      "flex size-8 shrink-0 items-center justify-center rounded-lg border shadow-sm",
+                      adminMobileNavItem.activeClass,
+                    )}
+                  >
+                    <AdminMobileSectionIcon className="size-3.5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[10px] font-semibold uppercase tracking-wide text-orange-800/65 dark:text-zinc-500">
+                      Section
+                    </span>
+                    <span className="block truncate text-[13px] font-semibold text-foreground dark:text-zinc-50">
+                      {adminMobileNavItem.label}
+                    </span>
+                  </span>
+                  <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+                </button>
+              </SheetTrigger>
+              <SheetContent
+                side="bottom"
+                className="max-h-[min(78dvh,34rem)] gap-0 overflow-hidden rounded-t-2xl border-orange-200/70 p-0 dark:border-white/10 dark:bg-[#0c0c0c]"
+              >
+                <SheetHeader className="shrink-0 space-y-0.5 border-b border-orange-100/80 p-0 px-4 pb-3 pt-4 dark:border-white/10">
+                  <SheetTitle className="text-base">Switch section</SheetTitle>
+                  <SheetDescription className="text-xs">
+                    Jump to any admin area without scrolling the page.
+                  </SheetDescription>
+                </SheetHeader>
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+                  {ADMIN_SIDEBAR_GROUPS.map((group) => (
+                    <div key={group.label} className="mb-2.5 last:mb-0">
+                      <p className="px-1.5 pb-1 pt-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
+                        {group.label}
+                      </p>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {group.items.map((item) => {
+                          const Icon = item.icon
+                          const active = item.value.startsWith("catalog__")
+                            ? activeTab === "catalog"
+                            : adminMobileNavValue === item.value
+                          return (
+                            <button
+                              key={item.value}
+                              type="button"
+                              aria-current={active ? "page" : undefined}
+                              onClick={() => {
+                                onAdminMobileNavChange(item.value)
+                                setAdminMobileSectionOpen(false)
+                              }}
+                              className={cn(
+                                "flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors",
+                                active
+                                  ? cn("shadow-sm", item.activeClass)
+                                  : "border-transparent bg-muted/40 text-muted-foreground hover:bg-muted/70 dark:bg-white/[0.04] dark:hover:bg-white/[0.07]",
+                              )}
+                            >
+                              <Icon className={cn("size-3.5 shrink-0", active ? "" : item.iconClass)} />
+                              <span className="min-w-0 flex-1 truncate text-[12px] font-semibold leading-tight">
+                                {item.label}
+                              </span>
+                              {active ? <CheckCircle2 className="size-3.5 shrink-0 opacity-80" /> : null}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </SheetContent>
+            </Sheet>
           </div>
           ) : null}
 
-          {!reportsOnlyAccess ? (
-          <aside
-            aria-label="Admin sections"
-            className={cn(
-              "hidden md:flex shrink-0 flex-col gap-1 rounded-2xl border border-orange-100/80 bg-gradient-to-b from-orange-50/70 via-white to-sky-50/60 p-2 shadow-sm transition-[width] duration-200 md:sticky md:top-3 md:max-h-[calc(100vh-1.5rem)] md:self-start md:overflow-y-auto",
-              adminSidebarOpen ? "w-56" : "w-[3.75rem]",
-            )}
-          >
-            <div className={cn("flex items-center gap-1 pb-1", adminSidebarOpen ? "justify-between px-1.5" : "justify-center")}>
-              {adminSidebarOpen ? (
-                <span className="text-[11px] font-bold uppercase tracking-wider text-orange-800/70">Menu</span>
-              ) : null}
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 rounded-lg text-orange-700 hover:bg-orange-100 hover:text-orange-900"
-                aria-label={adminSidebarOpen ? "Close menu" : "Open menu"}
-                title={adminSidebarOpen ? "Close menu" : "Open menu"}
-                onClick={() => setAdminSidebarOpen((open) => !open)}
-              >
-                {adminSidebarOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
-              </Button>
-            </div>
-            <TooltipPrimitive.Provider delayDuration={80} skipDelayDuration={200}>
-            {ADMIN_SIDEBAR_GROUPS.map((group) => (
-              <div key={group.label} className="space-y-0.5">
-                {adminSidebarOpen ? (
-                  <div className="px-2 pb-0.5 pt-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
-                    {group.label}
-                  </div>
-                ) : (
-                  <div className="mx-2 my-1.5 h-px bg-orange-100" />
-                )}
-                {group.items.map((item) => {
-                  const Icon = item.icon
-                  const active = item.value.startsWith("catalog__")
-                    ? activeTab === "catalog"
-                    : adminMobileNavValue === item.value
-                  return (
-                    <TooltipPrimitive.Root
-                      key={item.value}
-                      delayDuration={80}
-                      open={adminSidebarOpen ? false : undefined}
-                    >
-                      <TooltipPrimitive.Trigger asChild>
-                        <button
-                          type="button"
-                          aria-label={item.label}
-                          aria-current={active ? "page" : undefined}
-                          onClick={() => onAdminMobileNavChange(item.value)}
-                          className={cn(
-                            "flex w-full items-center gap-2.5 rounded-xl border border-transparent text-left text-[13px] font-semibold transition-colors",
-                            adminSidebarOpen ? "px-2.5 py-2" : "justify-center px-0 py-2",
-                            active
-                              ? cn("shadow-sm", item.activeClass)
-                              : "text-muted-foreground hover:bg-orange-50 hover:text-foreground",
-                          )}
-                        >
-                          <Icon className={cn("h-4 w-4 shrink-0", active ? "" : item.iconClass)} />
-                          {adminSidebarOpen ? <span className="min-w-0 truncate">{item.label}</span> : null}
-                        </button>
-                      </TooltipPrimitive.Trigger>
-                      <TooltipPrimitive.Portal>
-                        <TooltipPrimitive.Content
-                          side="right"
-                          sideOffset={10}
-                          className={cn(
-                            "z-50 flex items-center gap-2 rounded-xl border bg-white px-3 py-2 text-sm font-semibold shadow-xl shadow-orange-200/50 animate-in fade-in-0 zoom-in-95 slide-in-from-left-2",
-                            item.activeClass,
-                          )}
-                        >
-                          <Icon className="h-4 w-4 shrink-0" />
-                          {item.label}
-                        </TooltipPrimitive.Content>
-                      </TooltipPrimitive.Portal>
-                    </TooltipPrimitive.Root>
-                  )
-                })}
-              </div>
-            ))}
-            </TooltipPrimitive.Provider>
-          </aside>
-          ) : null}
-
-          <div className="min-w-0 flex-1 space-y-4">
+          <div className="min-w-0 space-y-4">
 
           {/* Overview Tab */}
           <TabsContent value="overview" className="@container space-y-3">
@@ -10904,34 +11205,34 @@ export default function AdminPanelPage() {
               approvedQuotations={overviewApprovedUnique}
               loading={overviewPreviewLoading || isAdminDataLoading}
             />
-            <Card className="min-w-0 border-orange-200/70 bg-gradient-to-b from-white to-orange-50/30 overflow-hidden gap-0 py-0">
-              <div className="h-1.5 w-full bg-gradient-to-r from-orange-400 via-amber-400 to-sky-400" />
-              <CardHeader className="space-y-2 pb-2 pt-3">
+            <Card className="min-w-0 gap-0 overflow-hidden border-orange-200/70 bg-gradient-to-b from-white to-orange-50/30 py-0 dark:border-white/[0.08] dark:bg-[#141414] dark:bg-none">
+              <div className="h-1 w-full bg-gradient-to-r from-orange-400 via-amber-400 to-sky-400 dark:from-orange-500/70 dark:via-amber-500/40 dark:to-transparent" />
+              <CardHeader className="space-y-2 px-3 pb-2 pt-2.5 sm:px-3.5">
                 <div className="flex flex-col gap-2">
-                  <div className="min-w-0 flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-400 to-orange-600 text-white shadow-md shadow-orange-300/50 flex items-center justify-center shrink-0">
-                      <TrendingUp className="w-4 h-4" />
+                  <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-orange-400 to-orange-600 text-white shadow-md shadow-orange-300/50 dark:bg-orange-500/20 dark:shadow-none dark:ring-1 dark:ring-orange-400/30">
+                      <TrendingUp className="h-3.5 w-3.5 dark:text-orange-200" />
                   </div>
                     <div className="min-w-0">
-                      <CardTitle className="text-base">Dealers by Revenue</CardTitle>
+                      <CardTitle className="text-sm dark:text-zinc-50">Dealers by Revenue</CardTitle>
                   </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="min-w-0 rounded-xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white px-3 py-1.5 shadow-sm">
-                      <p className="text-[10px] text-emerald-800/80 leading-tight">Filtered revenue</p>
-                      <p className="text-sm font-semibold text-emerald-900 tabular-nums">
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <div className="min-w-0 rounded-lg border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white px-2.5 py-1.5 shadow-sm dark:border-emerald-400/25 dark:bg-emerald-500/10 dark:bg-none dark:shadow-none">
+                      <p className="text-[9px] font-medium uppercase tracking-wide text-emerald-800/80 leading-tight dark:text-emerald-200/70">Filtered revenue</p>
+                      <p className="text-[13px] font-semibold text-emerald-900 tabular-nums dark:text-emerald-200">
                         {isOverviewInitialLoading ? "—" : formatOverviewRevenueInr(filteredOverviewTotalRevenue)}
                       </p>
                   </div>
-                    <div className="min-w-0 rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white px-3 py-1.5 shadow-sm">
-                      <p className="text-[10px] text-amber-800/80 leading-tight">Filtered capacity</p>
-                      <p className="text-sm font-semibold text-amber-900 tabular-nums">
+                    <div className="min-w-0 rounded-lg border border-amber-200 bg-gradient-to-br from-amber-50 to-white px-2.5 py-1.5 shadow-sm dark:border-amber-400/25 dark:bg-amber-500/10 dark:bg-none dark:shadow-none">
+                      <p className="text-[9px] font-medium uppercase tracking-wide text-amber-800/80 leading-tight dark:text-amber-200/70">Filtered capacity</p>
+                      <p className="text-[13px] font-semibold text-amber-900 tabular-nums dark:text-amber-200">
                         {isOverviewInitialLoading ? "—" : formatOverviewKw(filteredOverviewTotalKw)}
                       </p>
             </div>
-                    <div className="min-w-0 rounded-xl border border-sky-200 bg-gradient-to-br from-sky-50 to-white px-3 py-1.5 shadow-sm">
-                      <p className="text-[10px] text-sky-800/80 leading-tight">Unique customers</p>
-                      <p className="text-sm font-semibold text-sky-900 tabular-nums">
+                    <div className="min-w-0 rounded-lg border border-sky-200 bg-gradient-to-br from-sky-50 to-white px-2.5 py-1.5 shadow-sm dark:border-sky-400/25 dark:bg-sky-500/10 dark:bg-none dark:shadow-none">
+                      <p className="text-[9px] font-medium uppercase tracking-wide text-sky-800/80 leading-tight dark:text-sky-200/70">Unique customers</p>
+                      <p className="text-[13px] font-semibold text-sky-900 tabular-nums dark:text-sky-200">
                         {isOverviewInitialLoading ? "—" : overviewPeriodApprovedQuotations.length}
                   </p>
                 </div>
@@ -10995,12 +11296,10 @@ export default function AdminPanelPage() {
               </CardHeader>
               <CardContent className="space-y-3 pb-3">
                 {isOverviewInitialLoading ? (
-                  <p className="text-sm text-muted-foreground text-center py-6">
-                    Loading unique customer totals…
-                  </p>
+                  <MotivationalLoaderFallback label="Loading overview" />
                 ) : (
                   <div className="grid grid-cols-1 gap-4">
-                    <div className="min-w-0 rounded-2xl border border-orange-100 bg-white/70 p-3">
+                    <div className="min-w-0 rounded-xl border border-orange-100 bg-white/70 p-2 dark:border-white/[0.08] dark:bg-[#101010] sm:p-2.5">
                       <DealersByRevenueCharts
                         stats={dealersWithPeriodActivity}
                         metric={topDealersMetric}
@@ -11014,12 +11313,7 @@ export default function AdminPanelPage() {
                 ) : dealersWithPeriodActivity.length === 0 &&
                   overviewSectionQuotations.length === 0 &&
                   (overviewPreviewLoading || isAdminDataLoading) ? (
-                  <div className="space-y-3" aria-busy="true" aria-label="Loading dealer revenue">
-                    <div className="h-40 animate-pulse rounded-2xl bg-orange-100/60" />
-                    {[0, 1, 2].map((i) => (
-                      <div key={i} className="h-9 animate-pulse rounded-xl bg-orange-50" />
-                    ))}
-                  </div>
+                  <MotivationalLoaderFallback label="Loading dealer revenue" />
                 ) : dealersWithPeriodActivity.length === 0 ? (
                   <p className="text-sm text-muted-foreground text-center py-6 border border-dashed rounded-lg">
                     No approved quotations in this period for the selected dealers.
@@ -11032,28 +11326,50 @@ export default function AdminPanelPage() {
             </div>
 
             <div className="grid grid-cols-1 gap-4 @2xl:grid-cols-2">
-              <AdminInstallationOverviewCard approvedQuotations={overviewApprovedUnique} />
-              <AdminMeteringOverviewCard approvedQuotations={overviewApprovedUnique} />
+              <AdminInstallationOverviewCard
+                counts={overviewInstallationCounts}
+                onOpen={() => openOverviewInstallation("pending")}
+                onStageClick={(stage) => openOverviewInstallation(stage)}
+              />
+              <AdminMeteringOverviewCard
+                counts={overviewMeteringCounts}
+                onOpen={() => openOverviewMetering("pending")}
+                onStageClick={(stage) =>
+                  openOverviewMetering(
+                    stage === "processing"
+                      ? "pending"
+                      : stage === "approved"
+                        ? "done"
+                        : stage,
+                  )
+                }
+              />
             </div>
 
             <div className="grid grid-cols-1 gap-4 @2xl:grid-cols-2">
               <AdminBankingMonthlyCard
                 onFyChange={setOverviewFyStart}
                 fyStart={overviewFyStart}
-                approvedQuotations={overviewApprovedUnique}
+                approvedQuotations={overviewApprovedFiles}
                 loading={overviewPreviewLoading || isAdminDataLoading}
+                onOpen={() => onAdminMobileNavChange("banking")}
               />
               <AdminFinalConfirmationMonthlyCard
                 onFyChange={setOverviewFyStart}
                 fyStart={overviewFyStart}
-                approvedQuotations={overviewApprovedUnique}
+                approvedQuotations={overviewApprovedFiles}
                 loading={overviewPreviewLoading || isAdminDataLoading}
+                onOpen={() => {
+                  overviewProgressTabRef.current = "pending"
+                  onAdminMobileNavChange("quotations__confirmation")
+                }}
               />
               <AdminVisitorMonthlyCard
                 onFyChange={setOverviewFyStart}
                 fyStart={overviewFyStart}
                 rows={overviewVisitRows ?? null}
                 loading={overviewVisitRows === undefined}
+                onOpen={() => onAdminMobileNavChange("visitor-reports")}
               />
               <AdminCallingMonthlyCard
                 onFyChange={setOverviewFyStart}
@@ -11063,6 +11379,7 @@ export default function AdminPanelPage() {
                 today={overviewCallingToday}
                 approvedQuotations={overviewApprovedUnique}
                 loading={overviewCalling?.fy !== overviewFyStart || !overviewCalling.done}
+                onOpen={() => onAdminMobileNavChange("calling-reports")}
               />
             </div>
 
@@ -11103,19 +11420,19 @@ export default function AdminPanelPage() {
             />
           </TabsContent>
 
-          <TabsContent value="calling-reports" className="@container space-y-4">
-            <Card className={cn(ADMIN_PASTEL.rose, "gap-0 py-0")}>
-              <div className="h-1.5 w-full bg-gradient-to-r from-rose-400 via-orange-400 to-sky-400" />
-              <CardHeader className="p-2.5 pb-2 sm:px-4 sm:pb-2 sm:pt-2">
-                <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-400 to-rose-600 text-white shadow-lg shadow-rose-300/50">
-                      <Phone className="size-5" />
+          <TabsContent value="calling-reports" className="@container space-y-2.5">
+            <Card className={cn(ADMIN_PASTEL.rose, "gap-0 overflow-hidden py-0 dark:border-white/[0.08]")}>
+              <div className="h-1 w-full bg-gradient-to-r from-rose-400 via-orange-400 to-sky-400 dark:from-rose-500/70 dark:via-orange-500/40 dark:to-transparent" />
+              <CardHeader className="p-2.5 pb-2 sm:px-3.5 sm:pb-2 sm:pt-2.5">
+                <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-rose-400 to-rose-600 text-white shadow-md shadow-rose-300/40 dark:shadow-none">
+                      <Phone className="size-3.5" />
                     </div>
                     <div className="min-w-0">
-                      <CardTitle className="text-base text-rose-950 sm:text-lg">Employee Calling Actions</CardTitle>
-                      <CardDescription className="mt-0.5 text-[11px] leading-snug sm:text-xs">
-                        Social media and calling data together. Use Filter for date, employee, source and connection.
+                      <CardTitle className="text-sm font-semibold text-rose-950 sm:text-base dark:text-zinc-50">Employee Calling Actions</CardTitle>
+                      <CardDescription className="mt-0.5 text-[11px] leading-snug dark:text-zinc-400">
+                        Filter by date, employee, source, and connection.
                       </CardDescription>
                     </div>
                   </div>
@@ -11126,13 +11443,13 @@ export default function AdminPanelPage() {
                         value={callingReportSearch}
                         onChange={(e) => setCallingReportSearch(e.target.value)}
                         placeholder="Search name, mobile, dealer..."
-                        className="h-9 border-rose-200 bg-white pl-8"
+                        className="h-9 border-rose-200 bg-white pl-8 dark:border-white/10 dark:bg-[#1a1a1a]"
                       />
                     </div>
                     <Button
                       type="button"
                       variant="outline"
-                      className="h-9 shrink-0 gap-1.5 border-violet-200 bg-gradient-to-r from-violet-50 to-fuchsia-50 text-violet-800 hover:from-violet-100 hover:to-fuchsia-100"
+                      className="h-9 shrink-0 gap-1.5 border-violet-200 bg-gradient-to-r from-violet-50 to-fuchsia-50 text-violet-800 hover:from-violet-100 hover:to-fuchsia-100 dark:border-white/10 dark:bg-[#1a1a1a] dark:bg-none dark:text-violet-200"
                       onClick={() => setCallingReportFiltersOpen(true)}
                     >
                       <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -11142,7 +11459,7 @@ export default function AdminPanelPage() {
                     <Button
                       type="button"
                       variant="outline"
-                      className="h-9 shrink-0 gap-1.5 border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50 text-emerald-800 hover:from-emerald-100 hover:to-teal-100"
+                      className="h-9 shrink-0 gap-1.5 border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50 text-emerald-800 hover:from-emerald-100 hover:to-teal-100 dark:border-white/10 dark:bg-[#1a1a1a] dark:bg-none dark:text-emerald-200"
                       onClick={downloadCallingReportsCsv}
                     >
                       <Download className="h-3.5 w-3.5" />
@@ -11292,8 +11609,8 @@ export default function AdminPanelPage() {
                         value: filteredCallingActions.length,
                         hint: callingReportSourceHint(callingReportSourceSplit.socialTotal, callingReportSourceSplit.normalTotal),
                         Icon: Phone,
-                        box: "border-rose-200/80 from-white to-rose-50/80",
-                        disc: "from-rose-400 to-rose-600 shadow-rose-300/50",
+                        box: "border-rose-200/80 from-white to-rose-50/80 dark:border-white/10 dark:bg-[#161616] dark:bg-none dark:from-transparent dark:to-transparent",
+                        disc: "from-rose-400 to-rose-600 shadow-rose-300/50 dark:shadow-none",
                       },
                       {
                         label: "Connected",
@@ -11303,8 +11620,8 @@ export default function AdminPanelPage() {
                           callingReportSourceSplit.normalConnection.connected,
                         ),
                         Icon: PhoneCall,
-                        box: "border-emerald-200/80 from-white to-emerald-50/80",
-                        disc: "from-emerald-400 to-emerald-600 shadow-emerald-300/50",
+                        box: "border-emerald-200/80 from-white to-emerald-50/80 dark:border-white/10 dark:bg-[#161616] dark:bg-none dark:from-transparent dark:to-transparent",
+                        disc: "from-emerald-400 to-emerald-600 shadow-emerald-300/50 dark:shadow-none",
                       },
                       {
                         label: "Not connected",
@@ -11314,8 +11631,8 @@ export default function AdminPanelPage() {
                           callingReportSourceSplit.normalConnection.notConnected,
                         ),
                         Icon: PhoneOff,
-                        box: "border-slate-200 from-white to-slate-50",
-                        disc: "from-slate-400 to-slate-600 shadow-slate-300/50",
+                        box: "border-slate-200 from-white to-slate-50 dark:border-white/10 dark:bg-[#161616] dark:bg-none dark:from-transparent dark:to-transparent",
+                        disc: "from-slate-400 to-slate-600 shadow-slate-300/50 dark:shadow-none",
                       },
                       {
                         label: "Interested",
@@ -11325,8 +11642,8 @@ export default function AdminPanelPage() {
                           callingReportSourceSplit.normalOutcome.interested,
                         ),
                         Icon: ThumbsUp,
-                        box: "border-teal-200/80 from-white to-teal-50/80",
-                        disc: "from-teal-400 to-teal-600 shadow-teal-300/50",
+                        box: "border-teal-200/80 from-white to-teal-50/80 dark:border-white/10 dark:bg-[#161616] dark:bg-none dark:from-transparent dark:to-transparent",
+                        disc: "from-teal-400 to-teal-600 shadow-teal-300/50 dark:shadow-none",
                       },
                       {
                         label: "Follow up",
@@ -11336,8 +11653,8 @@ export default function AdminPanelPage() {
                           callingReportSourceSplit.normalOutcome.followUp,
                         ),
                         Icon: CalendarClock,
-                        box: "border-sky-200/80 from-white to-sky-50/80",
-                        disc: "from-sky-400 to-blue-600 shadow-sky-300/50",
+                        box: "border-sky-200/80 from-white to-sky-50/80 dark:border-white/10 dark:bg-[#161616] dark:bg-none dark:from-transparent dark:to-transparent",
+                        disc: "from-sky-400 to-blue-600 shadow-sky-300/50 dark:shadow-none",
                       },
                       {
                         label: "Not interested",
@@ -11347,8 +11664,8 @@ export default function AdminPanelPage() {
                           callingReportSourceSplit.normalOutcome.notInterested,
                         ),
                         Icon: ThumbsDown,
-                        box: "border-orange-200/80 from-white to-orange-50/80",
-                        disc: "from-orange-400 to-red-500 shadow-orange-300/50",
+                        box: "border-orange-200/80 from-white to-orange-50/80 dark:border-white/10 dark:bg-[#161616] dark:bg-none dark:from-transparent dark:to-transparent",
+                        disc: "from-orange-400 to-red-500 shadow-orange-300/50 dark:shadow-none",
                       },
                     ] as const
                   ).map((tile) => (
@@ -11371,7 +11688,7 @@ export default function AdminPanelPage() {
                         <span className="block text-lg font-bold leading-none tabular-nums">
                           {isCallingReportsInitialLoading ? "—" : tile.value}
                         </span>
-                        <span className="mt-0.5 block truncate text-[10.5px] font-medium text-slate-600">{tile.label}</span>
+                        <span className="mt-0.5 block truncate text-[10.5px] font-medium text-slate-600 dark:text-zinc-400">{tile.label}</span>
                         {isCallingReportsInitialLoading ? null : (
                           <span className="block truncate text-[9.5px] leading-tight text-muted-foreground">{tile.hint}</span>
                         )}
@@ -11381,11 +11698,7 @@ export default function AdminPanelPage() {
                 </div>
 
                 {isCallingReportsInitialLoading ? (
-                  <div className="space-y-2" aria-busy="true">
-                    {[0, 1, 2].map((i) => (
-                      <div key={i} className="h-14 animate-pulse rounded-xl bg-muted/60" />
-                    ))}
-                  </div>
+                  <MotivationalLoaderFallback label="Loading calling reports" />
                 ) : callingActionsUnavailable ? (
                   <p className="rounded-xl border border-dashed py-6 text-center text-sm text-muted-foreground">
                     Calling actions endpoint is not available on backend yet. Once enabled, all employee actions will appear here.
@@ -11425,14 +11738,14 @@ export default function AdminPanelPage() {
                           className={cn(
                             "min-w-0 space-y-1 rounded-xl border border-l-4 bg-gradient-to-r px-3 py-2 shadow-sm transition-all hover:-translate-y-px hover:shadow-md",
                             socialLead
-                              ? "border-sky-200 border-l-sky-500 from-sky-50/80 to-white"
+                              ? "border-sky-200 border-l-sky-500 from-sky-50/80 to-white dark:border-white/10 dark:border-l-sky-500 dark:bg-[#161616] dark:bg-none"
                               : connectionKind === "connected"
-                                ? "border-emerald-200/80 border-l-emerald-500 from-emerald-50/60 to-white"
-                                : "border-rose-200/80 border-l-rose-400 from-rose-50/60 to-white",
+                                ? "border-emerald-200/80 border-l-emerald-500 from-emerald-50/60 to-white dark:border-white/10 dark:border-l-emerald-500 dark:bg-[#161616] dark:bg-none"
+                                : "border-rose-200/80 border-l-rose-400 from-rose-50/60 to-white dark:border-white/10 dark:border-l-rose-400 dark:bg-[#161616] dark:bg-none",
                           )}
                         >
                           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                            <p className="max-w-full truncate text-sm font-semibold text-slate-900">{item.customerName || "N/A"}</p>
+                            <p className="max-w-full truncate text-sm font-semibold text-slate-900 dark:text-zinc-50">{item.customerName || "N/A"}</p>
                             {socialLead ? (
                               <Badge variant="outline" className="h-5 shrink-0 gap-0.5 border-sky-200 bg-sky-50 px-1.5 text-[10px] text-sky-900">
                                 <Sparkles className="h-2.5 w-2.5" />
@@ -11459,11 +11772,11 @@ export default function AdminPanelPage() {
                             <span className="ml-auto whitespace-nowrap text-[10.5px] font-medium text-muted-foreground">{when}</span>
                           </div>
                           <p className="truncate text-[11px] text-muted-foreground">
-                            {meta} · <span className="font-medium text-slate-700">{item.dealerName || "Unknown Employee"}</span>
+                            {meta} · <span className="font-medium text-slate-700 dark:text-zinc-300">{item.dealerName || "Unknown Employee"}</span>
                           </p>
-                          <p className="break-words text-[13px] leading-snug text-slate-800">
+                          <p className="break-words text-[13px] leading-snug text-slate-800 dark:text-zinc-200">
                             {parsed.status || item.action || "N/A"}
-                            {parsed.remark ? <span className="text-muted-foreground"> · {parsed.remark}</span> : null}
+                            {parsed.remark ? <span className="text-muted-foreground dark:text-zinc-400"> · {parsed.remark}</span> : null}
                           </p>
                         </div>
                       )
@@ -11609,13 +11922,13 @@ export default function AdminPanelPage() {
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
                   {(
                     [
-                      { value: "all", label: "Total", count: visitorReportSummary.total, Icon: MapPin, box: "border-violet-200/80 from-white to-violet-50/80 text-violet-950", ring: "border-violet-400 ring-2 ring-violet-300/60", disc: "from-violet-400 to-violet-600 shadow-violet-300/50" },
-                      { value: "pending", label: "Pending", count: visitorReportSummary.pending, Icon: Clock3, box: "border-amber-200/80 from-white to-amber-50/80 text-amber-950", ring: "border-amber-400 ring-2 ring-amber-300/60", disc: "from-amber-400 to-orange-500 shadow-amber-300/50" },
-                      { value: "approved", label: "Approved", count: visitorReportSummary.approved, Icon: UserCheck, box: "border-emerald-200/80 from-white to-emerald-50/80 text-emerald-950", ring: "border-emerald-400 ring-2 ring-emerald-300/60", disc: "from-emerald-400 to-emerald-600 shadow-emerald-300/50" },
-                      { value: "completed", label: "Completed", count: visitorReportSummary.completed, Icon: CheckCircle2, box: "border-sky-200/80 from-white to-sky-50/80 text-sky-950", ring: "border-sky-400 ring-2 ring-sky-300/60", disc: "from-sky-400 to-blue-600 shadow-sky-300/50" },
-                      { value: "incomplete", label: "Incomplete", count: visitorReportSummary.incomplete, Icon: ClipboardList, box: "border-orange-200/80 from-white to-orange-50/80 text-orange-950", ring: "border-orange-400 ring-2 ring-orange-300/60", disc: "from-orange-400 to-red-500 shadow-orange-300/50" },
-                      { value: "rescheduled", label: "Rescheduled", count: visitorReportSummary.rescheduled, Icon: CalendarClock, box: "border-fuchsia-200/80 from-white to-fuchsia-50/80 text-fuchsia-950", ring: "border-fuchsia-400 ring-2 ring-fuchsia-300/60", disc: "from-fuchsia-400 to-purple-600 shadow-fuchsia-300/50" },
-                      { value: "rejected", label: "Rejected", count: visitorReportSummary.rejected, Icon: UserX, box: "border-rose-200/80 from-white to-rose-50/80 text-rose-950", ring: "border-rose-400 ring-2 ring-rose-300/60", disc: "from-rose-400 to-rose-600 shadow-rose-300/50" },
+                      { value: "all", label: "Total", count: visitorReportSummary.total, Icon: MapPin, box: "border-violet-200/80 from-white to-violet-50/80 text-violet-950 dark:border-white/10 dark:bg-[#161616] dark:bg-none dark:text-zinc-100", ring: "border-violet-400 ring-2 ring-violet-300/60 dark:ring-violet-500/25", disc: "from-violet-400 to-violet-600 shadow-violet-300/50 dark:shadow-none" },
+                      { value: "pending", label: "Pending", count: visitorReportSummary.pending, Icon: Clock3, box: "border-amber-200/80 from-white to-amber-50/80 text-amber-950 dark:border-white/10 dark:bg-[#161616] dark:bg-none dark:text-zinc-100", ring: "border-amber-400 ring-2 ring-amber-300/60 dark:ring-amber-500/25", disc: "from-amber-400 to-orange-500 shadow-amber-300/50 dark:shadow-none" },
+                      { value: "approved", label: "Approved", count: visitorReportSummary.approved, Icon: UserCheck, box: "border-emerald-200/80 from-white to-emerald-50/80 text-emerald-950 dark:border-white/10 dark:bg-[#161616] dark:bg-none dark:text-zinc-100", ring: "border-emerald-400 ring-2 ring-emerald-300/60 dark:ring-emerald-500/25", disc: "from-emerald-400 to-emerald-600 shadow-emerald-300/50 dark:shadow-none" },
+                      { value: "completed", label: "Completed", count: visitorReportSummary.completed, Icon: CheckCircle2, box: "border-sky-200/80 from-white to-sky-50/80 text-sky-950 dark:border-white/10 dark:bg-[#161616] dark:bg-none dark:text-zinc-100", ring: "border-sky-400 ring-2 ring-sky-300/60 dark:ring-sky-500/25", disc: "from-sky-400 to-blue-600 shadow-sky-300/50 dark:shadow-none" },
+                      { value: "incomplete", label: "Incomplete", count: visitorReportSummary.incomplete, Icon: ClipboardList, box: "border-orange-200/80 from-white to-orange-50/80 text-orange-950 dark:border-white/10 dark:bg-[#161616] dark:bg-none dark:text-zinc-100", ring: "border-orange-400 ring-2 ring-orange-300/60 dark:ring-orange-500/25", disc: "from-orange-400 to-red-500 shadow-orange-300/50 dark:shadow-none" },
+                      { value: "rescheduled", label: "Rescheduled", count: visitorReportSummary.rescheduled, Icon: CalendarClock, box: "border-fuchsia-200/80 from-white to-fuchsia-50/80 text-fuchsia-950 dark:border-white/10 dark:bg-[#161616] dark:bg-none dark:text-zinc-100", ring: "border-fuchsia-400 ring-2 ring-fuchsia-300/60 dark:ring-fuchsia-500/25", disc: "from-fuchsia-400 to-purple-600 shadow-fuchsia-300/50 dark:shadow-none" },
+                      { value: "rejected", label: "Rejected", count: visitorReportSummary.rejected, Icon: UserX, box: "border-rose-200/80 from-white to-rose-50/80 text-rose-950 dark:border-white/10 dark:bg-[#161616] dark:bg-none dark:text-zinc-100", ring: "border-rose-400 ring-2 ring-rose-300/60 dark:ring-rose-500/25", disc: "from-rose-400 to-rose-600 shadow-rose-300/50 dark:shadow-none" },
                     ] as const
                   ).map((tile) => {
                     const selected = visitorReportStatusFilter === tile.value
@@ -12062,8 +12375,8 @@ export default function AdminPanelPage() {
                     className={cn(
                       "mb-1.5 flex w-full flex-wrap gap-0.5 rounded-xl border p-0.5",
                       operationalTab === "confirmation"
-                        ? "border-emerald-200/70 bg-gradient-to-r from-emerald-50/90 via-teal-50/70 to-lime-50/50"
-                        : "border-teal-200/70 bg-gradient-to-r from-teal-50/80 to-emerald-50/80",
+                        ? "border-emerald-200/70 bg-gradient-to-r from-emerald-50/90 via-teal-50/70 to-lime-50/50 dark:border-white/10 dark:bg-[#161616] dark:bg-none"
+                        : "border-teal-200/70 bg-gradient-to-r from-teal-50/80 to-emerald-50/80 dark:border-white/10 dark:bg-[#161616] dark:bg-none",
                     )}
                   >
                     {(operationalTab === "installation"
@@ -12102,10 +12415,18 @@ export default function AdminPanelPage() {
                         variant="ghost"
                         className={cn(
                           "h-7 gap-1 rounded-lg border px-2.5 text-[11px] font-semibold sm:text-xs",
-                          isActive && isConfirm && "border-emerald-200 bg-emerald-100 text-emerald-900 shadow-sm hover:bg-emerald-100",
-                          isActive && !isConfirm && "border-teal-200 bg-teal-100 text-teal-800 shadow-sm hover:bg-teal-100",
-                          !isActive && isConfirm && "border-transparent text-emerald-800/80 hover:bg-emerald-50",
-                          !isActive && !isConfirm && "border-transparent text-teal-800 hover:bg-teal-50",
+                          isActive &&
+                            isConfirm &&
+                            "border-emerald-200 bg-emerald-100 text-emerald-900 shadow-sm hover:bg-emerald-100 dark:border-emerald-400/40 dark:bg-emerald-500/20 dark:text-emerald-100",
+                          isActive &&
+                            !isConfirm &&
+                            "border-teal-200 bg-teal-100 text-teal-800 shadow-sm hover:bg-teal-100 dark:border-teal-400/40 dark:bg-teal-500/20 dark:text-teal-100",
+                          !isActive &&
+                            isConfirm &&
+                            "border-transparent text-emerald-800/80 hover:bg-emerald-50 dark:text-emerald-200/80 dark:hover:bg-emerald-500/10",
+                          !isActive &&
+                            !isConfirm &&
+                            "border-transparent text-teal-800 hover:bg-teal-50 dark:text-teal-200/90 dark:hover:bg-teal-500/10",
                         )}
                         onClick={() => setOperationalProgressTab(item.key)}
                       >
@@ -12393,10 +12714,68 @@ export default function AdminPanelPage() {
                       </div>
                     ) : (
                         <div ref={quotationListScrollRef} className="native-scroll-list max-h-[min(70vh,820px)] overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable]">
-                          <div className="overflow-x-auto rounded-xl border border-cyan-200/70 bg-white shadow-sm">
+                          <div className="space-y-2 md:hidden">
+                            {visibleQuotationList.map((quotation) => {
+                              const qAny = quotation as unknown as Record<string, unknown>
+                              const nestedDealer = qAny.dealer as Record<string, unknown> | null | undefined
+                              const fromList = dealers.find((d) => d.id === quotation.dealerId)
+                              const dealerName =
+                                (nestedDealer && typeof nestedDealer === "object"
+                                  ? formatPersonName(
+                                      String(nestedDealer.firstName || ""),
+                                      String(nestedDealer.lastName || ""),
+                                      String(nestedDealer.username || "").trim() || "Dealer",
+                                    )
+                                  : "") ||
+                                (fromList
+                                  ? formatPersonName(fromList.firstName, fromList.lastName, "Dealer")
+                                  : "Unknown Dealer")
+                              const approvedAt =
+                                qAny.installerApprovedAt ||
+                                qAny.installer_approved_at ||
+                                qAny.approvedAt ||
+                                qAny.approvedDate ||
+                                quotation.createdAt
+                              return (
+                                <div
+                                  key={`wcc-m-${quotation.id}`}
+                                  className="rounded-xl border border-cyan-200/70 bg-white p-2.5 dark:border-white/[0.08] dark:bg-[#121212]"
+                                >
+                                  <p className="truncate text-sm font-semibold text-cyan-950 dark:text-zinc-50">
+                                    {formatPersonName(
+                                      quotation.customer.firstName,
+                                      quotation.customer.lastName,
+                                      "Unknown",
+                                    )}
+                                  </p>
+                                  <p className="text-[11px] text-muted-foreground">
+                                    {quotation.customer.mobile || "No mobile"} · {quotation.id}
+                                  </p>
+                                  <p className="mt-1 text-[11px] text-muted-foreground">
+                                    Dealer: {dealerName}
+                                  </p>
+                                  <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium">
+                                    <Calendar className="size-3 text-cyan-600/70" />
+                                    {approvedAt
+                                      ? new Date(String(approvedAt)).toLocaleDateString("en-IN")
+                                      : "N/A"}
+                                  </p>
+                                  <Button
+                                    size="sm"
+                                    className="mt-2 h-8 w-full gap-1 bg-cyan-700 text-[11px] font-semibold text-white hover:bg-cyan-800"
+                                    onClick={() => void openAdminWccModal(quotation)}
+                                  >
+                                    <ClipboardCheck className="size-3.5" />
+                                    Update WCC
+                                  </Button>
+                                </div>
+                              )
+                            })}
+                          </div>
+                          <div className="hidden overflow-x-auto rounded-xl border border-cyan-200/70 bg-white shadow-sm dark:border-white/10 dark:bg-[#121212] dark:shadow-none md:block">
                             <table className="w-full min-w-[56rem] border-collapse text-left">
-                              <thead className="sticky top-0 z-10 bg-cyan-50">
-                                <tr className="border-b border-cyan-200/70 text-[10px] font-semibold uppercase tracking-wider text-cyan-900/70">
+                              <thead className="sticky top-0 z-10 bg-cyan-50 dark:bg-[#161616]">
+                                <tr className="border-b border-cyan-200/70 text-[10px] font-semibold uppercase tracking-wider text-cyan-900/70 dark:border-white/10 dark:text-zinc-300">
                                   <th className="whitespace-nowrap px-2 py-2 sm:px-3">Customer</th>
                                   <th className="hidden whitespace-nowrap px-3 py-2 md:table-cell">Dealer</th>
                                   <th className="whitespace-nowrap px-2 py-2 sm:px-3">Install approved</th>
@@ -12439,7 +12818,7 @@ export default function AdminPanelPage() {
                                     >
                                       <td className="px-2 py-2 align-middle sm:px-3">
                                         <div className="min-w-0 max-w-[12rem]">
-                                          <p className="truncate text-sm font-semibold leading-tight text-cyan-950">
+                                          <p className="truncate text-sm font-semibold leading-tight text-cyan-950 dark:text-zinc-50">
                                             {formatPersonName(
                                               quotation.customer.firstName,
                                               quotation.customer.lastName,
@@ -12527,10 +12906,78 @@ export default function AdminPanelPage() {
                         </div>
                       ) : (
                         <div ref={quotationListScrollRef} className="native-scroll-list max-h-[min(70vh,820px)] overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable]">
-                          <div className="overflow-x-auto rounded-xl border border-cyan-200/70 bg-white shadow-sm">
+                          <div className="space-y-2 md:hidden">
+                            {visibleQuotationList.map((quotation) => {
+                              const draft = getAdminMeterInstallDraft(quotation)
+                              const location = formatQuotationCustomerLocation(quotation) || "—"
+                              const pendingPay = getMeteringPendingPaymentLines(quotation)
+                              return (
+                                <div
+                                  key={`mi-m-${quotation.id}`}
+                                  className="rounded-xl border border-cyan-200/70 bg-white p-2.5 dark:border-white/[0.08] dark:bg-[#121212]"
+                                >
+                                  <p className="truncate text-sm font-semibold text-cyan-950 dark:text-zinc-50">
+                                    {formatPersonName(
+                                      quotation.customer.firstName,
+                                      quotation.customer.lastName,
+                                      "Unknown",
+                                    )}
+                                  </p>
+                                  <p className="text-[11px] text-muted-foreground">
+                                    {quotation.customer.mobile || "No mobile"} · {quotation.id}
+                                  </p>
+                                  <p className="mt-1 truncate text-[11px] text-muted-foreground">
+                                    Location: {location}
+                                  </p>
+                                  <div className="mt-1 space-y-0.5">
+                                    <p className="text-[10px] font-semibold uppercase tracking-wide text-cyan-900/60">
+                                      {pendingPay.paymentTypeLabel}
+                                    </p>
+                                    {pendingPay.lines.map((line) => (
+                                      <p
+                                        key={line.label}
+                                        className={cn(
+                                          "text-[11px] tabular-nums",
+                                          line.amount > 0
+                                            ? line.tone === "cash"
+                                              ? "font-semibold text-orange-700"
+                                              : "font-medium text-amber-800"
+                                            : "text-emerald-700",
+                                        )}
+                                      >
+                                        {line.amount > 0
+                                          ? `${line.tone === "cash" ? "Cash" : "Loan"} ${formatInrCompact(line.amount)}`
+                                          : `${line.tone === "cash" ? "Cash" : "Loan"} ok`}
+                                      </p>
+                                    ))}
+                                  </div>
+                                  <div className="mt-2 flex gap-1.5">
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      className="h-8 flex-1 gap-1 border-cyan-200 text-[11px] text-cyan-900"
+                                      onClick={() => openAdminMeterInstallModal(quotation)}
+                                    >
+                                      <Edit className="size-3.5" />
+                                      Update
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      className="h-8 flex-1 gap-1 bg-cyan-700 text-[11px] font-semibold text-white hover:bg-cyan-800"
+                                      onClick={() => void setAdminMeteringStage(quotation, "mco")}
+                                    >
+                                      <ArrowRight className="size-3.5" />
+                                      Final
+                                    </Button>
+                                  </div>
+                                </div>
+                              )
+                            })}
+                          </div>
+                          <div className="hidden overflow-x-auto rounded-xl border border-cyan-200/70 bg-white shadow-sm dark:border-white/10 dark:bg-[#121212] dark:shadow-none md:block">
                             <table className="w-full min-w-[56rem] border-collapse text-left">
-                              <thead className="sticky top-0 z-10 bg-cyan-50">
-                                <tr className="border-b border-cyan-200/70 text-[10px] font-semibold uppercase tracking-wider text-cyan-900/70">
+                              <thead className="sticky top-0 z-10 bg-cyan-50 dark:bg-[#161616]">
+                                <tr className="border-b border-cyan-200/70 text-[10px] font-semibold uppercase tracking-wider text-cyan-900/70 dark:border-white/10 dark:text-zinc-300">
                                   <th className="whitespace-nowrap px-2 py-2 sm:px-3">Customer</th>
                                   <th className="hidden whitespace-nowrap px-3 py-2 md:table-cell">Location</th>
                                   <th className="whitespace-nowrap px-2 py-2 sm:px-3">Pending payment</th>
@@ -12553,7 +13000,7 @@ export default function AdminPanelPage() {
                                     >
                                       <td className="px-2 py-2 align-middle sm:px-3">
                                         <div className="min-w-0 max-w-[12rem]">
-                                          <p className="truncate text-sm font-semibold leading-tight text-cyan-950">
+                                          <p className="truncate text-sm font-semibold leading-tight text-cyan-950 dark:text-zinc-50">
                                             {formatPersonName(
                                               quotation.customer.firstName,
                                               quotation.customer.lastName,
@@ -13122,10 +13569,154 @@ export default function AdminPanelPage() {
                         ref={quotationListScrollRef}
                         className="native-scroll-list max-h-[min(70vh,820px)] overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable]"
                       >
-                        <div className="overflow-x-auto rounded-xl border border-cyan-200/70 bg-white shadow-sm">
-                          <table className="w-full min-w-[72rem] border-collapse text-left md:min-w-[80rem]">
-                            <thead className="sticky top-0 z-10 bg-cyan-50">
-                              <tr className="border-b border-cyan-200/70 text-[10px] font-semibold uppercase tracking-wider text-cyan-900/70">
+                        <div className="space-y-2 md:hidden">
+                          {visibleQuotationList.map((quotation) => {
+                            const qAny = quotation as unknown as Record<string, unknown>
+                            const meteringStage = getAdminMeteringStage(quotation)
+                            const meteringReferenceYmd = resolveAdminMeteringReferenceYmd(
+                              quotation,
+                              meteringStage,
+                            )
+                            const overdueTone = meteringOverdueTone(meteringReferenceYmd, meteringStage)
+                            const overdueUi = overdueRowClasses(overdueTone)
+                            const dateLabel = formatYmdEnIn(meteringReferenceYmd) || "N/A"
+                            const address = getQuotationAddressText(quotation)
+                            const statusLabel =
+                              meteringStage === "mco"
+                                ? "Final Step"
+                                : meteringStage === "approved"
+                                  ? "Meter in Discom"
+                                  : meteringStage === "processing"
+                                    ? "Meter Pending"
+                                    : meteringStage === "meter_install"
+                                      ? "Meter Install"
+                                      : getMeteringWorkflowRaw(qAny) ||
+                                        getInstallationWorkflowStatus(qAny) ||
+                                        "—"
+                            return (
+                              <div
+                                key={`mm-${quotation.id}`}
+                                className={cn(
+                                  "rounded-xl border border-cyan-200/70 p-2.5 dark:border-white/[0.08]",
+                                  overdueUi.row === "hover:bg-muted/35" ? "bg-white dark:bg-[#121212]" : overdueUi.row,
+                                )}
+                                title={overdueUi.title}
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <p className="truncate text-sm font-semibold text-cyan-950 dark:text-zinc-50">
+                                      {formatPersonName(
+                                        quotation.customer.firstName,
+                                        quotation.customer.lastName,
+                                        "Unknown",
+                                      )}
+                                    </p>
+                                    <p className="text-[11px] text-muted-foreground">
+                                      {quotation.customer.mobile || "No mobile"}
+                                      <span className="mx-1 text-border">·</span>
+                                      <span className="font-mono">{quotation.id}</span>
+                                    </p>
+                                  </div>
+                                  <Badge
+                                    variant="outline"
+                                    className={cn(
+                                      "h-5 shrink-0 text-[10px] font-semibold capitalize",
+                                      meteringStageBadgeTone(meteringStage),
+                                    )}
+                                  >
+                                    {String(statusLabel).replace(/_/g, " ")}
+                                  </Badge>
+                                </div>
+                                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                                  <span className="inline-flex items-center gap-1 font-medium text-foreground dark:text-zinc-200">
+                                    <Calendar className="size-3 text-cyan-600/70" />
+                                    {dateLabel}
+                                  </span>
+                                  <span className="truncate">{address || "Location —"}</span>
+                                </div>
+                                <div className="mt-2 flex flex-wrap gap-1.5 border-t border-border/50 pt-2 dark:border-white/[0.06]">
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-8 gap-1 border-cyan-200 px-2.5 text-[11px] text-cyan-900"
+                                    onClick={() => openAdminMeteringDetails(quotation)}
+                                  >
+                                    <Eye className="size-3.5" />
+                                    Details
+                                  </Button>
+                                  {meteringStage === "processing" ? (
+                                    <>
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-8 gap-1 border-amber-300/70 px-2.5 text-[11px]"
+                                        onClick={() => void handleRetrieveFromMetering(quotation)}
+                                        disabled={retrievingFromMeteringId === quotation.id}
+                                      >
+                                        <RotateCcw className="size-3.5" />
+                                        Retrieve
+                                      </Button>
+                                      <Button
+                                        size="sm"
+                                        className="h-8 gap-1 bg-cyan-700 px-2.5 text-[11px] text-white hover:bg-cyan-800"
+                                        onClick={() => void setAdminMeteringStage(quotation, "approved")}
+                                      >
+                                        To Discom
+                                      </Button>
+                                    </>
+                                  ) : null}
+                                  {meteringStage === "approved" ? (
+                                    <>
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-8 gap-1 border-cyan-200 px-2.5 text-[11px] text-cyan-900"
+                                        onClick={() => void setAdminMeteringStage(quotation, "processing")}
+                                      >
+                                        Pending
+                                      </Button>
+                                      <Button
+                                        size="sm"
+                                        className="h-8 gap-1 bg-cyan-700 px-2.5 text-[11px] text-white hover:bg-cyan-800"
+                                        onClick={() => void moveAdminMeteringFromDiscomToWcc(quotation)}
+                                      >
+                                        <ClipboardCheck className="size-3.5" />
+                                        WCC
+                                      </Button>
+                                    </>
+                                  ) : null}
+                                  {meteringStage === "mco" ? (
+                                    <>
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-8 gap-1 border-cyan-200 px-2.5 text-[11px] text-cyan-900"
+                                        onClick={() => openAdminMcoDocsModal(quotation)}
+                                      >
+                                        Docs
+                                      </Button>
+                                      <Button
+                                        size="sm"
+                                        className="h-8 gap-1 bg-emerald-600 px-2.5 text-[11px] text-white hover:bg-emerald-700"
+                                        onClick={() => void moveAdminToBaldevConfirmation(quotation)}
+                                        disabled={
+                                          !hasRequiredAdminMeteringDetails(quotation) ||
+                                          !hasRequiredAdminMcoDocuments(quotation)
+                                        }
+                                      >
+                                        Confirm
+                                      </Button>
+                                    </>
+                                  ) : null}
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                        <div className="hidden overflow-x-auto rounded-xl border border-cyan-200/70 bg-white shadow-sm dark:border-white/10 dark:bg-[#121212] dark:shadow-none md:block">
+                          <table className="w-full min-w-[80rem] border-collapse text-left">
+                            <thead className="sticky top-0 z-10 bg-cyan-50 dark:bg-[#161616]">
+                              <tr className="border-b border-cyan-200/70 text-[10px] font-semibold uppercase tracking-wider text-cyan-900/70 dark:border-white/10 dark:text-zinc-300">
                                 <th className="whitespace-nowrap px-2 py-2 sm:px-3">Customer</th>
                                 <th className="hidden whitespace-nowrap px-3 py-2 md:table-cell">Dealer</th>
                                 <th className="whitespace-nowrap px-2 py-2 sm:px-3">Date</th>
@@ -13212,7 +13803,7 @@ export default function AdminPanelPage() {
                                   >
                                     <td className="px-2 py-2 align-middle sm:px-3">
                                       <div className="min-w-0 max-w-[10rem] sm:min-w-[10.5rem] sm:max-w-[13rem]">
-                                        <p className="truncate text-sm font-semibold leading-tight text-cyan-950">
+                                        <p className="truncate text-sm font-semibold leading-tight text-cyan-950 dark:text-zinc-50">
                                           {formatPersonName(
                                             quotation.customer.firstName,
                                             quotation.customer.lastName,
@@ -13826,8 +14417,255 @@ export default function AdminPanelPage() {
                       </div>
                     ) : (
                       <div ref={quotationListScrollRef} className="native-scroll-list max-h-[min(70vh,820px)] overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable]">
-                        <div className="overflow-x-auto rounded-xl border border-teal-200/70 bg-white shadow-sm">
-                          <table className="w-full min-w-0 border-collapse text-left md:min-w-[78rem]">
+                        <div className="space-y-2 md:hidden">
+                          {visibleQuotationList.map((quotation) => {
+                            const installerStatus = getInstallerQueueStatusForAdmin(quotation)
+                            const qAny = quotation as any
+                            const sentToInstallationAt =
+                              qAny.installationReleasedAt || qAny.installation_released_at
+                            const installationListDate =
+                              sentToInstallationAt ||
+                              qAny.approvedAt ||
+                              qAny.approvedDate ||
+                              qAny.statusUpdatedAt ||
+                              quotation.createdAt
+                            const sentBaseStr = installationListDate ? String(installationListDate) : ""
+                            const sentParsedOk = sentBaseStr
+                              ? !Number.isNaN(new Date(sentBaseStr).getTime())
+                              : false
+                            const defaultInstallYmd = sentParsedOk
+                              ? addCalendarDaysFromDateString(sentBaseStr, 7)
+                              : ""
+                            const storedInstallYmd = toYmdFromStored(
+                              qAny.installationScheduledAt as string | undefined,
+                            )
+                            const installationDateInputValue = storedInstallYmd || defaultInstallYmd
+                            const overdueTone = installationOverdueTone(
+                              installationDateInputValue,
+                              installerStatus,
+                            )
+                            const overdueUi = overdueRowClasses(overdueTone)
+                            const statusLabel = installerQueueStatusDisplayLabel(installerStatus)
+                            const revertFromInstallation = getAdminInstallationTabRevertState(
+                              quotation as unknown as Record<string, unknown>,
+                              installerStatus,
+                              readInstallerReleaseMap(),
+                            )
+                            return (
+                              <div
+                                key={`m-${quotation.id}`}
+                                className={cn(
+                                  "rounded-xl border border-teal-200/70 p-2.5 dark:border-white/[0.08]",
+                                  overdueUi.row,
+                                )}
+                                title={overdueUi.title}
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <p className="truncate text-sm font-semibold dark:text-zinc-50">
+                                      {formatPersonName(
+                                        quotation.customer.firstName,
+                                        quotation.customer.lastName,
+                                        "Unknown",
+                                      )}
+                                    </p>
+                                    <p className="text-[11px] text-muted-foreground">
+                                      {quotation.customer.mobile || "No mobile"}
+                                      <span className="mx-1 text-border">·</span>
+                                      <span className="font-mono">{quotation.id}</span>
+                                    </p>
+                                  </div>
+                                  <Badge
+                                    variant="outline"
+                                    className={cn(
+                                      "h-5 shrink-0 text-[10px] capitalize",
+                                      installerStageBadgeTone(installerStatus),
+                                    )}
+                                  >
+                                    {statusLabel}
+                                  </Badge>
+                                </div>
+                                <div className="mt-2 grid grid-cols-1 gap-1.5">
+                                  <Input
+                                    id={`install-date-m-${quotation.id}`}
+                                    type="date"
+                                    className="h-8 text-xs"
+                                    value={installationDateInputValue}
+                                    disabled={!sentParsedOk}
+                                    onChange={(e) => {
+                                      const v = e.target.value
+                                      const id = quotation.id
+                                      setQuotations((prev) =>
+                                        prev.map((q) =>
+                                          q.id === id ? { ...q, installationScheduledAt: v || undefined } : q,
+                                        ),
+                                      )
+                                      setInstallationScheduledDateInLocalMap(id, v || undefined)
+                                      try {
+                                        const all = JSON.parse(localStorage.getItem("quotations") || "[]")
+                                        const next = Array.isArray(all)
+                                          ? all.map((qRow: any) =>
+                                              qRow?.id === id
+                                                ? { ...qRow, installationScheduledAt: v || undefined }
+                                                : qRow,
+                                            )
+                                          : all
+                                        localStorage.setItem("quotations", JSON.stringify(next))
+                                      } catch {
+                                        // no-op
+                                      }
+                                      void (async () => {
+                                        if (!useApi) return
+                                        try {
+                                          await api.admin.quotations.updateInstallationScheduledDate(
+                                            id,
+                                            v || null,
+                                          )
+                                        } catch {
+                                          // Local already updated
+                                        }
+                                      })()
+                                    }}
+                                  />
+                                  <Select
+                                    key={`inst-team-m-${quotation.id}-${installationTeamsRefresh}`}
+                                    value={getInstallationTeamIdForQuotation(quotation.id, qAny) || "__none__"}
+                                    onValueChange={(v) =>
+                                      void persistInstallationTeamAssignment(
+                                        quotation.id,
+                                        v === "__none__" ? "" : v,
+                                      )
+                                    }
+                                  >
+                                    <SelectTrigger className="h-8 w-full text-xs">
+                                      <SelectValue placeholder="Team" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="__none__">Unassigned</SelectItem>
+                                      {installationTeams.map((t) => (
+                                        <SelectItem key={t.id} value={t.id}>
+                                          {t.name}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                </div>
+                                <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-2 dark:border-white/[0.06]">
+                                  {installerStatus === "pending" ? (
+                                    <>
+                                      <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-8 gap-1 px-2.5 text-[11px]"
+                                        onClick={() =>
+                                          void updateOperationalStage(quotation.id, "installer_in_progress")
+                                        }
+                                      >
+                                        <Clock3 className="size-3.5" />
+                                        Start
+                                      </Button>
+                                      <Button
+                                        size="sm"
+                                        className="h-8 gap-1 px-2.5 text-[11px]"
+                                        onClick={() => void openAdminInstallDialog(quotation)}
+                                      >
+                                        <ChevronDown className="size-3.5" />
+                                        Upload
+                                      </Button>
+                                    </>
+                                  ) : null}
+                                  {installerStatus === "inprogress" || installerStatus === "partial" ? (
+                                    <Button
+                                      size="sm"
+                                      className="h-8 gap-1 px-2.5 text-[11px]"
+                                      onClick={() => void openAdminInstallDialog(quotation)}
+                                    >
+                                      <ChevronDown className="size-3.5" />
+                                      {installerStatus === "partial" ? "Continue" : "Upload"}
+                                    </Button>
+                                  ) : null}
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-8 gap-1 px-2.5 text-[11px]"
+                                    onClick={() => void openStatusTimeline(quotation)}
+                                  >
+                                    <History className="size-3.5" />
+                                    Timeline
+                                  </Button>
+                                  {installerStatus === "approved" || installerStatus === "partial" ? (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      className="h-8 gap-1 px-2.5 text-[11px]"
+                                      onClick={() => openInstallPhotosViewer(quotation)}
+                                    >
+                                      <Eye className="size-3.5" />
+                                      Photos
+                                    </Button>
+                                  ) : null}
+                                  {installerStatus === "approved" ? (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="secondary"
+                                      className="h-8 gap-1 px-2.5 text-[11px]"
+                                      onClick={() => void openAdminInstallDialog(quotation)}
+                                    >
+                                      <Edit className="size-3.5" />
+                                      Edit
+                                    </Button>
+                                  ) : null}
+                                  {installerStatus !== "approved" ? (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      className={cn(
+                                        "h-8 gap-1 px-2.5 text-[11px] border-amber-800/40",
+                                        !revertFromInstallation.enabled ||
+                                          retrievingFromInstallationId === quotation.id
+                                          ? "opacity-60"
+                                          : "",
+                                      )}
+                                      disabled={
+                                        !revertFromInstallation.enabled ||
+                                        retrievingFromInstallationId === quotation.id
+                                      }
+                                      onClick={() => void handleRetrieveFromInstallation(quotation)}
+                                    >
+                                      <RotateCcw className="size-3.5" />
+                                      Revert
+                                    </Button>
+                                  ) : (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      className="h-8 gap-1 px-2.5 text-[11px] border-amber-800/40"
+                                      onClick={() =>
+                                        setInstallRevertTarget({
+                                          id: quotation.id,
+                                          label: formatPersonName(
+                                            quotation.customer.firstName,
+                                            quotation.customer.lastName,
+                                            quotation.id,
+                                          ),
+                                        })
+                                      }
+                                    >
+                                      <RotateCcw className="size-3.5" />
+                                      Revert
+                                    </Button>
+                                  )}
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                        <div className="hidden overflow-x-auto rounded-xl border border-teal-200/70 bg-white shadow-sm dark:border-white/10 dark:bg-[#121212] dark:shadow-none md:block">
+                          <table className="w-full min-w-[78rem] border-collapse text-left">
                             <thead className="sticky top-0 z-10 bg-teal-50">
                               <tr className="border-b border-teal-200/70 text-[10px] font-semibold uppercase tracking-wider text-teal-900/70">
                                 <th className="whitespace-nowrap px-2 py-2 sm:px-3">Customer</th>
@@ -14187,86 +15025,69 @@ export default function AdminPanelPage() {
                   <>
                     <div
                       ref={quotationListScrollRef}
-                      className="native-scroll-list max-h-[min(70vh,820px)] space-y-3 overflow-y-auto overscroll-y-contain"
+                      className="native-scroll-list max-h-[min(70vh,820px)] space-y-2 overflow-y-auto overscroll-y-contain"
                     >
-                    {/* Mobile Card View */}
-                    <div className="block space-y-3 pr-1 md:hidden">
-                      {visibleQuotationList.map((quotation) => (
+                    {/* Mobile Card View — compact essentials only */}
+                    <div className="block space-y-2 pr-0.5 md:hidden">
+                      {visibleQuotationList.map((quotation) => {
+                        const amt = QuotationApprovedAmountLines(quotation)
+                        const olderCount = getAdminOlderCount(quotation)
+                        const sendToMetering = getAdminQuotationsTabSendToMeteringState(
+                          quotation,
+                          quotationsSendToMeteringOptions(quotation),
+                        )
+                        const iconBtn =
+                          "h-8 w-8 shrink-0 rounded-lg border border-border/70 bg-background/80 p-0 dark:border-white/10"
+                        return (
                         <div
                           key={quotation.id}
-                          className={`p-4 rounded-lg border-2 ${getStatusColor(quotation.status)}`}
+                          className={cn(
+                            "rounded-xl border border-border/70 p-2.5 dark:border-white/[0.08]",
+                            getStatusColor(quotation.status),
+                          )}
                         >
-                          <div className="flex justify-between items-start mb-3">
-                            <div className="flex-1">
-                              <p className="text-xs font-mono text-muted-foreground mb-1">{quotation.id}</p>
-                              {getAdminOlderCount(quotation) > 0 ? (
-                                <Badge variant="outline" className="mb-1 text-[10px]">
-                                  {getAdminOlderCount(quotation)} older
-                                </Badge>
-                              ) : null}
-                              <p className="font-semibold text-sm">
-                                {formatPersonName(quotation.customer.firstName, quotation.customer.lastName, "Unknown")}
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold leading-tight dark:text-zinc-50">
+                                {formatPersonName(
+                                  quotation.customer.firstName,
+                                  quotation.customer.lastName,
+                                  "Unknown",
+                                )}
                               </p>
-                              <p className="text-xs text-muted-foreground">{quotation.customer.mobile}</p>
-                            </div>
-                            <QuotationStatusChip status={quotation.status} className={`text-xs ${getStatusBadgeColor(quotation.status)}`} />
-                          </div>
-                          
-                          <div className="space-y-2 mb-3">
-                            <div className="flex justify-between text-sm">
-                              <span className="text-muted-foreground">Agent:</span>
-                              <span className="font-medium">{getDealerName(quotation.dealerId)}</span>
-                            </div>
-                            <div className="flex justify-between text-sm">
-                              <span className="text-muted-foreground">Amount:</span>
-                              {(() => {
-                                const amt = QuotationApprovedAmountLines(quotation)
-                                return (
-                                  <span className="text-right font-semibold">
-                                    <span className="block">₹{amt.total.toLocaleString("en-IN")}</span>
-                                    {amt.paymentType === "mix" && amt.loan != null ? (
-                                      <span className="block text-[10px] font-normal text-muted-foreground">
-                                        Loan ₹{amt.loan.toLocaleString("en-IN")}
-                                      </span>
-                                    ) : null}
-                                    {amt.paymentType === "mix" && amt.cash != null ? (
-                                      <span className="block text-[10px] font-normal text-muted-foreground">
-                                        Cash ₹{amt.cash.toLocaleString("en-IN")}
-                                      </span>
-                                    ) : null}
-                                    {amt.paymentType === "loan" && amt.loan != null ? (
-                                      <span className="block text-[10px] font-normal text-muted-foreground">
-                                        Loan ₹{amt.loan.toLocaleString("en-IN")}
-                                      </span>
-                                    ) : null}
+                              <p className="truncate text-[11px] text-muted-foreground">
+                                {quotation.customer.mobile || "—"}
+                                <span className="mx-1 text-border">·</span>
+                                <span className="font-mono">{quotation.id}</span>
+                                {olderCount > 0 ? (
+                                  <span className="ml-1 text-[10px] text-muted-foreground">
+                                    · {olderCount} older
                                   </span>
-                                )
-                              })()}
+                                ) : null}
+                              </p>
                             </div>
-                            <div className="flex justify-between text-sm">
-                              <span className="text-muted-foreground">System:</span>
-                              <Badge variant="outline" className="text-xs">{getSystemSize(quotation)}</Badge>
-                            </div>
-                            <div className="flex justify-between text-sm">
-                              <span className="text-muted-foreground">Created:</span>
-                              <span className="text-xs">{new Date(quotation.createdAt).toLocaleString()}</span>
-                            </div>
-                            {quotation.fileLoginAt ? (
-                              <div className="flex justify-between text-sm">
-                                <span className="text-muted-foreground">File login:</span>
-                                <span className="text-xs">{new Date(quotation.fileLoginAt).toLocaleString()}</span>
-                              </div>
-                            ) : null}
-                            {quotation.statusApprovedAt ? (
-                              <div className="flex justify-between text-sm">
-                                <span className="text-muted-foreground">Approved:</span>
-                                <span className="text-xs">{new Date(quotation.statusApprovedAt).toLocaleString()}</span>
-                              </div>
-                            ) : null}
+                            <p className="shrink-0 text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                              ₹{amt.total.toLocaleString("en-IN")}
+                            </p>
                           </div>
 
-                          <div className="space-y-2">
-                            <p className="text-xs font-medium text-muted-foreground">File login</p>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                            <Badge variant="outline" className="h-5 px-1.5 text-[10px] dark:border-white/15">
+                              {getSystemSize(quotation)}
+                            </Badge>
+                            <Badge variant="outline" className="h-5 max-w-[9rem] truncate px-1.5 text-[10px] dark:border-white/15">
+                              {getDealerName(quotation.dealerId, quotation)}
+                            </Badge>
+                            <Badge variant="secondary" className="h-5 max-w-[8rem] truncate px-1.5 text-[10px]">
+                              {getQuotationOpsStageLabel(quotation)}
+                            </Badge>
+                            <QuotationStatusChip
+                              status={quotation.status}
+                              className={`h-5 text-[10px] ${getStatusBadgeColor(quotation.status)}`}
+                            />
+                          </div>
+
+                          <div className="mt-2 grid grid-cols-2 gap-1.5">
                             <Select
                               value={
                                 optimisticFileLoginSelect[quotation.id] ??
@@ -14275,8 +15096,8 @@ export default function AdminPanelPage() {
                               }
                               onValueChange={(value) => void handleFileLoginSelectChange(quotation, value)}
                             >
-                              <SelectTrigger className="w-full h-9 text-xs">
-                                <SelectValue placeholder="File login" />
+                              <SelectTrigger className="h-8 w-full text-[11px]">
+                                <SelectValue placeholder="Login" />
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="unset">Not set</SelectItem>
@@ -14285,22 +15106,14 @@ export default function AdminPanelPage() {
                                 <SelectItem value="login_now">Loggined</SelectItem>
                               </SelectContent>
                             </Select>
-                            <p className="text-[10px] text-muted-foreground leading-snug">{fileLoginRowSummary(quotation)}</p>
-                            {(quotation.fileLoginStatus === "already_login" ||
-                              quotation.fileLoginStatus === "login_now") && (
-                              <p className="text-[10px] text-amber-800 leading-snug">
-                                Dealer edits locked. Set Not set or Pending for login to unlock.
-                              </p>
-                            )}
-                          </div>
-
-                          <div className="space-y-2">
                             <Select
                               value={quotation.status || "pending"}
-                              onValueChange={(value) => handleQuotationStatusChange(quotation.id, value as QuotationStatus)}
+                              onValueChange={(value) =>
+                                handleQuotationStatusChange(quotation.id, value as QuotationStatus)
+                              }
                             >
-                              <SelectTrigger className="w-full h-9 text-xs">
-                                <SelectValue placeholder="Change Status" />
+                              <SelectTrigger className="h-8 w-full text-[11px]">
+                                <SelectValue placeholder="Status" />
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="pending">Pending</SelectItem>
@@ -14309,124 +15122,105 @@ export default function AdminPanelPage() {
                                 <SelectItem value="completed">Completed</SelectItem>
                               </SelectContent>
                             </Select>
-                            <div className="h-9 rounded-md border border-border/70 px-2 flex items-center text-xs capitalize bg-muted/30">
-                              {getQuotationOpsStageLabel(quotation)}
-                            </div>
-                            <p className="text-[10px] text-muted-foreground leading-snug">
-                              Ops: {getQuotationOpsStageLabel(quotation)}
-                            </p>
+                          </div>
 
-                            <div className="flex gap-2 flex-wrap">
-                              {getAdminOlderCount(quotation) > 0 ? (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => openAdminQuotationHistory(quotation)}
-                                  className="flex-1"
-                                  title="Quotation history"
-                                >
-                                  <History className="w-3 h-3 mr-1" />
-                                  History
-                                </Button>
-                              ) : null}
+                          <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-border/50 pt-2 dark:border-white/[0.06]">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className={iconBtn}
+                              onClick={() => {
+                                setSelectedQuotation(quotation)
+                                setDialogOpen(true)
+                              }}
+                              title="View"
+                            >
+                              <Eye className="size-3.5" />
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className={iconBtn}
+                              onClick={() => {
+                                setEditingQuotation(quotation)
+                                setEditDialogOpen(true)
+                              }}
+                              title="Edit"
+                            >
+                              <Edit className="size-3.5" />
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className={iconBtn}
+                              onClick={() => openDocumentsDialog(quotation)}
+                              title="Docs"
+                            >
+                              <FileText className="size-3.5" />
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className={iconBtn}
+                              onClick={() => void openStatusTimeline(quotation)}
+                              title="Timeline"
+                            >
+                              <Clock3 className="size-3.5" />
+                            </Button>
+                            {olderCount > 0 ? (
                               <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={() => {
-                                  setEditingQuotation(quotation)
-                                  setEditDialogOpen(true)
-                                }}
-                                className="flex-1"
+                                className={iconBtn}
+                                onClick={() => openAdminQuotationHistory(quotation)}
+                                title="History"
                               >
-                                <Edit className="w-3 h-3 mr-1" />
-                                Edit
+                                <History className="size-3.5" />
                               </Button>
+                            ) : null}
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className={cn(
+                                iconBtn,
+                                isConsentEmailDoneFor(quotation)
+                                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                  : "border-rose-200 bg-rose-50 text-rose-800",
+                              )}
+                              onClick={() => void openConsentEmailDialog(quotation)}
+                              title={
+                                isConsentEmailDoneFor(quotation)
+                                  ? "Consent emailed — tap to resend"
+                                  : "Send consent email"
+                              }
+                            >
+                              {isConsentEmailDoneFor(quotation) ? (
+                                <CheckCircle2 className="size-3.5" />
+                              ) : (
+                                <Mail className="size-3.5" />
+                              )}
+                            </Button>
+                            {sendToMetering.visible ? (
                               <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={() => {
-                                  openDocumentsDialog(quotation)
-                                }}
-                                className="flex-1"
-                              >
-                                <FileText className="w-3 h-3 mr-1" />
-                                Docs
-                              </Button>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                  setSelectedQuotation(quotation)
-                                  setDialogOpen(true)
-                                }}
-                                className="flex-1"
-                              >
-                                <Eye className="w-3 h-3 mr-1" />
-                                View
-                              </Button>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => void openStatusTimeline(quotation)}
-                                className="flex-1"
-                                title="Status timeline"
-                              >
-                                <Clock3 className="w-3 h-3 mr-1" />
-                                Timeline
-                              </Button>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => void openConsentEmailDialog(quotation)}
-                                className={
-                                  isConsentEmailDoneFor(quotation)
-                                    ? "flex-1 border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                                    : "flex-1 border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100"
-                                }
-                                title={
-                                  isConsentEmailDoneFor(quotation)
-                                    ? "Consent emailed — tap to resend"
-                                    : "Send consent email"
-                                }
-                              >
-                                {isConsentEmailDoneFor(quotation) ? (
-                                  <>
-                                    <CheckCircle2 className="w-3 h-3 mr-1" />
-                                    Done
-                                  </>
-                                ) : (
-                                  <>
-                                    <Mail className="w-3 h-3 mr-1" />
-                                    Email
-                                  </>
+                                className={cn(
+                                  "h-8 gap-1 rounded-lg border-teal-200 bg-teal-50 px-2 text-[10px] font-semibold text-teal-800",
+                                  (!sendToMetering.enabled || sendingToMeteringId === quotation.id) &&
+                                    "opacity-60",
                                 )}
+                                onClick={() => void handleSendToMetering(quotation)}
+                                disabled={!sendToMetering.enabled || sendingToMeteringId === quotation.id}
+                                title={sendToMetering.hint || "Send to Metering"}
+                              >
+                                <Gauge className="size-3.5" />
+                                {sendingToMeteringId === quotation.id ? "…" : "Metering"}
                               </Button>
-                              {(() => {
-                                const sendToMetering = getAdminQuotationsTabSendToMeteringState(
-                                  quotation,
-                                  quotationsSendToMeteringOptions(quotation),
-                                )
-                                if (sendToMetering.visible) {
-                                  return (
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      className={`flex-1 border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100 ${!sendToMetering.enabled || sendingToMeteringId === quotation.id ? "opacity-60" : ""}`}
-                                      onClick={() => void handleSendToMetering(quotation)}
-                                      disabled={!sendToMetering.enabled || sendingToMeteringId === quotation.id}
-                                      title={sendToMetering.hint || "Send to Metering"}
-                                    >
-                                      <Gauge className="w-3 h-3 mr-1" />
-                                      {sendingToMeteringId === quotation.id ? "Sending..." : "Send to Metering"}
-                                    </Button>
-                                  )
-                                }
-                                return null
-                              })()}
-                            </div>
+                            ) : null}
                           </div>
                         </div>
-                      ))}
+                        )
+                      })}
                     </div>
 
                     {/* Desktop Table View */}
@@ -15716,10 +16510,8 @@ export default function AdminPanelPage() {
           </TabsContent>
 
           {/* Project Estimated Cost — totals from Catalog Price set */}
-          <TabsContent value="project-estimated-cost" className="mt-0 space-y-2">
-            <div className={cn(ADMIN_PASTEL.teal, "overflow-hidden p-2.5 sm:p-3")}>
-              <AdminProjectEstimatedCost />
-            </div>
+          <TabsContent value="project-estimated-cost" className="mt-0">
+            <AdminProjectEstimatedCost />
           </TabsContent>
 
           {/* PI Upload — Sent to installer / Sent to Outside only */}
@@ -15730,7 +16522,7 @@ export default function AdminPanelPage() {
           </TabsContent>
 
           {/* Catalog Tab — Products + Price set (+ legacy system pricing) */}
-          <TabsContent value="catalog" className="mt-0 space-y-2">
+          <TabsContent value="catalog" className="mt-0 space-y-1.5">
             <Tabs
               value={catalogSubTab === "pricing" ? "pricing" : catalogSubTab}
               onValueChange={(value) =>
@@ -15740,42 +16532,36 @@ export default function AdminPanelPage() {
                   else setCatalogSubTab("products")
                 })
               }
-              className="space-y-2"
+              className="space-y-1.5"
             >
-              <TabsList className="grid h-auto w-full grid-cols-3 gap-0.5 rounded-xl border border-emerald-200/70 bg-emerald-50/40 p-1 [&_[data-slot=tabs-trigger]]:h-8 [&_[data-slot=tabs-trigger]]:rounded-lg [&_[data-slot=tabs-trigger]]:px-2 [&_[data-slot=tabs-trigger]]:text-[11px] [&_[data-slot=tabs-trigger]]:font-semibold sm:[&_[data-slot=tabs-trigger]]:text-xs">
+              <TabsList className="grid h-auto w-full grid-cols-3 gap-0.5 rounded-xl border border-emerald-200/70 bg-gradient-to-r from-emerald-50/80 via-white to-teal-50/60 p-0.5 shadow-sm [&_[data-slot=tabs-trigger]]:h-7 [&_[data-slot=tabs-trigger]]:rounded-lg [&_[data-slot=tabs-trigger]]:px-2 [&_[data-slot=tabs-trigger]]:text-[11px] [&_[data-slot=tabs-trigger]]:font-semibold">
                 <TabsTrigger
                   value="products"
-                  className="text-emerald-800/80 data-[state=active]:!bg-emerald-100 data-[state=active]:!text-emerald-900"
+                  className="text-emerald-800/80 data-[state=active]:!bg-emerald-100 data-[state=active]:!text-emerald-900 data-[state=active]:shadow-sm"
                 >
                   Products
                 </TabsTrigger>
                 <TabsTrigger
                   value="price_set"
-                  className="text-teal-800/80 data-[state=active]:!bg-teal-100 data-[state=active]:!text-teal-900"
+                  className="text-teal-800/80 data-[state=active]:!bg-teal-100 data-[state=active]:!text-teal-900 data-[state=active]:shadow-sm"
                 >
                   Price set
                 </TabsTrigger>
                 <TabsTrigger
                   value="pricing"
-                  className="text-sky-800/80 data-[state=active]:!bg-sky-100 data-[state=active]:!text-sky-900"
+                  className="text-sky-800/80 data-[state=active]:!bg-sky-100 data-[state=active]:!text-sky-900 data-[state=active]:shadow-sm"
                 >
                   System pricing
                 </TabsTrigger>
               </TabsList>
-              <TabsContent value="products" className="mt-0 space-y-2">
-                <div className={cn(ADMIN_PASTEL.emerald, "overflow-hidden p-2.5 sm:p-3")}>
-                  <AdminProductManagement />
-                </div>
+              <TabsContent value="products" className="mt-0">
+                <AdminProductManagement />
               </TabsContent>
-              <TabsContent value="price_set" className="mt-0 space-y-2">
-                <div className={cn(ADMIN_PASTEL.teal, "overflow-hidden p-2.5 sm:p-3")}>
-                  <AdminCatalogComponentPricing />
-                </div>
+              <TabsContent value="price_set" className="mt-0">
+                <AdminCatalogComponentPricing />
               </TabsContent>
-              <TabsContent value="pricing" className="mt-0 space-y-2">
-                <div className={cn(ADMIN_PASTEL.sky, "overflow-hidden p-2.5 sm:p-3")}>
-                  <AdminPricingTablesManagement />
-                </div>
+              <TabsContent value="pricing" className="mt-0">
+                <AdminPricingTablesManagement />
               </TabsContent>
             </Tabs>
           </TabsContent>

@@ -40,7 +40,13 @@ import { CityMultiSelectFilter } from "@/components/city-multi-select-filter"
 import { matchesCityFilter } from "@/lib/service-cities"
 import { cn } from "@/lib/utils"
 import { DEALER_PORTAL_PAGE_BG } from "@/lib/dealer-portal-ui"
+import {
+  extractVisitsFromApiResponse,
+  mapApiVisitForQuotationStatus,
+  resolveQuotationVisitStatusLabel,
+} from "@/lib/visit-report"
 import { DayGreeting } from "@/components/day-greeting"
+import { DealerFyAnalytics } from "@/components/dealer-fy-analytics"
 
 const DEALER_STAT_TONES = {
   violet: { bg: "linear-gradient(135deg, #c084fc 0%, #7c3aed 100%)", shadow: "shadow-violet-300/50" },
@@ -340,39 +346,21 @@ export default function DashboardPage() {
 
   const loadVisitsForQuotations = async (quotationList: Quotation[]) => {
     const visitsMap: Record<string, any[]> = {}
-    
+
     await Promise.all(
       quotationList.map(async (quotation) => {
         try {
           if (useApi) {
             const response = await api.visits.getByQuotation(quotation.id)
-            // Handle different response structures
-            let visitsList: any[] = []
-            if (Array.isArray(response)) {
-              visitsList = response
-            } else if (response?.visits && Array.isArray(response.visits)) {
-              visitsList = response.visits
-            } else if (response?.data?.visits && Array.isArray(response.data.visits)) {
-              visitsList = response.data.visits
-            }
-            
-            visitsMap[quotation.id] = visitsList.map((v: any) => ({
-              id: v.id,
-              status: v.status || "pending",
-              date: v.visitDate || v.date,
-              time: v.visitTime || v.time,
-            }))
+            const visitsList = extractVisitsFromApiResponse(response)
+            visitsMap[quotation.id] = visitsList.map((v) => mapApiVisitForQuotationStatus(v))
           } else {
-            // Fallback to localStorage
             const stored = localStorage.getItem(`visits_${quotation.id}`)
             if (stored) {
               const visits = JSON.parse(stored)
-              visitsMap[quotation.id] = visits.map((v: any) => ({
-                id: v.id,
-                status: v.status || "pending",
-                date: v.date,
-                time: v.time,
-              }))
+              visitsMap[quotation.id] = (Array.isArray(visits) ? visits : []).map((v: any) =>
+                mapApiVisitForQuotationStatus(v),
+              )
             } else {
               visitsMap[quotation.id] = []
             }
@@ -381,9 +369,9 @@ export default function DashboardPage() {
           console.error(`Error loading visits for quotation ${quotation.id}:`, error)
           visitsMap[quotation.id] = []
         }
-      })
+      }),
     )
-    
+
     setQuotationVisits(visitsMap)
   }
 
@@ -492,35 +480,8 @@ export default function DashboardPage() {
     }
   }
 
-  const getVisitStatus = (quotation: Quotation): string => {
-    const visits = quotationVisits[quotation.id] || []
-    
-    if (visits.length === 0) {
-      return "No visits"
-    }
-    
-    // Get the latest visit status (most recent by date/time)
-    const sortedVisits = [...visits].sort((a, b) => {
-      try {
-        const dateA = new Date(`${a.date}T${a.time || "00:00"}`).getTime()
-        const dateB = new Date(`${b.date}T${b.time || "00:00"}`).getTime()
-        return dateB - dateA
-      } catch {
-        // If date parsing fails, compare by createdAt or id
-        return 0
-      }
-    })
-    
-    const latestVisit = sortedVisits[0]
-    if (!latestVisit) {
-      return "No visits"
-    }
-    
-    const status = latestVisit.status || "pending"
-    
-    // Capitalize first letter
-    return status.charAt(0).toUpperCase() + status.slice(1)
-  }
+  const getVisitStatus = (quotation: Quotation): string =>
+    resolveQuotationVisitStatusLabel(quotationVisits[quotation.id])
 
   const getVisitStatusBadgeColor = (status: string) => {
     switch (status.toLowerCase()) {
@@ -651,17 +612,10 @@ export default function DashboardPage() {
           />
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2 lg:items-start">
-        <CustomerJourneyPanel
-          quotations={quotations}
-          title="Customer Journey"
-          description="Approval → installation → metering → confirmation"
-          emptyMessage="No quotations yet. Create a quotation to see journey here."
-          maxHeightClassName="max-h-[420px] lg:max-h-[32rem]"
-          className="min-w-0 border-teal-200/80 bg-gradient-to-br from-teal-50/90 via-white to-cyan-50/60 shadow-sm shadow-teal-200/40"
-        />
+        <DealerFyAnalytics quotations={quotations} loading={isLoading} className="mb-3 lg:mb-4" />
 
-        <Card className="min-w-0 gap-0 overflow-hidden border-indigo-200/80 bg-white py-0 shadow-sm">
+        <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2 lg:items-start">
+        <Card className="min-w-0 gap-0 overflow-hidden border-indigo-200/80 bg-white py-0 shadow-sm dark:border-white/[0.08] dark:bg-[#141414]">
           <div className="h-1.5 w-full bg-gradient-to-r from-indigo-400 via-violet-400 to-sky-400" />
           <CardHeader className="space-y-2 border-b border-indigo-100/80 bg-gradient-to-r from-indigo-50 via-white to-sky-50 p-3 sm:px-4 sm:py-2.5">
             <div className="flex items-center gap-2">
@@ -883,6 +837,15 @@ export default function DashboardPage() {
             )}
           </CardContent>
         </Card>
+
+        <CustomerJourneyPanel
+          quotations={quotations}
+          title="Customer Journey"
+          description="Approval → installation → metering → confirmation"
+          emptyMessage="No quotations yet. Create a quotation to see journey here."
+          maxHeightClassName="max-h-[420px] lg:max-h-[32rem]"
+          className="min-w-0 border-teal-200/80 bg-gradient-to-br from-teal-50/90 via-white to-cyan-50/60 shadow-sm shadow-teal-200/40 dark:border-white/[0.08] dark:bg-[#141414] dark:bg-none dark:shadow-none"
+        />
         </div>
       </main>
 

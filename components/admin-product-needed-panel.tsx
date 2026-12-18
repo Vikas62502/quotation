@@ -27,45 +27,47 @@ import { Download, Loader2, Package, RotateCcw, Search, Zap } from "lucide-react
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
 
-const PRODUCT_NEEDED_CARD =
-  "rounded-2xl border-orange-200/80 bg-gradient-to-b from-white via-amber-50/35 to-orange-50/45 shadow-sm overflow-hidden"
+const PRODUCT_NEEDED_CARD = cn(
+  "rounded-2xl border-orange-200/80 bg-gradient-to-b from-white via-amber-50/35 to-orange-50/45 shadow-sm overflow-hidden",
+  "dark:border-white/[0.08] dark:bg-[#141414] dark:bg-none dark:shadow-none",
+)
 
 const BRAND_CARD_ACCENTS = [
   {
     head: "linear-gradient(120deg, #0ea5e9 0%, #2563eb 100%)",
     bar: "linear-gradient(90deg, #38bdf8, #2563eb)",
-    glow: "hover:shadow-[0_14px_30px_-14px_rgba(37,99,235,0.55)]",
-    chip: "border-sky-200 bg-sky-50 text-sky-800",
+    glow: "hover:shadow-[0_14px_30px_-14px_rgba(37,99,235,0.55)] dark:hover:shadow-none",
+    chip: "border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-400/30 dark:bg-sky-500/15 dark:text-sky-200",
   },
   {
     head: "linear-gradient(120deg, #a855f7 0%, #7c3aed 100%)",
     bar: "linear-gradient(90deg, #c084fc, #7c3aed)",
-    glow: "hover:shadow-[0_14px_30px_-14px_rgba(124,58,237,0.55)]",
-    chip: "border-violet-200 bg-violet-50 text-violet-800",
+    glow: "hover:shadow-[0_14px_30px_-14px_rgba(124,58,237,0.55)] dark:hover:shadow-none",
+    chip: "border-violet-200 bg-violet-50 text-violet-800 dark:border-violet-400/30 dark:bg-violet-500/15 dark:text-violet-200",
   },
   {
     head: "linear-gradient(120deg, #14b8a6 0%, #059669 100%)",
     bar: "linear-gradient(90deg, #2dd4bf, #059669)",
-    glow: "hover:shadow-[0_14px_30px_-14px_rgba(5,150,105,0.55)]",
-    chip: "border-teal-200 bg-teal-50 text-teal-800",
+    glow: "hover:shadow-[0_14px_30px_-14px_rgba(5,150,105,0.55)] dark:hover:shadow-none",
+    chip: "border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-400/30 dark:bg-teal-500/15 dark:text-teal-200",
   },
   {
     head: "linear-gradient(120deg, #fb923c 0%, #ea580c 100%)",
     bar: "linear-gradient(90deg, #fdba74, #ea580c)",
-    glow: "hover:shadow-[0_14px_30px_-14px_rgba(234,88,12,0.55)]",
-    chip: "border-orange-200 bg-orange-50 text-orange-800",
+    glow: "hover:shadow-[0_14px_30px_-14px_rgba(234,88,12,0.55)] dark:hover:shadow-none",
+    chip: "border-orange-200 bg-orange-50 text-orange-800 dark:border-orange-400/30 dark:bg-orange-500/15 dark:text-orange-200",
   },
   {
     head: "linear-gradient(120deg, #f43f5e 0%, #db2777 100%)",
     bar: "linear-gradient(90deg, #fb7185, #db2777)",
-    glow: "hover:shadow-[0_14px_30px_-14px_rgba(219,39,119,0.55)]",
-    chip: "border-rose-200 bg-rose-50 text-rose-800",
+    glow: "hover:shadow-[0_14px_30px_-14px_rgba(219,39,119,0.55)] dark:hover:shadow-none",
+    chip: "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-400/30 dark:bg-rose-500/15 dark:text-rose-200",
   },
   {
     head: "linear-gradient(120deg, #06b6d4 0%, #0891b2 100%)",
     bar: "linear-gradient(90deg, #22d3ee, #0891b2)",
-    glow: "hover:shadow-[0_14px_30px_-14px_rgba(8,145,178,0.55)]",
-    chip: "border-cyan-200 bg-cyan-50 text-cyan-800",
+    glow: "hover:shadow-[0_14px_30px_-14px_rgba(8,145,178,0.55)] dark:hover:shadow-none",
+    chip: "border-cyan-200 bg-cyan-50 text-cyan-800 dark:border-cyan-400/30 dark:bg-cyan-500/15 dark:text-cyan-200",
   },
 ] as const
 
@@ -82,7 +84,8 @@ function BrandCard({ card, accent }: { card: BrandCardData; accent: (typeof BRAN
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-2xl border border-border/70 bg-white shadow-sm transition-all duration-200 hover:-translate-y-0.5",
+        "overflow-hidden rounded-xl border border-border/70 bg-white shadow-sm transition-all duration-200 hover:-translate-y-0.5",
+        "dark:border-white/[0.08] dark:bg-[#121212] dark:shadow-none dark:hover:translate-y-0",
         accent.glow,
       )}
     >
@@ -92,21 +95,21 @@ function BrandCard({ card, accent }: { card: BrandCardData; accent: (typeof BRAN
       >
         <div className="pointer-events-none absolute -right-6 -top-8 h-24 w-24 rounded-full bg-white/15" />
         <div className="relative min-w-0">
-          <p className="truncate text-base font-semibold leading-tight sm:text-lg">{card.brand}</p>
-          <p className="mt-0.5 text-xs text-white/80">
+          <p className="truncate text-sm font-semibold leading-tight sm:text-base">{card.brand}</p>
+          <p className="mt-0.5 text-[11px] text-white/80">
             {card.jobCount} job{card.jobCount === 1 ? "" : "s"}
           </p>
         </div>
         <div className="relative shrink-0 text-right">
-          <p className="text-xl font-bold leading-none tabular-nums">{card.totalQuantity}</p>
-          <p className="mt-1 text-[10px] font-medium uppercase tracking-wider text-white/80">total</p>
+          <p className="text-lg font-bold leading-none tabular-nums sm:text-xl">{card.totalQuantity}</p>
+          <p className="mt-1 text-[9px] font-medium uppercase tracking-wider text-white/80">total</p>
         </div>
       </div>
-      <div className="space-y-2 px-3 py-2.5">
+      <div className="space-y-1.5 px-3 py-2 dark:bg-[#121212]">
         {card.sizes.map((line) => (
           <div key={`${card.key}-${line.size}`} className="space-y-1">
             <div className="flex items-center justify-between gap-3 text-sm">
-              <span className="truncate font-medium text-slate-700">{line.size}</span>
+              <span className="truncate font-medium text-slate-700 dark:text-zinc-200">{line.size}</span>
               <span
                 className={cn(
                   "whitespace-nowrap rounded-md border px-1.5 py-0.5 text-xs font-semibold tabular-nums",
@@ -119,7 +122,7 @@ function BrandCard({ card, accent }: { card: BrandCardData; accent: (typeof BRAN
                 </span>
               </span>
             </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+            <div className="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
               <div
                 className="h-full rounded-full"
                 style={{ width: `${Math.max(6, (line.quantity / largest) * 100)}%`, background: accent.bar }}
@@ -309,15 +312,15 @@ export function AdminProductNeededPanel({
       <CardHeader className="space-y-2 p-3 pb-2 sm:px-4 sm:py-3">
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
-            <div className="w-8 h-8 rounded-xl border border-orange-200 bg-gradient-to-br from-orange-100 via-amber-50 to-rose-100 flex items-center justify-center shrink-0 shadow-[0_0_14px_-4px_rgba(249,115,22,0.5)]">
-              <Package className="w-4 h-4 text-orange-700" />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-orange-200 bg-gradient-to-br from-orange-100 via-amber-50 to-rose-100 shadow-[0_0_14px_-4px_rgba(249,115,22,0.5)] dark:border-orange-400/30 dark:bg-orange-500/15 dark:bg-none dark:shadow-none">
+              <Package className="h-4 w-4 text-orange-700 dark:text-orange-300" />
             </div>
             <div className="min-w-0 flex-1">
-              <CardTitle className="flex items-center gap-2 text-base sm:text-lg text-orange-950">
+              <CardTitle className="flex items-center gap-2 text-base text-orange-950 sm:text-lg dark:text-zinc-50">
                 Product Needed
                 {refreshing ? <Loader2 className="w-4 h-4 animate-spin text-orange-500/70" /> : null}
               </CardTitle>
-              <CardDescription className="mt-0 truncate text-xs text-orange-900/70">
+              <CardDescription className="mt-0 truncate text-xs text-orange-900/70 dark:text-zinc-400">
                 {scope === "file_login"
                   ? "File-login jobs not yet approved"
                   : "Installation-pending procurement totals"}
@@ -330,7 +333,7 @@ export function AdminProductNeededPanel({
               type="button"
               variant="outline"
               size="sm"
-              className="h-8 w-full sm:w-auto border-sky-200 bg-gradient-to-r from-sky-50 to-cyan-50 text-sky-800 hover:from-sky-100 hover:to-cyan-100"
+              className="h-8 w-full border-sky-200 bg-gradient-to-r from-sky-50 to-cyan-50 text-sky-800 hover:from-sky-100 hover:to-cyan-100 sm:w-auto dark:border-sky-400/30 dark:bg-sky-500/10 dark:bg-none dark:text-sky-200 dark:hover:bg-sky-500/20"
               onClick={() => void loadRows()}
               disabled={loading}
             >
@@ -341,7 +344,7 @@ export function AdminProductNeededPanel({
               type="button"
               variant="outline"
               size="sm"
-              className="h-8 w-full sm:w-auto border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50 text-emerald-800 hover:from-emerald-100 hover:to-teal-100"
+              className="h-8 w-full border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50 text-emerald-800 hover:from-emerald-100 hover:to-teal-100 sm:w-auto dark:border-emerald-400/30 dark:bg-emerald-500/10 dark:bg-none dark:text-emerald-200 dark:hover:bg-emerald-500/20"
               onClick={(e) => {
                 e.preventDefault()
                 e.stopPropagation()
@@ -384,18 +387,18 @@ export function AdminProductNeededPanel({
         onConfirm={(ids) => void downloadExcel(ids)}
       />
       <CardContent className="space-y-3 p-3 pt-0 sm:px-4 sm:pb-4 sm:pt-0">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4 sm:gap-2 rounded-xl border border-orange-100 bg-gradient-to-r from-orange-50/80 via-white to-amber-50/60 p-2 shadow-sm">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4 sm:gap-2 rounded-xl border border-orange-100 bg-gradient-to-r from-orange-50/80 via-white to-amber-50/60 p-2 shadow-sm dark:border-white/[0.08] dark:bg-[#101010] dark:bg-none dark:shadow-none">
           <div className="relative sm:col-span-2 lg:col-span-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-orange-500/80" />
             <Input
-              className="h-8 pl-9 border-orange-200 bg-white/90 focus-visible:ring-orange-200 text-base sm:text-sm"
+              className="h-8 border-orange-200 bg-white/90 pl-9 text-base focus-visible:ring-orange-200 sm:text-sm dark:border-white/10 dark:bg-[#1a1a1a]"
               placeholder="Search ID, customer, mobile, brand…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
           <Select value={dealerFilter} onValueChange={setDealerFilter}>
-            <SelectTrigger className="h-8 border-sky-200 bg-white/90 text-base sm:text-sm">
+            <SelectTrigger className="h-8 border-sky-200 bg-white/90 text-base sm:text-sm dark:border-white/10 dark:bg-[#1a1a1a]">
               <SelectValue placeholder="Dealer" />
             </SelectTrigger>
             <SelectContent>
@@ -408,7 +411,7 @@ export function AdminProductNeededPanel({
             </SelectContent>
           </Select>
           <Select value={dateRange} onValueChange={(v) => setDateRange(v as ProductNeededDateRange)}>
-            <SelectTrigger className="h-8 border-violet-200 bg-white/90 text-base sm:text-sm">
+            <SelectTrigger className="h-8 border-violet-200 bg-white/90 text-base sm:text-sm dark:border-white/10 dark:bg-[#1a1a1a]">
               <SelectValue
                 placeholder={
                   scope === "file_login" ? "Filter by file login date" : "Filter by release date"
@@ -426,7 +429,7 @@ export function AdminProductNeededPanel({
           <div className="flex items-center gap-2 min-w-0">
             {loading ? <Loader2 className="w-4 h-4 animate-spin text-orange-500/70 shrink-0" /> : null}
             <Select value={scope} onValueChange={(v) => setScope(v as ProductNeededScope)}>
-              <SelectTrigger className="h-8 flex-1 border-teal-200 bg-white/90 text-base sm:text-sm">
+              <SelectTrigger className="h-8 flex-1 border-teal-200 bg-white/90 text-base sm:text-sm dark:border-white/10 dark:bg-[#1a1a1a]">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
@@ -448,7 +451,7 @@ export function AdminProductNeededPanel({
                 type="date"
                 value={customFrom}
                 onChange={(e) => setCustomFrom(e.target.value)}
-                className="border-orange-200 bg-white"
+                className="border-orange-200 bg-white dark:border-white/10 dark:bg-[#1a1a1a]"
               />
             </div>
             <div className="space-y-1">
@@ -457,24 +460,24 @@ export function AdminProductNeededPanel({
                 type="date"
                 value={customTo}
                 onChange={(e) => setCustomTo(e.target.value)}
-                className="border-orange-200 bg-white"
+                className="border-orange-200 bg-white dark:border-white/10 dark:bg-[#1a1a1a]"
               />
             </div>
           </div>
         ) : null}
 
         {!loading && customRangePending ? (
-          <div className="text-center py-8 text-orange-900/60 rounded-2xl border border-dashed border-orange-200 bg-gradient-to-b from-white to-orange-50/50">
+          <div className="text-center py-8 text-orange-900/60 dark:text-zinc-400 rounded-2xl border border-dashed border-orange-200 bg-gradient-to-b from-white to-orange-50/50 dark:border-white/10 dark:bg-[#121212] dark:bg-none dark:text-zinc-400">
             <Package className="w-10 h-10 mx-auto mb-3 text-orange-300" />
             <p>Select a from and to date for the custom range.</p>
           </div>
         ) : loading && rows.length === 0 ? (
-          <div className="text-center py-8 text-orange-900/60 rounded-2xl border border-dashed border-orange-200 bg-gradient-to-b from-white to-amber-50/50">
+          <div className="text-center py-8 text-orange-900/60 dark:text-zinc-400 rounded-2xl border border-dashed border-orange-200 bg-gradient-to-b from-white to-amber-50/50 dark:border-white/10 dark:bg-[#121212] dark:bg-none dark:text-zinc-400">
             <Loader2 className="w-8 h-8 mx-auto mb-3 animate-spin text-orange-400" />
             <p>Loading product needed totals…</p>
           </div>
         ) : !loading && dashboard.jobCount === 0 ? (
-          <div className="text-center py-8 text-orange-900/60 rounded-2xl border border-dashed border-orange-200 bg-gradient-to-b from-white to-orange-50/50">
+          <div className="text-center py-8 text-orange-900/60 dark:text-zinc-400 rounded-2xl border border-dashed border-orange-200 bg-gradient-to-b from-white to-orange-50/50 dark:border-white/10 dark:bg-[#121212] dark:bg-none dark:text-zinc-400">
             <Package className="w-10 h-10 mx-auto mb-3 text-orange-300" />
             <p>
               {scope === "file_login"
@@ -495,43 +498,43 @@ export function AdminProductNeededPanel({
                   label: "Jobs",
                   value: dashboard.jobCount,
                   sub: "installation pending",
-                  bg: "linear-gradient(135deg, #fb923c 0%, #ea580c 100%)",
-                  shadow: "shadow-orange-300/50",
+                  surface:
+                    "bg-[linear-gradient(135deg,#fb923c_0%,#ea580c_100%)] shadow-lg shadow-orange-300/40 dark:border-l-orange-400",
                   icon: Package,
                 },
                 {
                   label: "Panels",
                   value: dashboard.totalPanels,
                   sub: `${dashboard.panels.length} brand${dashboard.panels.length === 1 ? "" : "s"}`,
-                  bg: "linear-gradient(135deg, #38bdf8 0%, #2563eb 100%)",
-                  shadow: "shadow-sky-300/50",
+                  surface:
+                    "bg-[linear-gradient(135deg,#38bdf8_0%,#2563eb_100%)] shadow-lg shadow-sky-300/40 dark:border-l-sky-400",
                   icon: Package,
                 },
                 {
                   label: "Inverters",
                   value: dashboard.totalInverters,
                   sub: `${dashboard.inverters.length} brand${dashboard.inverters.length === 1 ? "" : "s"}`,
-                  bg: "linear-gradient(135deg, #c084fc 0%, #7c3aed 100%)",
-                  shadow: "shadow-violet-300/50",
+                  surface:
+                    "bg-[linear-gradient(135deg,#c084fc_0%,#7c3aed_100%)] shadow-lg shadow-violet-300/40 dark:border-l-violet-400",
                   icon: Zap,
                 },
               ].map((tile) => (
                 <div
                   key={tile.label}
                   className={cn(
-                    "relative overflow-hidden rounded-xl px-3 py-2 text-white shadow-lg transition-transform hover:-translate-y-0.5",
-                    tile.shadow,
+                    "relative overflow-hidden rounded-xl px-3 py-2 text-white transition-colors",
+                    "dark:border dark:border-white/[0.08] dark:border-l-[3px] dark:bg-[#141414] dark:bg-none dark:shadow-none dark:text-zinc-100",
+                    tile.surface,
                   )}
-                  style={{ background: tile.bg }}
                 >
-                  <tile.icon className="pointer-events-none absolute -bottom-2 -right-2 h-14 w-14 text-white/20" />
-                  <p className="relative text-[10px] font-semibold uppercase tracking-wider text-white/85 sm:text-xs">
+                  <tile.icon className="pointer-events-none absolute -bottom-2 -right-2 h-14 w-14 text-white/20 dark:opacity-30" />
+                  <p className="relative text-[10px] font-semibold uppercase tracking-wider text-white/85 dark:text-zinc-400 sm:text-xs">
                     {tile.label}
                   </p>
-                  <p className="relative mt-0.5 text-2xl font-bold tabular-nums leading-none sm:text-3xl">
+                  <p className="relative mt-0.5 text-2xl font-semibold tabular-nums leading-none sm:text-3xl">
                     {tile.value}
                   </p>
-                  <p className="relative mt-1 truncate text-[10px] text-white/80">{tile.sub}</p>
+                  <p className="relative mt-1 truncate text-[10px] text-white/80 dark:text-zinc-500">{tile.sub}</p>
                 </div>
               ))}
             </div>
@@ -541,11 +544,11 @@ export function AdminProductNeededPanel({
                 <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-md shadow-sky-300/50">
                   <Package className="h-4 w-4" />
                 </span>
-                <h3 className="text-sm font-semibold text-slate-900">Panels by brand</h3>
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Panels by brand</h3>
                 <span className="h-px flex-1 bg-gradient-to-r from-sky-200 to-transparent" />
               </div>
               {dashboard.panels.length === 0 ? (
-                <p className="text-sm text-sky-900/60 border border-dashed border-sky-200 rounded-2xl bg-gradient-to-b from-white to-sky-50/40 p-4">
+                <p className="rounded-2xl border border-dashed border-sky-200 bg-gradient-to-b from-white to-sky-50/40 p-4 text-sm text-sky-900/60 dark:border-white/10 dark:bg-[#121212] dark:bg-none dark:text-zinc-400">
                   No panel lines found on these jobs.
                 </p>
               ) : (
@@ -566,11 +569,11 @@ export function AdminProductNeededPanel({
                 <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-gradient-to-br from-violet-400 to-purple-600 text-white shadow-md shadow-violet-300/50">
                   <Zap className="h-4 w-4" />
                 </span>
-                <h3 className="text-sm font-semibold text-slate-900">Inverters by brand</h3>
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Inverters by brand</h3>
                 <span className="h-px flex-1 bg-gradient-to-r from-violet-200 to-transparent" />
               </div>
               {dashboard.inverters.length === 0 ? (
-                <p className="text-sm text-violet-900/60 border border-dashed border-violet-200 rounded-2xl bg-gradient-to-b from-white to-violet-50/40 p-4">
+                <p className="rounded-2xl border border-dashed border-violet-200 bg-gradient-to-b from-white to-violet-50/40 p-4 text-sm text-violet-900/60 dark:border-white/10 dark:bg-[#121212] dark:bg-none dark:text-zinc-400">
                   No inverter lines found on these jobs.
                 </p>
               ) : (
@@ -592,14 +595,14 @@ export function AdminProductNeededPanel({
                   <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-gradient-to-br from-orange-400 to-orange-600 text-white shadow-md shadow-orange-300/50">
                     <Package className="h-4 w-4" />
                   </span>
-                  <h3 className="text-sm font-semibold text-slate-900">Jobs included</h3>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Jobs included</h3>
                   <span className="h-px flex-1 bg-gradient-to-r from-orange-200 to-transparent" />
                 </div>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-9 border-orange-200 bg-gradient-to-r from-orange-50 to-amber-50 text-orange-900 hover:from-orange-100 hover:to-amber-100"
+                  className="h-8 border-orange-200 bg-gradient-to-r from-orange-50 to-amber-50 text-orange-900 hover:from-orange-100 hover:to-amber-100 dark:border-orange-400/30 dark:bg-orange-500/10 dark:bg-none dark:text-orange-200"
                   onClick={() => setShowJobs((v) => !v)}
                 >
                   {showJobs ? "Hide list" : `Show ${dashboard.jobCount}`}
@@ -612,34 +615,34 @@ export function AdminProductNeededPanel({
                     {dashboard.rows.map((row) => (
                       <div
                         key={row.quotationId}
-                        className="rounded-2xl border border-orange-200/80 border-l-4 border-l-orange-400 bg-gradient-to-r from-orange-50/80 via-white to-amber-50/40 p-3 shadow-sm"
+                        className="rounded-xl border border-l-4 border-orange-200/80 border-l-orange-400 bg-gradient-to-r from-orange-50/80 via-white to-amber-50/40 p-3 shadow-sm dark:border-white/[0.08] dark:border-l-orange-400 dark:bg-[#121212] dark:bg-none dark:shadow-none"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="text-sm font-semibold text-slate-900 truncate">
+                            <p className="text-sm truncate font-semibold text-slate-900 dark:text-zinc-100">
                               {row.customerName}
                             </p>
-                            <p className="text-xs text-slate-500 tabular-nums">{row.customerMobile}</p>
+                            <p className="text-xs tabular-nums text-slate-500 dark:text-zinc-400">{row.customerMobile}</p>
                           </div>
-                          <span className="shrink-0 rounded-lg border border-teal-200 bg-teal-50 px-2 py-0.5 text-xs font-semibold tabular-nums text-teal-800">
+                          <span className="shrink-0 rounded-lg border border-teal-200 bg-teal-50 px-2 py-0.5 text-xs font-semibold tabular-nums text-teal-800 dark:border-teal-400/30 dark:bg-teal-500/15 dark:text-teal-200">
                             {row.systemKw} kW
                           </span>
                         </div>
                         <p className="mt-1.5 text-[11px] font-mono text-sky-800 break-all">{row.quotationId}</p>
                         <div className="mt-2 grid grid-cols-1 gap-1.5 text-xs">
-                          <div className="rounded-lg border border-amber-100 bg-amber-50/70 px-2 py-1.5">
+                          <div className="rounded-lg border border-amber-100 bg-amber-50/70 px-2 py-1.5 dark:border-amber-400/20 dark:bg-amber-500/10">
                             <span className="text-[10px] uppercase tracking-wide text-amber-800/70">Dealer</span>
-                            <p className="font-medium text-amber-950 truncate">{row.dealerName}</p>
+                            <p className="truncate font-medium text-amber-950 dark:text-amber-100">{row.dealerName}</p>
                           </div>
-                          <div className="rounded-lg border border-sky-100 bg-sky-50/70 px-2 py-1.5">
+                          <div className="rounded-lg border border-sky-100 bg-sky-50/70 px-2 py-1.5 dark:border-sky-400/20 dark:bg-sky-500/10">
                             <span className="text-[10px] uppercase tracking-wide text-sky-800/70">Panels</span>
-                            <p className="text-slate-700 break-words">{row.panels || "—"}</p>
+                            <p className="break-words text-slate-700 dark:text-zinc-300">{row.panels || "—"}</p>
                           </div>
-                          <div className="rounded-lg border border-violet-100 bg-violet-50/70 px-2 py-1.5">
+                          <div className="rounded-lg border border-violet-100 bg-violet-50/70 px-2 py-1.5 dark:border-violet-400/20 dark:bg-violet-500/10">
                             <span className="text-[10px] uppercase tracking-wide text-violet-800/70">Inverter</span>
-                            <p className="text-slate-700 break-words">{row.inverter || "—"}</p>
+                            <p className="break-words text-slate-700 dark:text-zinc-300">{row.inverter || "—"}</p>
                           </div>
-                          <p className="text-[11px] text-slate-500 px-0.5">
+                          <p className="px-0.5 text-[11px] text-slate-500 dark:text-zinc-500">
                             {scope === "file_login" ? "File login" : "Released"}:{" "}
                             {formatProductNeededDate(
                               scope === "file_login"
@@ -653,10 +656,10 @@ export function AdminProductNeededPanel({
                   </div>
 
                   {/* Desktop: table */}
-                  <div className="hidden md:block rounded-2xl border border-orange-200/80 overflow-auto max-h-[min(45vh,400px)] w-full min-w-0 bg-white/80 shadow-sm">
+                  <div className="hidden max-h-[min(45vh,400px)] w-full min-w-0 overflow-auto rounded-xl border border-orange-200/80 bg-white/80 shadow-sm md:block dark:border-white/[0.08] dark:bg-[#101010] dark:shadow-none">
                     <table className="w-full min-w-[820px] text-[13px]">
-                      <thead className="sticky top-0 z-10 bg-gradient-to-r from-orange-100 via-amber-50 to-sky-100">
-                        <tr className="border-b border-orange-200 text-left text-xs uppercase tracking-wide text-orange-950">
+                      <thead className="sticky top-0 z-10 bg-gradient-to-r from-orange-100 via-amber-50 to-sky-100 dark:from-[#1a1a1a] dark:via-[#1a1a1a] dark:to-[#1a1a1a]">
+                        <tr className="border-b border-orange-200 text-left text-xs uppercase tracking-wide text-orange-950 dark:border-white/10 dark:text-zinc-400">
                           <th className="px-2 py-1.5 font-medium whitespace-nowrap">Quotation</th>
                           <th className="px-2 py-1.5 font-medium whitespace-nowrap">Customer</th>
                           <th className="px-2 py-1.5 font-medium whitespace-nowrap">Dealer</th>
@@ -672,17 +675,17 @@ export function AdminProductNeededPanel({
                         {dashboard.rows.map((row) => (
                           <tr
                             key={row.quotationId}
-                            className="border-b border-orange-50 last:border-0 align-top odd:bg-white even:bg-orange-50/30 hover:bg-orange-100/50 transition-colors"
+                            className="align-top border-b border-orange-50 transition-colors last:border-0 odd:bg-white even:bg-orange-50/30 hover:bg-orange-100/50 dark:border-white/[0.05] dark:odd:bg-transparent dark:even:bg-white/[0.02] dark:hover:bg-white/[0.04]"
                           >
-                            <td className="px-2 py-1.5 font-mono text-xs whitespace-nowrap text-sky-800">
+                            <td className="px-2 py-1.5 whitespace-nowrap font-mono text-xs text-sky-800 dark:text-sky-300">
                               {row.quotationId}
                             </td>
                             <td className="px-2 py-1.5 whitespace-nowrap">
-                              <div className="font-medium text-slate-900">{row.customerName}</div>
-                              <div className="text-xs text-slate-500">{row.customerMobile}</div>
+                              <div className="font-medium text-slate-900 dark:text-zinc-100">{row.customerName}</div>
+                              <div className="text-xs text-slate-500 dark:text-zinc-400">{row.customerMobile}</div>
                             </td>
                             <td className="px-2 py-1.5 whitespace-nowrap">{row.dealerName}</td>
-                            <td className="px-2 py-1.5 whitespace-nowrap font-medium text-teal-800">{row.systemKw}</td>
+                            <td className="px-2 py-1.5 whitespace-nowrap font-medium text-teal-800 dark:text-teal-300">{row.systemKw}</td>
                             <td className="px-2 py-1.5 text-xs leading-relaxed">{row.panels}</td>
                             <td className="px-2 py-1.5 text-xs whitespace-nowrap">{row.inverter}</td>
                             <td className="px-2 py-1.5 text-xs whitespace-nowrap">

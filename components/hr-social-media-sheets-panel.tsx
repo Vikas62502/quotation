@@ -251,7 +251,9 @@ export function HrSocialMediaSheetsPanel({
 
       setIsAutoSyncing(true)
       try {
-        await api.hr.sheetSources.syncAll(DEFAULT_SOCIAL_LEADS_SPREADSHEET_ID)
+        await api.hr.sheetSources.syncAll(DEFAULT_SOCIAL_LEADS_SPREADSHEET_ID, {
+          suppressErrorLog: options?.silent === true,
+        })
         await refreshSourcesAndLeads()
         const syncedAt = new Date().toISOString()
         setLastAutoSyncAt(syncedAt)

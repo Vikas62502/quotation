@@ -1067,6 +1067,14 @@ export function buildCustomerCreatePayloadWithNotes(customer: Customer): Record<
     payload.notes = notes
     payload.remarks = notes
   }
+  if (customer.leadSource?.trim()) {
+    payload.leadSource = customer.leadSource.trim()
+    payload.lead_source = customer.leadSource.trim()
+  }
+  if (customer.campaignName?.trim()) {
+    payload.campaignName = customer.campaignName.trim()
+    payload.campaign_name = customer.campaignName.trim()
+  }
   return payload
 }
 

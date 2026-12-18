@@ -13,6 +13,11 @@ import {
   prefillSignatureFromSearchParams,
 } from "@/lib/quotation-prefill"
 import { api } from "@/lib/api"
+import {
+  clearQuotationCallingLeadId,
+  pickCreatedCallingLeadId,
+  rememberQuotationCallingLeadId,
+} from "@/lib/calling-follow-up"
 import { DashboardNav } from "@/components/dashboard-nav"
 import { DealerPageHero } from "@/components/dealer-page-hero"
 import { DEALER_PORTAL_PAGE_BG } from "@/lib/dealer-portal-ui"
@@ -21,13 +26,14 @@ import { ProductSelectionForm } from "@/components/product-selection-form"
 import { QuotationConfirmation } from "@/components/quotation-confirmation"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Check, FileText } from "lucide-react"
+import { Check, FileText, Package, User, ClipboardCheck } from "lucide-react"
+import { cn } from "@/lib/utils"
 import { normalizeMobileForMatch } from "@/lib/quotation-api-payload"
 
 const steps = [
-  { id: 1, name: "Customer Details" },
-  { id: 2, name: "Product Selection" },
-  { id: 3, name: "Confirmation" },
+  { id: 1, name: "Customer Details", short: "Customer", icon: User },
+  { id: 2, name: "Product Selection", short: "Products", icon: Package },
+  { id: 3, name: "Confirmation", short: "Confirm", icon: ClipboardCheck },
 ]
 
 const ADMIN_USERNAME = "admin"
@@ -87,6 +93,7 @@ function NewQuotationPageContent() {
   const appliedReviseIdRef = useRef<string>("")
   const [reviseLoading, setReviseLoading] = useState(false)
   const [reviseError, setReviseError] = useState<string | null>(null)
+  const [linkingLead, setLinkingLead] = useState(false)
 
   const reviseQuotationId = (searchParams.get("reviseQuotationId") || "").trim()
   const lockCustomer =
@@ -119,6 +126,12 @@ function NewQuotationPageContent() {
       return
     }
   }, [authReady, isAuthenticated, router, dealer])
+
+  useEffect(() => {
+    const leadId = (searchParams.get("prefillLeadId") || "").trim()
+    if (leadId) rememberQuotationCallingLeadId(leadId)
+    else if (!reviseQuotationId) clearQuotationCallingLeadId()
+  }, [searchParams, reviseQuotationId])
 
   useEffect(() => {
     if (!prefillCustomer || !prefillSignature) return
@@ -234,8 +247,49 @@ function NewQuotationPageContent() {
 
   if (!authReady || !isAuthenticated) return null
 
-  const handleCustomerSubmit = (customer: Customer) => {
+  const handleCustomerSubmit = async (customer: Customer) => {
     setCurrentCustomer(customer)
+    const existingLeadId = (searchParams.get("prefillLeadId") || "").trim()
+    if (existingLeadId) {
+      rememberQuotationCallingLeadId(existingLeadId)
+      setCurrentStep(2)
+      return
+    }
+    if (lockCustomer) {
+      setCurrentStep(2)
+      return
+    }
+
+    setLinkingLead(true)
+    try {
+      const name = [customer.firstName, customer.lastName].filter(Boolean).join(" ").trim() || "Customer"
+      const address = [
+        customer.address?.street,
+        customer.address?.city,
+        customer.address?.state,
+        customer.address?.pincode,
+      ]
+        .filter(Boolean)
+        .join(", ")
+      const leadSource = customer.leadSource?.trim() || "reference"
+      const response = await api.dealers.createCustomCallingLead({
+        name,
+        mobile: customer.mobile,
+        city: customer.address?.city,
+        state: customer.address?.state,
+        address,
+        customerNote: customer.remarks,
+        email: customer.email,
+        leadSource,
+        campaignName: customer.campaignName,
+      })
+      const createdId = pickCreatedCallingLeadId(response)
+      if (createdId) rememberQuotationCallingLeadId(createdId)
+    } catch {
+      // Quotation can continue even if lead create is unavailable.
+    } finally {
+      setLinkingLead(false)
+    }
     setCurrentStep(2)
   }
 
@@ -263,11 +317,12 @@ function NewQuotationPageContent() {
     <div className={DEALER_PORTAL_PAGE_BG}>
       <DashboardNav />
 
-      <main className="container mx-auto px-3 py-3 sm:px-4 sm:py-4">
-        <div className="max-w-4xl mx-auto">
+      <main className="container mx-auto px-3 py-2.5 sm:px-4 sm:py-3">
+        <div className="mx-auto max-w-4xl">
           <DealerPageHero
             tone="orange"
             icon={FileText}
+            className="mb-2.5 sm:mb-3"
             title={reviseQuotationId ? "Revise Quotation" : "New Quotation"}
             description={
               reviseQuotationId
@@ -276,22 +331,23 @@ function NewQuotationPageContent() {
             }
           />
           {reviseQuotationId ? (
-            <div className="mb-4 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-foreground">
-              Revising system for existing customer. Saving creates a <strong>new</strong> quotation; the
-              previous one stays in your list (e.g. Adani kept when you add Waaree).
+            <div className="mb-2.5 rounded-lg border border-orange-500/25 bg-orange-500/10 px-2.5 py-1.5 text-[11px] leading-snug text-orange-900 dark:border-orange-400/20 dark:bg-orange-400/10 dark:text-orange-200">
+              Revising an existing customer — save creates a <strong className="font-semibold">new</strong> quotation;
+              the previous version stays in your list.
             </div>
           ) : null}
           {reviseError ? (
-            <div className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            <div className="mb-2.5 rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
               {reviseError}
             </div>
           ) : null}
           {searchParams.get("prefillLeadId") ? (
-            <div className="mb-4">
+            <div className="mb-2.5">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
+                className="h-7 text-[11px] dark:border-white/15 dark:hover:bg-white dark:hover:text-zinc-950"
                 onClick={() => {
                   const leadId = searchParams.get("prefillLeadId")
                   router.push(
@@ -306,51 +362,59 @@ function NewQuotationPageContent() {
             </div>
           ) : null}
           {/* Progress Steps */}
-          <div className="mb-6 sm:mb-8">
-            <div className="flex items-center justify-center overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0">
-              <div className="flex items-center min-w-fit">
-                {steps.map((step, index) => (
+          <div className="mb-3 rounded-xl border border-border/80 bg-card/40 px-2 py-2.5 dark:border-white/[0.08] dark:bg-white/[0.03] sm:mb-3.5 sm:px-3">
+            <div className="flex items-center justify-center overflow-x-auto">
+              <div className="flex min-w-fit items-center">
+                {steps.map((step, index) => {
+                  const StepIcon = step.icon
+                  const done = currentStep > step.id
+                  const active = currentStep === step.id
+                  return (
                   <div key={step.id} className="flex items-center">
-                    <div className="flex flex-col items-center min-w-[60px] sm:min-w-[90px] md:min-w-[110px]">
+                    <div className="flex min-w-[4.5rem] flex-col items-center sm:min-w-[6.5rem]">
                       <div
-                        className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-xs sm:text-sm font-medium transition-all ${
-                          currentStep > step.id
-                            ? "bg-emerald-100 text-emerald-700"
-                            : currentStep === step.id
-                              ? "bg-orange-100 text-orange-700 ring-1 ring-orange-200"
-                              : "bg-muted text-muted-foreground"
-                        }`}
+                        className={cn(
+                          "flex size-7 items-center justify-center rounded-full text-[11px] font-semibold transition-all sm:size-8",
+                          done &&
+                            "bg-emerald-500/15 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300",
+                          active &&
+                            "bg-orange-500 text-white shadow-sm shadow-orange-500/25 ring-2 ring-orange-400/30",
+                          !done &&
+                            !active &&
+                            "bg-muted text-muted-foreground dark:bg-white/10 dark:text-zinc-400",
+                        )}
                       >
-                        {currentStep > step.id ? (
-                          <Check className="w-4 h-4 sm:w-5 sm:h-5" />
+                        {done ? (
+                          <Check className="size-3.5" />
+                        ) : active ? (
+                          <StepIcon className="size-3.5" />
                         ) : (
                           step.id
                         )}
                       </div>
                       <span
-                        className={`text-[10px] sm:text-xs mt-1.5 sm:mt-2 text-center px-0.5 sm:px-1 leading-tight ${
-                          currentStep >= step.id ? "text-foreground font-medium" : "text-muted-foreground"
-                        }`}
+                        className={cn(
+                          "mt-1 px-0.5 text-center text-[10px] leading-tight sm:text-[11px]",
+                          currentStep >= step.id
+                            ? "font-medium text-foreground dark:text-zinc-100"
+                            : "text-muted-foreground",
+                        )}
                       >
                         <span className="hidden sm:inline">{step.name}</span>
-                        <span className="sm:hidden">
-                          {step.name === "Customer Details"
-                            ? "Customer"
-                            : step.name === "Product Selection"
-                              ? "Products"
-                              : step.name}
-                        </span>
+                        <span className="sm:hidden">{step.short}</span>
                       </span>
                     </div>
                     {index < steps.length - 1 && (
                       <div
-                        className={`w-8 sm:w-12 md:w-20 lg:w-28 xl:w-32 h-0.5 mx-1 sm:mx-2 mb-5 sm:mb-6 ${
-                          currentStep > step.id ? "bg-emerald-200" : "bg-muted"
-                        }`}
+                        className={cn(
+                          "mx-1 mb-4 h-0.5 w-6 sm:mx-1.5 sm:mb-4 sm:w-10 md:w-16",
+                          done ? "bg-emerald-500/50" : "bg-border dark:bg-white/10",
+                        )}
                       />
                     )}
                   </div>
-                ))}
+                  )
+                })}
               </div>
             </div>
           </div>
@@ -370,6 +434,8 @@ function NewQuotationPageContent() {
               onSubmit={handleCustomerSubmit}
               initialData={customerFormInitial}
               locked={lockCustomer}
+              requireLeadSource={!lockCustomer}
+              isSaving={linkingLead}
             />
           )}
           {!reviseLoading && currentStep === 2 && (

@@ -1,7 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
+/* Match next-themes class on <html> and descendants */
+@custom-variant dark (&:where(.dark, .dark *));
 
 /* Solar Quotation System - Orange Solar Theme */
 :root {
@@ -42,6 +43,44 @@
   --sidebar-ring: oklch(0.65 0.2 45);
   --success: oklch(0.6 0.18 145);
   --warning: oklch(0.75 0.15 80);
+}
+
+/* CRED-like dark — near-black matte, soft borders, warm orange accent */
+.dark {
+  --background: oklch(0.12 0.008 50);
+  --foreground: oklch(0.96 0.005 80);
+  --card: oklch(0.16 0.01 50);
+  --card-foreground: oklch(0.96 0.005 80);
+  --popover: oklch(0.17 0.01 50);
+  --popover-foreground: oklch(0.96 0.005 80);
+  --primary: oklch(0.74 0.16 55);
+  --primary-foreground: oklch(0.12 0.01 50);
+  --secondary: oklch(0.2 0.012 50);
+  --secondary-foreground: oklch(0.92 0.01 80);
+  --muted: oklch(0.2 0.01 50);
+  --muted-foreground: oklch(0.68 0.02 70);
+  --accent: oklch(0.22 0.03 55);
+  --accent-foreground: oklch(0.96 0.01 80);
+  --destructive: oklch(0.62 0.2 25);
+  --destructive-foreground: oklch(0.98 0 0);
+  --border: oklch(0.26 0.01 50);
+  --input: oklch(0.22 0.01 50);
+  --ring: oklch(0.72 0.14 55);
+  --chart-1: oklch(0.74 0.16 55);
+  --chart-2: oklch(0.7 0.1 145);
+  --chart-3: oklch(0.68 0.1 230);
+  --chart-4: oklch(0.72 0.12 85);
+  --chart-5: oklch(0.66 0.12 300);
+  --sidebar: oklch(0.11 0.008 50);
+  --sidebar-foreground: oklch(0.92 0.01 80);
+  --sidebar-primary: oklch(0.74 0.16 55);
+  --sidebar-primary-foreground: oklch(0.12 0.01 50);
+  --sidebar-accent: oklch(0.2 0.02 55);
+  --sidebar-accent-foreground: oklch(0.96 0.01 80);
+  --sidebar-border: oklch(0.24 0.01 50);
+  --sidebar-ring: oklch(0.72 0.14 55);
+  --success: oklch(0.7 0.14 145);
+  --warning: oklch(0.78 0.12 80);
 }
 
 @theme inline {
@@ -106,6 +145,645 @@
     radial-gradient(ellipse 60% 35% at 100% 0%, oklch(0.95 0.03 230 / 0.4), transparent 50%);
 }
 
+.dark .dealer-portal-canvas,
+.dark .admin-portal-canvas {
+  background-color: #0a0a0a;
+  background-image:
+    radial-gradient(ellipse 70% 45% at 0% 0%, oklch(0.22 0.04 55 / 0.35), transparent 55%),
+    radial-gradient(ellipse 50% 40% at 100% 0%, oklch(0.18 0.02 50 / 0.4), transparent 50%);
+}
+
+.dark aside.dealer-sidebar {
+  border-color: rgba(255, 255, 255, 0.06) !important;
+  background-color: #0c0c0c !important;
+  background-image: none !important;
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.04);
+}
+
+/*
+ * Dark theme: solid white / pastel hover chips → black text + icons.
+ * (Tailwind hover:* pastels are not remapped; accent-foreground stays light and
+ *  invisible on white — force contrast everywhere, including action icon buttons.)
+ */
+.dark :is(
+  [class~="dark:hover:bg-white"],
+  [class~="hover:bg-white"],
+  [class~="hover:bg-orange-50"],
+  [class~="hover:bg-amber-50"],
+  [class~="hover:bg-yellow-50"],
+  [class~="hover:bg-lime-50"],
+  [class~="hover:bg-emerald-50"],
+  [class~="hover:bg-green-50"],
+  [class~="hover:bg-teal-50"],
+  [class~="hover:bg-cyan-50"],
+  [class~="hover:bg-sky-50"],
+  [class~="hover:bg-blue-50"],
+  [class~="hover:bg-indigo-50"],
+  [class~="hover:bg-violet-50"],
+  [class~="hover:bg-purple-50"],
+  [class~="hover:bg-fuchsia-50"],
+  [class~="hover:bg-pink-50"],
+  [class~="hover:bg-rose-50"],
+  [class~="hover:bg-red-50"],
+  [class~="hover:bg-slate-50"],
+  [class~="hover:bg-zinc-50"],
+  [class~="hover:bg-gray-50"],
+  [class~="hover:bg-neutral-50"],
+  [class~="hover:bg-stone-50"],
+  [class~="hover:bg-muted"],
+  .sidebar-nav-item
+):hover:not(:disabled):not([aria-current="page"]) {
+  background-color: #ffffff !important;
+  color: #0a0a0a !important;
+}
+.dark :is(
+  [class~="dark:hover:bg-white"],
+  [class~="hover:bg-white"],
+  [class~="hover:bg-orange-50"],
+  [class~="hover:bg-amber-50"],
+  [class~="hover:bg-yellow-50"],
+  [class~="hover:bg-lime-50"],
+  [class~="hover:bg-emerald-50"],
+  [class~="hover:bg-green-50"],
+  [class~="hover:bg-teal-50"],
+  [class~="hover:bg-cyan-50"],
+  [class~="hover:bg-sky-50"],
+  [class~="hover:bg-blue-50"],
+  [class~="hover:bg-indigo-50"],
+  [class~="hover:bg-violet-50"],
+  [class~="hover:bg-purple-50"],
+  [class~="hover:bg-fuchsia-50"],
+  [class~="hover:bg-pink-50"],
+  [class~="hover:bg-rose-50"],
+  [class~="hover:bg-red-50"],
+  [class~="hover:bg-slate-50"],
+  [class~="hover:bg-zinc-50"],
+  [class~="hover:bg-gray-50"],
+  [class~="hover:bg-neutral-50"],
+  [class~="hover:bg-stone-50"],
+  [class~="hover:bg-muted"],
+  .sidebar-nav-item
+):hover:not(:disabled):not([aria-current="page"])
+  :is(svg, [class*="text-"]) {
+  color: #0a0a0a !important;
+  stroke: currentColor !important;
+}
+
+.dark [data-slot="card"] {
+  background-color: #121212 !important;
+  background-image: none !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
+}
+
+.dark [data-slot="dialog-overlay"] {
+  background-color: rgba(0, 0, 0, 0.82) !important;
+}
+
+.dark [data-slot="dialog-content"] {
+  background-color: #0f0f0f !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  box-shadow: none !important;
+}
+
+.dark [data-slot="dialog-content"] [data-slot="card"] {
+  background-color: #161616 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Active tab chips often use white bg — keep label/icon black (text-* remaps would stay light) */
+.dark [data-slot="tabs-list"] [data-slot="tabs-trigger"][data-state="active"] {
+  background-color: #ffffff !important;
+  color: #0a0a0a !important;
+}
+.dark [data-slot="tabs-list"] [data-slot="tabs-trigger"][data-state="active"] svg {
+  color: #0a0a0a !important;
+}
+
+.dark [data-slot="card"]:hover {
+  box-shadow: none !important;
+}
+
+/*
+ * App-wide dark surfaces — every page gets dark backgrounds when theme=dark.
+ * Use exact class tokens (~=) so bg-orange-50 never matches bg-orange-500 CTAs.
+ */
+.dark .bg-white,
+.dark .bg-white\/50,
+.dark .bg-white\/60,
+.dark .bg-white\/70,
+.dark .bg-white\/80,
+.dark .bg-white\/90,
+.dark .bg-white\/95,
+.dark .odd\:bg-white {
+  background-color: #141414 !important;
+}
+
+.dark .bg-slate-50,
+.dark .bg-slate-100,
+.dark .bg-gray-50,
+.dark .bg-gray-100,
+.dark .bg-zinc-50,
+.dark .bg-zinc-100,
+.dark .bg-neutral-50,
+.dark .bg-neutral-100,
+.dark .bg-stone-50,
+.dark .bg-stone-100,
+.dark .bg-muted,
+.dark .bg-muted\/30,
+.dark .bg-muted\/40,
+.dark .bg-muted\/50,
+.dark .bg-muted\/60,
+.dark .bg-muted\/70,
+.dark .bg-muted\/80 {
+  background-color: #1a1a1a !important;
+}
+
+/* Soft pastel fills only (*-50 / *-50/opacity) → matte dark */
+.dark [class~="bg-orange-50"],
+.dark [class*="bg-orange-50/"],
+.dark [class~="bg-orange-100"],
+.dark [class*="bg-orange-100/"],
+.dark [class~="bg-amber-50"],
+.dark [class*="bg-amber-50/"],
+.dark [class~="bg-amber-100"],
+.dark [class*="bg-amber-100/"],
+.dark [class~="bg-yellow-50"],
+.dark [class*="bg-yellow-50/"],
+.dark [class~="bg-yellow-100"],
+.dark [class*="bg-yellow-100/"],
+.dark [class~="bg-lime-50"],
+.dark [class*="bg-lime-50/"],
+.dark [class~="bg-emerald-50"],
+.dark [class*="bg-emerald-50/"],
+.dark [class~="bg-emerald-100"],
+.dark [class*="bg-emerald-100/"],
+.dark [class~="bg-teal-50"],
+.dark [class*="bg-teal-50/"],
+.dark [class~="bg-teal-100"],
+.dark [class*="bg-teal-100/"],
+.dark [class~="bg-cyan-50"],
+.dark [class*="bg-cyan-50/"],
+.dark [class~="bg-cyan-100"],
+.dark [class*="bg-cyan-100/"],
+.dark [class~="bg-sky-50"],
+.dark [class*="bg-sky-50/"],
+.dark [class~="bg-sky-100"],
+.dark [class*="bg-sky-100/"],
+.dark [class~="bg-blue-50"],
+.dark [class*="bg-blue-50/"],
+.dark [class~="bg-blue-100"],
+.dark [class*="bg-blue-100/"],
+.dark [class~="bg-indigo-50"],
+.dark [class*="bg-indigo-50/"],
+.dark [class~="bg-violet-50"],
+.dark [class*="bg-violet-50/"],
+.dark [class~="bg-violet-100"],
+.dark [class*="bg-violet-100/"],
+.dark [class~="bg-purple-50"],
+.dark [class*="bg-purple-50/"],
+.dark [class~="bg-fuchsia-50"],
+.dark [class*="bg-fuchsia-50/"],
+.dark [class~="bg-pink-50"],
+.dark [class*="bg-pink-50/"],
+.dark [class~="bg-rose-50"],
+.dark [class*="bg-rose-50/"],
+.dark [class~="bg-rose-100"],
+.dark [class*="bg-rose-100/"],
+.dark [class~="bg-red-50"],
+.dark [class*="bg-red-50/"],
+.dark [class~="bg-green-50"],
+.dark [class*="bg-green-50/"],
+.dark [class~="bg-green-100"],
+.dark [class*="bg-green-100/"] {
+  background-color: #141414 !important;
+}
+
+/*
+ * Light gradient stops → flat matte dark.
+ * Must clear background-image — Tailwind still paints the light gradient over bg-color.
+ * Exact *-50 / *-100 tokens only (never *-500 CTA accents).
+ */
+.dark [class~="from-white"],
+.dark [class*="from-white/"],
+.dark [class~="via-white"],
+.dark [class*="via-white/"],
+.dark [class~="to-white"],
+.dark [class*="to-white/"],
+.dark [class~="from-orange-50"],
+.dark [class*="from-orange-50/"],
+.dark [class~="from-orange-100"],
+.dark [class*="from-orange-100/"],
+.dark [class~="from-amber-50"],
+.dark [class*="from-amber-50/"],
+.dark [class~="from-amber-100"],
+.dark [class*="from-amber-100/"],
+.dark [class~="from-yellow-50"],
+.dark [class*="from-yellow-50/"],
+.dark [class~="from-lime-50"],
+.dark [class*="from-lime-50/"],
+.dark [class~="from-emerald-50"],
+.dark [class*="from-emerald-50/"],
+.dark [class~="from-emerald-100"],
+.dark [class*="from-emerald-100/"],
+.dark [class~="from-teal-50"],
+.dark [class*="from-teal-50/"],
+.dark [class~="from-teal-100"],
+.dark [class*="from-teal-100/"],
+.dark [class~="from-cyan-50"],
+.dark [class*="from-cyan-50/"],
+.dark [class~="from-cyan-100"],
+.dark [class*="from-cyan-100/"],
+.dark [class~="from-sky-50"],
+.dark [class*="from-sky-50/"],
+.dark [class~="from-sky-100"],
+.dark [class*="from-sky-100/"],
+.dark [class~="from-blue-50"],
+.dark [class*="from-blue-50/"],
+.dark [class~="from-indigo-50"],
+.dark [class*="from-indigo-50/"],
+.dark [class~="from-violet-50"],
+.dark [class*="from-violet-50/"],
+.dark [class~="from-violet-100"],
+.dark [class*="from-violet-100/"],
+.dark [class~="from-purple-50"],
+.dark [class*="from-purple-50/"],
+.dark [class~="from-fuchsia-50"],
+.dark [class*="from-fuchsia-50/"],
+.dark [class~="from-pink-50"],
+.dark [class*="from-pink-50/"],
+.dark [class~="from-rose-50"],
+.dark [class*="from-rose-50/"],
+.dark [class~="from-rose-100"],
+.dark [class*="from-rose-100/"],
+.dark [class~="from-slate-50"],
+.dark [class*="from-slate-50/"],
+.dark [class~="from-slate-100"],
+.dark [class*="from-slate-100/"],
+.dark [class~="from-zinc-50"],
+.dark [class*="from-zinc-50/"],
+.dark [class~="from-gray-50"],
+.dark [class*="from-gray-50/"],
+.dark [class~="from-neutral-50"],
+.dark [class*="from-neutral-50/"],
+.dark [class~="via-orange-50"],
+.dark [class*="via-orange-50/"],
+.dark [class~="via-amber-50"],
+.dark [class*="via-amber-50/"],
+.dark [class~="via-sky-50"],
+.dark [class*="via-sky-50/"],
+.dark [class~="via-emerald-50"],
+.dark [class*="via-emerald-50/"],
+.dark [class~="via-teal-50"],
+.dark [class*="via-teal-50/"],
+.dark [class~="via-cyan-50"],
+.dark [class*="via-cyan-50/"],
+.dark [class~="via-fuchsia-50"],
+.dark [class*="via-fuchsia-50/"],
+.dark [class~="via-violet-50"],
+.dark [class*="via-violet-50/"],
+.dark [class~="to-orange-50"],
+.dark [class*="to-orange-50/"],
+.dark [class~="to-amber-50"],
+.dark [class*="to-amber-50/"],
+.dark [class~="to-yellow-50"],
+.dark [class*="to-yellow-50/"],
+.dark [class~="to-lime-50"],
+.dark [class*="to-lime-50/"],
+.dark [class~="to-emerald-50"],
+.dark [class*="to-emerald-50/"],
+.dark [class~="to-teal-50"],
+.dark [class*="to-teal-50/"],
+.dark [class~="to-cyan-50"],
+.dark [class*="to-cyan-50/"],
+.dark [class~="to-cyan-100"],
+.dark [class*="to-cyan-100/"],
+.dark [class~="to-sky-50"],
+.dark [class*="to-sky-50/"],
+.dark [class~="to-sky-100"],
+.dark [class*="to-sky-100/"],
+.dark [class~="to-blue-50"],
+.dark [class*="to-blue-50/"],
+.dark [class~="to-indigo-50"],
+.dark [class*="to-indigo-50/"],
+.dark [class~="to-indigo-100"],
+.dark [class*="to-indigo-100/"],
+.dark [class~="to-violet-50"],
+.dark [class*="to-violet-50/"],
+.dark [class~="to-violet-100"],
+.dark [class*="to-violet-100/"],
+.dark [class~="to-purple-50"],
+.dark [class*="to-purple-50/"],
+.dark [class~="to-fuchsia-50"],
+.dark [class*="to-fuchsia-50/"],
+.dark [class~="to-pink-50"],
+.dark [class*="to-pink-50/"],
+.dark [class~="to-rose-50"],
+.dark [class*="to-rose-50/"],
+.dark [class~="to-slate-50"],
+.dark [class*="to-slate-50/"],
+.dark [class~="to-slate-100"],
+.dark [class*="to-slate-100/"],
+.dark [class~="to-zinc-50"],
+.dark [class*="to-zinc-50/"],
+.dark [class~="to-gray-50"],
+.dark [class*="to-gray-50/"],
+.dark [class~="to-neutral-50"],
+.dark [class*="to-neutral-50/"],
+.dark [class~="hover:from-emerald-50"],
+.dark [class~="hover:from-emerald-100"],
+.dark [class~="hover:to-teal-50"],
+.dark [class~="hover:to-teal-100"],
+.dark [class~="hover:from-violet-50"],
+.dark [class~="hover:from-violet-100"],
+.dark [class~="hover:to-fuchsia-50"],
+.dark [class~="hover:to-fuchsia-100"],
+.dark [class~="hover:from-orange-50"],
+.dark [class~="hover:to-sky-50"] {
+  --tw-gradient-from: #141414 !important;
+  --tw-gradient-via: #141414 !important;
+  --tw-gradient-to: #141414 !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+  background-image: none !important;
+  background-color: #141414 !important;
+}
+
+.dark [class~="border-orange-100"],
+.dark [class*="border-orange-100/"],
+.dark [class~="border-orange-200"],
+.dark [class*="border-orange-200/"],
+.dark [class~="border-amber-100"],
+.dark [class*="border-amber-100/"],
+.dark [class~="border-amber-200"],
+.dark [class*="border-amber-200/"],
+.dark [class~="border-emerald-100"],
+.dark [class*="border-emerald-100/"],
+.dark [class~="border-emerald-200"],
+.dark [class*="border-emerald-200/"],
+.dark [class~="border-teal-100"],
+.dark [class*="border-teal-100/"],
+.dark [class~="border-teal-200"],
+.dark [class*="border-teal-200/"],
+.dark [class~="border-cyan-100"],
+.dark [class*="border-cyan-100/"],
+.dark [class~="border-cyan-200"],
+.dark [class*="border-cyan-200/"],
+.dark [class~="border-sky-100"],
+.dark [class*="border-sky-100/"],
+.dark [class~="border-sky-200"],
+.dark [class*="border-sky-200/"],
+.dark [class~="border-violet-100"],
+.dark [class*="border-violet-100/"],
+.dark [class~="border-violet-200"],
+.dark [class*="border-violet-200/"],
+.dark [class~="border-rose-100"],
+.dark [class*="border-rose-100/"],
+.dark [class~="border-rose-200"],
+.dark [class*="border-rose-200/"],
+.dark [class~="border-fuchsia-200"],
+.dark [class*="border-fuchsia-200/"],
+.dark [class~="border-indigo-200"],
+.dark [class*="border-indigo-200/"],
+.dark [class~="border-lime-200"],
+.dark [class*="border-lime-200/"],
+.dark [class~="border-slate-200"],
+.dark [class*="border-slate-200/"] {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Primary copy — near-white for max contrast on matte dark */
+.dark .text-slate-950,
+.dark .text-slate-900,
+.dark .text-slate-800,
+.dark .text-gray-950,
+.dark .text-gray-900,
+.dark .text-gray-800,
+.dark .text-zinc-950,
+.dark .text-zinc-900,
+.dark .text-zinc-800,
+.dark .text-neutral-950,
+.dark .text-neutral-900,
+.dark .text-neutral-800,
+.dark .text-stone-950,
+.dark .text-stone-900,
+.dark .text-stone-800,
+.dark .text-black,
+.dark .text-orange-950,
+.dark .text-amber-950,
+.dark .text-yellow-950,
+.dark .text-lime-950,
+.dark .text-emerald-950,
+.dark .text-teal-950,
+.dark .text-cyan-950,
+.dark .text-sky-950,
+.dark .text-blue-950,
+.dark .text-indigo-950,
+.dark .text-violet-950,
+.dark .text-purple-950,
+.dark .text-fuchsia-950,
+.dark .text-pink-950,
+.dark .text-rose-950,
+.dark .text-red-950,
+.dark .text-orange-900,
+.dark .text-amber-900,
+.dark .text-yellow-900,
+.dark .text-lime-900,
+.dark .text-emerald-900,
+.dark .text-teal-900,
+.dark .text-cyan-900,
+.dark .text-sky-900,
+.dark .text-blue-900,
+.dark .text-indigo-900,
+.dark .text-violet-900,
+.dark .text-purple-900,
+.dark .text-fuchsia-900,
+.dark .text-pink-900,
+.dark .text-rose-900,
+.dark .text-red-900,
+.dark .text-orange-800,
+.dark .text-amber-800,
+.dark .text-yellow-800,
+.dark .text-lime-800,
+.dark .text-green-800,
+.dark .text-emerald-800,
+.dark .text-teal-800,
+.dark .text-cyan-800,
+.dark .text-sky-800,
+.dark .text-blue-800,
+.dark .text-indigo-800,
+.dark .text-violet-800,
+.dark .text-purple-800,
+.dark .text-fuchsia-800,
+.dark .text-pink-800,
+.dark .text-rose-800,
+.dark .text-red-800 {
+  color: #f4f4f5 !important;
+}
+
+/* Secondary / body — soft zinc */
+.dark .text-slate-700,
+.dark .text-slate-600,
+.dark .text-gray-700,
+.dark .text-gray-600,
+.dark .text-zinc-700,
+.dark .text-zinc-600,
+.dark .text-neutral-700,
+.dark .text-neutral-600,
+.dark .text-stone-700,
+.dark .text-stone-600,
+.dark .text-orange-700,
+.dark .text-amber-700,
+.dark .text-yellow-700,
+.dark .text-lime-700,
+.dark .text-emerald-700,
+.dark .text-teal-700,
+.dark .text-cyan-700,
+.dark .text-sky-700,
+.dark .text-blue-700,
+.dark .text-indigo-700,
+.dark .text-violet-700,
+.dark .text-purple-700,
+.dark .text-fuchsia-700,
+.dark .text-pink-700,
+.dark .text-rose-700,
+.dark .text-red-700 {
+  color: #e4e4e7 !important;
+}
+
+/* Muted / hints — still readable (≥ ~4.5:1 on #141414) */
+.dark .text-slate-500,
+.dark .text-slate-400,
+.dark .text-gray-500,
+.dark .text-gray-400,
+.dark .text-zinc-500,
+.dark .text-zinc-400,
+.dark .text-neutral-500,
+.dark .text-neutral-400,
+.dark .text-stone-500,
+.dark .text-stone-400,
+.dark .text-muted-foreground,
+.dark .text-orange-600,
+.dark .text-amber-600,
+.dark .text-emerald-600,
+.dark .text-teal-600,
+.dark .text-cyan-600,
+.dark .text-sky-600,
+.dark .text-violet-600,
+.dark .text-rose-600,
+.dark .text-fuchsia-600 {
+  color: #c4c4cc !important;
+}
+
+/* Recharts axis ticks — keep month/value labels readable on dark cards */
+.dark .recharts-cartesian-axis-tick text,
+.dark .recharts-text {
+  fill: #e4e4e7 !important;
+}
+
+/* Opacity-tinted labels (CardDescription, hints) */
+.dark [class~="text-teal-900/70"],
+.dark [class~="text-teal-900/80"],
+.dark [class~="text-teal-900/60"],
+.dark [class~="text-teal-800/70"],
+.dark [class~="text-teal-800/60"],
+.dark [class~="text-teal-700/70"],
+.dark [class~="text-orange-900/70"],
+.dark [class~="text-orange-900/60"],
+.dark [class~="text-orange-800/70"],
+.dark [class~="text-orange-800/60"],
+.dark [class~="text-rose-900/70"],
+.dark [class~="text-rose-800/70"],
+.dark [class~="text-violet-900/70"],
+.dark [class~="text-violet-800/70"],
+.dark [class~="text-sky-900/70"],
+.dark [class~="text-emerald-900/70"],
+.dark [class~="text-cyan-900/70"],
+.dark [class~="text-amber-900/70"],
+.dark [class~="text-fuchsia-900/70"],
+.dark [class*="text-teal-900/"],
+.dark [class*="text-teal-800/"],
+.dark [class*="text-orange-900/"],
+.dark [class*="text-orange-800/"],
+.dark [class*="text-rose-900/"],
+.dark [class*="text-rose-800/"],
+.dark [class*="text-violet-900/"],
+.dark [class*="text-violet-800/"],
+.dark [class*="text-sky-900/"],
+.dark [class*="text-emerald-900/"],
+.dark [class*="text-cyan-900/"],
+.dark [class*="text-amber-900/"],
+.dark [class*="text-fuchsia-900/"] {
+  color: #d4d4d8 !important;
+}
+
+.dark [data-slot="card-title"],
+.dark [data-slot="dialog-title"] {
+  color: #fafafa !important;
+}
+
+.dark [data-slot="card-description"],
+.dark [data-slot="dialog-description"] {
+  color: #c4c4cc !important;
+}
+
+.dark ::placeholder {
+  color: #b0b0b8 !important;
+  opacity: 1;
+}
+
+.dark input:not([type="checkbox"]):not([type="radio"]),
+.dark textarea,
+.dark [data-slot="select-trigger"],
+.dark [data-slot="input"] {
+  background-color: #1a1a1a !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  color: #f4f4f5 !important;
+}
+
+.dark [data-slot="table-container"],
+.dark table thead,
+.dark table tfoot {
+  background-color: #161616 !important;
+}
+
+/* Column headers + cell data must stay readable on matte dark rows */
+.dark table thead th,
+.dark table thead td,
+.dark thead tr,
+.dark thead [class*="text-"] {
+  color: #e4e4e7 !important;
+}
+
+.dark table tbody td,
+.dark table tbody th {
+  color: #f4f4f5;
+}
+
+.dark table tbody td .text-muted-foreground,
+.dark table tbody td [class*="text-muted"] {
+  color: #a1a1aa !important;
+}
+
+/* Sticky / pastel thead shells used across admin tables */
+.dark thead.bg-cyan-50,
+.dark thead[class*="bg-cyan-50"],
+.dark thead[class*="bg-sky-"],
+.dark thead[class*="bg-orange-"],
+.dark thead[class*="bg-muted"] {
+  background-color: #161616 !important;
+  background-image: none !important;
+}
+
+.dark * {
+  scrollbar-color: oklch(0.32 0.01 50) transparent;
+}
+.dark *::-webkit-scrollbar-thumb {
+  background: oklch(0.3 0.01 50);
+}
+.dark *::-webkit-scrollbar-thumb:hover {
+  background: oklch(0.4 0.02 55);
+}
+
 /* Portal sidebars — full-height left rail; header + main sit in the content column */
 @media (min-width: 768px) {
   html.dealer-sidebar-open .dealer-portal-canvas,
@@ -113,6 +791,7 @@
   html.dealer-sidebar-open .admin-portal-canvas,
   html.dealer-sidebar-collapsed .admin-portal-canvas {
     display: grid;
+    /* Header stays compact; main fills the rest. Aside must NOT set height:100vh or it stretches row 1 into a black void. */
     grid-template-rows: auto minmax(0, 1fr);
     min-height: 100vh;
   }
@@ -139,13 +818,19 @@
     grid-row: 1 / -1;
     position: sticky;
     top: 0;
-    align-self: start;
-    height: 100vh;
+    align-self: stretch;
+    height: auto;
     max-height: 100vh;
     width: 100% !important;
     overflow-x: hidden;
     overflow-y: auto;
     scrollbar-width: thin;
+  }
+  html.dealer-sidebar-open .dealer-portal-canvas > header,
+  html.dealer-sidebar-collapsed .dealer-portal-canvas > header,
+  html.dealer-sidebar-open .admin-portal-canvas > header,
+  html.dealer-sidebar-collapsed .admin-portal-canvas > header {
+    align-self: start;
   }
   html.dealer-sidebar-open .dealer-portal-canvas > main,
   html.dealer-sidebar-collapsed .dealer-portal-canvas > main,
@@ -156,6 +841,8 @@
     margin-left: 0 !important;
     min-width: 0;
     max-width: 100%;
+    width: 100%;
+    align-self: stretch;
   }
 }
 
@@ -194,7 +881,7 @@
   touch-action: pan-y;
 }
 
-/* Mobile-first app feel */
+/* Mobile-first app feel — compact portal chrome */
 @media (max-width: 768px) {
   html,
   body {
@@ -207,11 +894,17 @@
     overflow-x: hidden;
   }
 
+  .dealer-portal-canvas > main,
+  .admin-portal-canvas > main {
+    padding-top: 0.625rem !important;
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom)) !important;
+  }
+
   .container {
     width: 100%;
     max-width: 100%;
-    padding-left: 0.875rem;
-    padding-right: 0.875rem;
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
   }
 
   button,
@@ -226,6 +919,17 @@
   select,
   textarea {
     font-size: 16px; /* Prevent iOS zoom on focus */
+  }
+
+  /* Tighter dialogs / sheets on phones */
+  [data-slot="dialog-content"],
+  [role="dialog"] {
+    max-height: min(92dvh, 100%) !important;
+  }
+
+  .dealer-portal-canvas [data-slot="card"],
+  .admin-portal-canvas [data-slot="card"] {
+    border-radius: 0.875rem;
   }
 }
 
@@ -247,4 +951,27 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--foreground);
+}
+
+@keyframes motivational-loader-shimmer {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes motivational-loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.motivational-loader-shimmer {
+  animation: motivational-loader-shimmer 1.4s ease-in-out infinite;
+}
+
+.motivational-loader-ring {
+  animation: motivational-loader-spin 2.8s linear infinite;
 }

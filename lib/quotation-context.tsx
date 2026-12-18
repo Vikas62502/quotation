@@ -30,6 +30,7 @@ import {
   pushSystemHistory,
 } from "@/lib/quotation-system-history"
 import { setCurrentQuotationForMobile } from "@/lib/quotation-current"
+import { readQuotationCallingLeadId } from "@/lib/calling-follow-up"
 
 /** Persist as current for this customer so Admin shows the same row (API + local). */
 async function markQuotationAsCurrentForCustomer(
@@ -60,6 +61,9 @@ export interface Customer {
   }
   /** Free-text notes (e.g. from Calling Data remarks / customer note). */
   remarks?: string
+  /** social_media | reference | deepcall | whatsapp_ads */
+  leadSource?: string
+  campaignName?: string
 }
 
 export interface ProductSelection {
@@ -888,7 +892,8 @@ export function QuotationProvider({ children }: { children: ReactNode }) {
         // Variable names must match backend exactly
         const prefillLeadId =
           typeof window !== "undefined"
-            ? new URLSearchParams(window.location.search).get("prefillLeadId")?.trim() || ""
+            ? new URLSearchParams(window.location.search).get("prefillLeadId")?.trim() ||
+              readQuotationCallingLeadId()
             : ""
         const quotationData = {
           customerId,
@@ -911,6 +916,18 @@ export function QuotationProvider({ children }: { children: ReactNode }) {
                 calling_lead_id: prefillLeadId,
                 prefillLeadId,
                 leadId: prefillLeadId,
+              }
+            : {}),
+          ...(currentCustomer?.leadSource
+            ? {
+                leadSource: currentCustomer.leadSource,
+                lead_source: currentCustomer.leadSource,
+              }
+            : {}),
+          ...(currentCustomer?.campaignName
+            ? {
+                campaignName: currentCustomer.campaignName,
+                campaign_name: currentCustomer.campaignName,
               }
             : {}),
           // Commercial set (DCR/BOTH without subsidy): backend must skip the centralSubsidy

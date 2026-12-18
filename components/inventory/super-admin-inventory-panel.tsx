@@ -3543,63 +3543,126 @@ export function SuperAdminInventoryPanel({
 
           {/* Products Catalog */}
           <Card className="border-orange-200/60 bg-white shadow-sm">
-            <CardHeader className="p-3 pb-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle className="flex items-center gap-2 text-sm font-semibold text-orange-950">
-                  <Package className="h-4 w-4 text-orange-600" />
-                  Products Catalog
-                  <span className="text-foreground/65 font-normal">({filteredProducts.length})</span>
+            <CardHeader className="space-y-2 p-2.5 pb-2 sm:p-3">
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-orange-950">
+                  <Package className="size-3.5 shrink-0 text-orange-600" />
+                  <span className="truncate">Products</span>
+                  <span className="shrink-0 font-normal text-foreground/65">({filteredProducts.length})</span>
                 </CardTitle>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <div className="relative">
-                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                    <input
-                      type="text"
-                      placeholder="Search products…"
-                      value={productSearch}
-                      onChange={(e) => setProductSearch(e.target.value)}
-                      className="pl-8 pr-3 py-1.5 bg-muted border border-border rounded-lg text-foreground text-sm placeholder:text-muted-foreground focus:outline-none focus:border-primary w-44"
-                    />
-                  </div>
+                <Button
+                  onClick={() => setProductModal({ product: null })}
+                  className="h-8 shrink-0 gap-1 bg-primary px-2.5 text-xs text-primary-foreground hover:bg-primary/90 sm:h-9 sm:px-3 sm:text-sm"
+                  size="sm"
+                >
+                  <Plus className="size-3.5" />
+                  <span className="sm:hidden">Add</span>
+                  <span className="hidden sm:inline">Add Product</span>
+                </Button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center">
+                <div className="relative col-span-2 sm:col-span-1 sm:flex-1 sm:max-w-xs">
+                  <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    type="text"
+                    placeholder="Search products…"
+                    value={productSearch}
+                    onChange={(e) => setProductSearch(e.target.value)}
+                    className="h-8 w-full rounded-lg border border-border bg-muted py-1.5 pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+                  />
+                </div>
                 <select
-                    value={productCategoryFilter}
-                    onChange={(e) => setProductCategoryFilter(e.target.value)}
-                    className="px-3 py-1.5 bg-muted border border-border rounded-lg text-foreground text-sm focus:outline-none focus:border-primary"
-                  >
-                    <option value="all">All categories</option>
-                    {productCategories.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
+                  value={productCategoryFilter}
+                  onChange={(e) => setProductCategoryFilter(e.target.value)}
+                  className="col-span-2 h-8 rounded-lg border border-border bg-muted px-2.5 text-xs text-foreground focus:border-primary focus:outline-none sm:col-span-1 sm:w-auto sm:text-sm"
+                >
+                  <option value="all">All categories</option>
+                  {productCategories.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
                     </option>
                   ))}
                 </select>
-                  <Button
-                    onClick={() => setProductModal({ product: null })}
-                    className="bg-primary hover:bg-primary/90 text-primary-foreground text-sm"
-                    size="sm"
-                  >
-                    <Plus className="w-4 h-4 mr-1.5" />
-                    Add Product
-                  </Button>
-            </div>
               </div>
             </CardHeader>
             <CardContent className="p-0">
               {loadingProducts ? (
-                <div className="flex items-center gap-2 text-muted-foreground text-sm p-6">
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                <div className="flex items-center gap-2 p-6 text-sm text-muted-foreground">
+                  <Loader2 className="size-4 animate-spin" />
                   Loading products…
                 </div>
               ) : filteredProducts.length === 0 ? (
-                <p className="text-muted-foreground text-sm text-center py-10">
+                <p className="py-10 text-center text-sm text-muted-foreground">
                   {products.length === 0 ? "No products yet" : "No matches for your search"}
                 </p>
               ) : (
                 <div
                   ref={productListScrollRef}
-                  className="native-scroll-list max-h-[min(70vh,820px)] overflow-auto overscroll-contain"
+                  className="native-scroll-list max-h-[min(70vh,820px)] overflow-y-auto overscroll-contain max-md:overflow-x-hidden"
                 >
-                  <table className="w-full min-w-[48rem] text-sm">
+                  {/* Mobile compact cards */}
+                  <div className="space-y-1.5 p-2 md:hidden">
+                    {visibleFilteredProducts.map((p) => {
+                      const subtitle = [p.model !== p.name ? p.model : null, p.wattage]
+                        .filter(Boolean)
+                        .join(" · ")
+                      return (
+                        <div
+                          key={p.id}
+                          className="rounded-xl border border-orange-200/70 bg-orange-50/30 p-2.5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold leading-tight text-foreground">
+                                {p.name}
+                              </p>
+                              {subtitle ? (
+                                <p className="truncate text-[11px] text-muted-foreground">{subtitle}</p>
+                              ) : null}
+                            </div>
+                            <span className="shrink-0 rounded-md bg-orange-100/90 px-1.5 py-0.5 text-[10px] font-medium text-orange-900">
+                              {p.category || "—"}
+                            </span>
+                          </div>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                            <span className="font-mono font-medium text-foreground">
+                              Qty {fmtQty(p.quantity ?? p.central_stock)}
+                              {p.unit ? ` ${p.unit}` : ""}
+                            </span>
+                            <span>·</span>
+                            <span>Unit {fmtCurrency(p.unit_price)}</span>
+                            <span>·</span>
+                            <span className="font-medium text-foreground">
+                              Sell {p.selling_price ? fmtCurrency(p.selling_price) : "—"}
+                            </span>
+                          </div>
+                          <div className="mt-2 flex items-center gap-1.5 border-t border-orange-200/60 pt-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setProductModal({ product: p })}
+                              className="h-8 flex-1 gap-1 border-border px-2 text-[11px] text-muted-foreground hover:bg-muted"
+                            >
+                              <Pencil className="size-3.5" />
+                              Edit
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => deleteProduct(p)}
+                              className="h-8 w-8 shrink-0 border-red-500/30 p-0 text-red-600 hover:bg-red-500/10"
+                              title="Delete"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+
+                  {/* Desktop table */}
+                  <table className="hidden w-full min-w-[48rem] text-sm md:table">
                     <thead className="sticky top-0 z-10">
                       <tr className="border-b border-border bg-orange-50/95 text-xs font-semibold uppercase tracking-wide text-orange-950/80 backdrop-blur">
                         <th className="px-4 py-2.5 text-left">Product</th>
@@ -3614,24 +3677,24 @@ export function SuperAdminInventoryPanel({
                       {visibleFilteredProducts.map((p) => (
                         <tr
                           key={p.id}
-                          className="border-b border-border/50 hover:bg-muted/30 transition-colors"
+                          className="border-b border-border/50 transition-colors hover:bg-muted/30"
                         >
                           <td className="px-4 py-3">
-                            <p className="text-foreground font-medium">{p.name}</p>
+                            <p className="font-medium text-foreground">{p.name}</p>
                             <p className="text-xs text-muted-foreground">
                               {p.model}
                               {p.wattage ? ` · ${p.wattage}` : ""}
                             </p>
                           </td>
                           <td className="px-4 py-3">
-                            <span className="text-xs bg-muted text-foreground/80 font-medium rounded px-2 py-0.5">
+                            <span className="rounded bg-muted px-2 py-0.5 text-xs font-medium text-foreground/80">
                               {p.category || "—"}
                             </span>
                           </td>
                           <td className="px-4 py-3 text-right font-mono text-foreground">
                             {fmtQty(p.quantity ?? p.central_stock)}
                             {p.unit && (
-                              <span className="text-xs text-muted-foreground ml-1">{p.unit}</span>
+                              <span className="ml-1 text-xs text-muted-foreground">{p.unit}</span>
                             )}
                           </td>
                           <td className="px-4 py-3 text-right text-muted-foreground">
@@ -3642,23 +3705,23 @@ export function SuperAdminInventoryPanel({
                           </td>
                           <td className="px-4 py-3">
                             <div className="flex items-center justify-center gap-1.5">
-            <Button
-              variant="outline"
-              size="sm"
+                              <Button
+                                variant="outline"
+                                size="sm"
                                 onClick={() => setProductModal({ product: p })}
-                                className="border-border text-muted-foreground hover:bg-muted text-xs px-2 py-1 h-auto"
+                                className="h-auto border-border px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
                               >
-                                <Pencil className="w-3.5 h-3.5" />
+                                <Pencil className="size-3.5" />
                               </Button>
                               <Button
                                 variant="outline"
                                 size="sm"
                                 onClick={() => deleteProduct(p)}
-                                className="border-red-500/30 text-red-600 hover:bg-red-500/10 text-xs px-2 py-1 h-auto"
+                                className="h-auto border-red-500/30 px-2 py-1 text-xs text-red-600 hover:bg-red-500/10"
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
-            </Button>
-          </div>
+                                <Trash2 className="size-3.5" />
+                              </Button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -3675,8 +3738,8 @@ export function SuperAdminInventoryPanel({
                   />
                 </div>
               )}
-        </CardContent>
-      </Card>
+            </CardContent>
+          </Card>
         </TabsContent>
 
         {/* ════════════════ STOCK REQUESTS TAB ════════════════ */}

@@ -1,3 +1,5 @@
+import { MotivationalLoader } from "@/components/motivational-loader"
+
 export default function Loading() {
-  return null
+  return <MotivationalLoader variant="full" label="Loading dashboard" />
 }

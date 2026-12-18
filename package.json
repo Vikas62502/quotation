@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node ./scripts/next-build.cjs",
     "build:docker": "node ./scripts/next-build.cjs",
-    "dev": "next dev --turbo",
+    "dev": "NODE_OPTIONS=--max-old-space-size=4096 next dev --turbo",
     "dev:webpack": "next dev --turbo=false",
     "lint": "eslint .",
     "start": "next start",

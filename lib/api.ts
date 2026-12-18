@@ -519,6 +519,49 @@ async function apiRequest<T = any>(endpoint: string, options: RequestOptions = {
   }
 }
 
+function isRetryableCallingQueueError(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false
+  return (
+    error.code === "HTTP_404" ||
+    error.code === "HTTP_405" ||
+    error.code === "HTTP_500" ||
+    error.code === "HTTP_501" ||
+    error.code === "HTTP_502" ||
+    error.code === "HTTP_503" ||
+    error.code === "HTTP_504" ||
+    error.code === "SYS_001" ||
+    error.code === "NETWORK_ERROR" ||
+    /internal server error/i.test(error.message) ||
+    /cannot connect to the server/i.test(error.message)
+  )
+}
+
+/** Walk calling-queue aliases without Next.js console-error overlays; retry one network blip. */
+async function fetchCallingQueueFromPaths<T = any>(paths: string[]): Promise<T> {
+  const run = async (): Promise<T> => {
+    let lastError: unknown = null
+    for (const path of paths) {
+      try {
+        return await apiRequest<T>(path, { suppressErrorLog: true })
+      } catch (error) {
+        lastError = error
+        if (!isRetryableCallingQueueError(error)) throw error
+      }
+    }
+    throw lastError instanceof Error ? lastError : new ApiError("Calling queue unavailable", "SYS_001")
+  }
+
+  try {
+    return await run()
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "NETWORK_ERROR") {
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      return run()
+    }
+    throw error
+  }
+}
+
 /** Clone multipart body so a second HTTP attempt does not reuse a consumed stream. */
 function cloneFormData(formData: FormData): FormData {
   const next = new FormData()
@@ -1062,58 +1105,21 @@ export const api = {
     },
 
     getCallingQueueNext: async () => {
-      const tryPaths = [
+      return fetchCallingQueueFromPaths([
         "/dealers/me/calling-queue/next",
         "/dealers/me/lead-queue/next",
         "/dealers/me/calling-queue/current",
         "/dealers/me/lead-queue/current",
-      ]
-      let lastError: unknown = null
-      for (const path of tryPaths) {
-        try {
-          return await apiRequest(path, { suppressErrorLog: path !== tryPaths[0] })
-        } catch (error) {
-          lastError = error
-          if (!(error instanceof ApiError)) throw error
-          // Try next alias on missing/broken routes (500 SYS_001 on /current is common).
-          const retryable =
-            error.code === "HTTP_404" ||
-            error.code === "HTTP_405" ||
-            error.code === "HTTP_500" ||
-            error.code === "HTTP_501" ||
-            error.code === "SYS_001" ||
-            /internal server error/i.test(error.message)
-          if (!retryable) throw error
-        }
-      }
-      throw lastError instanceof Error ? lastError : new ApiError("Calling queue unavailable", "SYS_001")
+      ])
     },
 
     getCallingQueueCurrent: async () => {
-      const tryPaths = [
+      return fetchCallingQueueFromPaths([
         "/dealers/me/calling-queue/current",
         "/dealers/me/lead-queue/current",
         "/dealers/me/calling-queue/next",
         "/dealers/me/lead-queue/next",
-      ]
-      let lastError: unknown = null
-      for (const path of tryPaths) {
-        try {
-          return await apiRequest(path, { suppressErrorLog: path !== tryPaths[0] })
-        } catch (error) {
-          lastError = error
-          if (!(error instanceof ApiError)) throw error
-          const retryable =
-            error.code === "HTTP_404" ||
-            error.code === "HTTP_405" ||
-            error.code === "HTTP_500" ||
-            error.code === "HTTP_501" ||
-            error.code === "SYS_001" ||
-            /internal server error/i.test(error.message)
-          if (!retryable) throw error
-        }
-      }
-      throw lastError instanceof Error ? lastError : new ApiError("Calling queue unavailable", "SYS_001")
+      ])
     },
 
     updateCallingLeadAction: async (
@@ -1198,8 +1204,10 @@ export const api = {
       email?: string
       /** social_media | reference | deepcall | whatsapp_ads */
       leadSource?: string
+      campaignName?: string
     }) => {
       const leadSource = String(payload.leadSource || "").trim() || undefined
+      const campaignName = String(payload.campaignName || "").trim() || undefined
       const body = {
         name: String(payload.name || "").trim(),
         mobile: String(payload.mobile || "").trim(),
@@ -1214,6 +1222,8 @@ export const api = {
         email: String(payload.email || "").trim() || undefined,
         leadSource,
         lead_source: leadSource,
+        campaignName,
+        campaign_name: campaignName,
         sourceType: "custom",
         source_type: "custom",
         status: "assigned",
@@ -4452,7 +4462,7 @@ export const api = {
     },
 
     /** Backend cron target — sheet → DB every ~10 min. */
-    syncAll: async (spreadsheetId?: string) => {
+    syncAll: async (spreadsheetId?: string, options?: { suppressErrorLog?: boolean }) => {
       const body = spreadsheetId
         ? { spreadsheetId, spreadsheet_id: spreadsheetId }
         : {}
@@ -4460,7 +4470,11 @@ export const api = {
       let lastError: unknown = null
       for (const endpoint of endpoints) {
         try {
-          return await apiRequest(endpoint, { method: "POST", body })
+          return await apiRequest(endpoint, {
+            method: "POST",
+            body,
+            suppressErrorLog: options?.suppressErrorLog,
+          })
         } catch (error) {
           lastError = error
           const missing =

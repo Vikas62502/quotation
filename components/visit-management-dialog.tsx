@@ -13,14 +13,30 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { Card, CardContent } from "@/components/ui/card"
-import { ArrowRightLeft, Calendar, Clock, MapPin, Plus, X, Trash2, Users, Link } from "lucide-react"
+import {
+  ArrowRightLeft,
+  Calendar,
+  Clock,
+  MapPin,
+  Plus,
+  X,
+  Trash2,
+  Users,
+  Link,
+  Copy,
+  MessageCircle,
+  Check,
+} from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { Visitor } from "@/lib/auth-context"
 import { api, ApiError } from "@/lib/api"
 import { getAccessOverride, hasAccess, listedUserHasAccess, normalizeAccessList, type UserAccessKey } from "@/lib/user-access"
 import { listAssignableVisitorsFromDirectory } from "@/lib/visitor-assignable-directory"
+import { calculateSystemSize } from "@/lib/pricing-tables"
+import { useToast } from "@/hooks/use-toast"
+import { cn } from "@/lib/utils"
+import { extractVisitsFromApiResponse, normalizeVisitStatus } from "@/lib/visit-report"
 
 /** Users with Admin Visitor checkbox — not only legacy visitor accounts. */
 function isVisitorAccessEligible(raw: any): boolean {
@@ -83,12 +99,138 @@ interface Visit {
   location: string
   locationLink?: string
   notes?: string
+  status?: string
   visitors?: VisitVisitor[]
   createdAt: string
 }
 
 const getVisitStartTime = (timeRange: string) => (timeRange || "").split("-")[0]?.trim()
 const getVisitEndTime = (timeRange: string) => (timeRange || "").split("-")[1]?.trim()
+
+/** Share / badge serial: 001, 002, … (1-based, zero-padded). */
+function padBookingNo(index: number) {
+  return String(Math.max(0, index) + 1).padStart(3, "0")
+}
+
+function visitChronologicalTime(visit: { date?: string; time?: string; createdAt?: string }) {
+  const day = String(visit.date || "").trim()
+  const start = getVisitStartTime(String(visit.time || "")) || "00:00"
+  const ms = day ? new Date(`${day}T${start}`).getTime() : 0
+  if (Number.isFinite(ms) && ms > 0) return ms
+  const created = new Date(String(visit.createdAt || "")).getTime()
+  return Number.isFinite(created) ? created : 0
+}
+
+/** Booking serial matches WhatsApp share order: oldest visit = 001, next = 002, … */
+function getVisitBookingSerial(visits: Visit[], visitId: string) {
+  const ordered = [...visits].sort((a, b) => {
+    const diff = visitChronologicalTime(a) - visitChronologicalTime(b)
+    if (diff !== 0) return diff
+    return String(a.id || "").localeCompare(String(b.id || ""))
+  })
+  const index = ordered.findIndex((v) => v.id === visitId)
+  return padBookingNo(index >= 0 ? index : ordered.length)
+}
+
+function formatSurveyDate(dateString: string) {
+  const raw = (dateString || "").trim()
+  if (!raw) return "—"
+  const parts = raw.split("-")
+  if (parts.length === 3) return `${parts[2]}-${parts[1]}-${parts[0]}`
+  const d = new Date(raw)
+  if (Number.isNaN(d.getTime())) return raw
+  const dd = String(d.getDate()).padStart(2, "0")
+  const mm = String(d.getMonth() + 1).padStart(2, "0")
+  return `${dd}-${mm}-${d.getFullYear()}`
+}
+
+function formatSurveyClock(timeString: string) {
+  const raw = (timeString || "").trim()
+  if (!raw) return ""
+  const match24 = raw.match(/^(\d{1,2}):([0-5]\d)/)
+  if (!match24) return raw.replace(/\s+/g, "")
+  let hours = Number.parseInt(match24[1], 10)
+  const minutes = match24[2]
+  const ampm = hours >= 12 ? "Pm" : "Am"
+  hours = hours % 12 || 12
+  if (minutes === "00") return `${hours}${ampm}`
+  return `${hours}:${minutes}${ampm}`
+}
+
+function formatSurveyTimeFrame(timeRange: string) {
+  const start = getVisitStartTime(timeRange)
+  const end = getVisitEndTime(timeRange)
+  if (start && end) return `${formatSurveyClock(start)} to ${formatSurveyClock(end)}`
+  return formatSurveyClock(timeRange) || "—"
+}
+
+function formatContactNumber(mobile?: string | null) {
+  const digits = String(mobile || "").replace(/\D/g, "")
+  if (!digits) return "—"
+  if (digits.length === 10) return `+91${digits}`
+  if (digits.startsWith("91") && digits.length === 12) return `+${digits}`
+  if (String(mobile || "").trim().startsWith("+")) return String(mobile).trim()
+  return `+${digits}`
+}
+
+function getQuotationSystemSizeLabel(quotation: Quotation | null): string {
+  const products = quotation?.products
+  if (!products) return "—"
+
+  let sizeLabel = ""
+  if (products.systemType === "both") {
+    const dcrSize =
+      products.dcrPanelSize && products.dcrPanelQuantity
+        ? calculateSystemSize(products.dcrPanelSize, products.dcrPanelQuantity)
+        : null
+    const nonDcrSize =
+      products.nonDcrPanelSize && products.nonDcrPanelQuantity
+        ? calculateSystemSize(products.nonDcrPanelSize, products.nonDcrPanelQuantity)
+        : null
+    if (dcrSize && nonDcrSize && dcrSize !== "0kW" && nonDcrSize !== "0kW") {
+      const dcrKw = Number.parseFloat(dcrSize.replace("kW", ""))
+      const nonDcrKw = Number.parseFloat(nonDcrSize.replace("kW", ""))
+      if (!Number.isNaN(dcrKw) && !Number.isNaN(nonDcrKw)) sizeLabel = `${dcrKw + nonDcrKw}kW`
+    } else if (dcrSize && dcrSize !== "0kW") sizeLabel = dcrSize
+    else if (nonDcrSize && nonDcrSize !== "0kW") sizeLabel = nonDcrSize
+  } else if (products.systemType === "customize" && products.customPanels?.length) {
+    const totalKw =
+      products.customPanels.reduce((sum, panel) => {
+        if (!panel.size || !panel.quantity) return sum
+        const sizeW = Number.parseInt(String(panel.size).replace("W", ""), 10)
+        if (Number.isNaN(sizeW)) return sum
+        return sum + sizeW * panel.quantity
+      }, 0) / 1000
+    if (totalKw > 0) sizeLabel = `${totalKw}kW`
+  } else if (products.panelSize && products.panelQuantity && products.panelQuantity > 0) {
+    const systemSize = calculateSystemSize(products.panelSize, products.panelQuantity)
+    if (systemSize !== "0kW") sizeLabel = systemSize
+  }
+
+  if (!sizeLabel) return "—"
+
+  const phaseRaw = String((products as { phase?: string }).phase || "").trim()
+  const kw = Number.parseFloat(sizeLabel.replace(/kW/i, ""))
+  const phase =
+    /3/.test(phaseRaw)
+      ? "3-phase"
+      : /1/.test(phaseRaw)
+        ? "1-phase"
+        : !Number.isNaN(kw) && kw >= 7
+          ? "3-phase"
+          : "1/3-phase"
+  const compactSize = sizeLabel.replace(/\s+/g, "").replace(/kW/i, "kw")
+  return `${compactSize}(${phase})`
+}
+
+function buildCustomerAddress(quotation: Quotation | null) {
+  const address = quotation?.customer?.address
+  if (!address) return "—"
+  const line = [address.street, address.city, address.state, address.pincode ? `PIN ${address.pincode}` : ""]
+    .filter(Boolean)
+    .join(", ")
+  return line || "—"
+}
 const resolveVisitTimeRange = (visit: any) => {
   const start = (visit?.visitStartTime || visit?.startTime || "").trim()
   const end = (visit?.visitEndTime || visit?.endTime || "").trim()
@@ -130,6 +272,8 @@ interface VisitManagementDialogProps {
 
 export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitManagementDialogProps) {
   const useApi = process.env.NEXT_PUBLIC_USE_API !== "false"
+  const { toast } = useToast()
+  const [copiedVisitId, setCopiedVisitId] = useState<string | null>(null)
   const getSafeLastName = (lastName?: string) => {
     const cleaned = (lastName || "").trim()
     return cleaned.toLowerCase() === "na" ? "" : cleaned
@@ -292,21 +436,26 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
         // API response structure: { success: true, data: { visits: [...] } }
         // After apiRequest unwrapping: response = { visits: [...] }
         const response = await api.visits.getByQuotation(quotation.id)
-        const visitsList = response.visits || []
-        setVisits(visitsList.map((v: any) => ({
-          id: v.id,
-          date: v.visitDate,
-          time: resolveVisitTimeRange(v),
-          location: v.location,
-          locationLink: v.locationLink,
-          notes: v.notes,
-          // visitors array now includes full visitor details from API
-          visitors: (v.visitors || []).map((visitor: any) => ({
-            visitorId: visitor.visitorId || visitor.id,
-            visitorName: visitor.fullName || `${visitor.firstName || ""} ${visitor.lastName || ""}`.trim(),
+        const visitsList = extractVisitsFromApiResponse(response)
+        setVisits(
+          visitsList.map((v: any) => ({
+            id: v.id,
+            date: v.visitDate || v.date,
+            time: resolveVisitTimeRange(v),
+            location: v.location || v.visitLocation,
+            locationLink: v.locationLink || v.location_link,
+            notes: v.notes,
+            status: normalizeVisitStatus(String(v.status || v.visitStatus || v.visit_status || "")),
+            visitors: (v.visitors || v.otherVisitors || []).map((visitor: any) => ({
+              visitorId: visitor.visitorId || visitor.id,
+              visitorName:
+                visitor.fullName ||
+                visitor.visitorName ||
+                `${visitor.firstName || ""} ${visitor.lastName || ""}`.trim(),
+            })),
+            createdAt: v.createdAt,
           })),
-          createdAt: v.createdAt,
-        })))
+        )
       } else {
         // Fallback to localStorage
         const stored = localStorage.getItem(`visits_${quotation.id}`)
@@ -704,339 +853,447 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
     window.open(mapsUrl, "_blank")
   }
 
+  const buildSurveyBookingMessage = (visit: Visit) => {
+    const bookingNo = getVisitBookingSerial(visits, visit.id)
+    const name = customerDisplayName || "—"
+    const contact = formatContactNumber(quotation?.customer?.mobile)
+    const address = (visit.location || "").trim() || buildCustomerAddress(quotation)
+    const locationLink = (visit.locationLink || "").trim()
+    const systemSize = getQuotationSystemSizeLabel(quotation)
+    const date = formatSurveyDate(visit.date)
+    const timeFrame = formatSurveyTimeFrame(visit.time)
+
+    return [
+      `*Free Site Survey Booking No. ${bookingNo}*`,
+      `Customer Name - ${name}`,
+      `Contact Number - ${contact}`,
+      `Address - ${address}`,
+      "",
+      `Location - ${locationLink}`,
+      "",
+      `Required System Size - ${systemSize}`,
+      "",
+      `Date - ${date}`,
+      `Time Frame - ${timeFrame}`,
+    ].join("\n")
+  }
+
+  const copySurveyBooking = async (visit: Visit) => {
+    const message = buildSurveyBookingMessage(visit)
+    try {
+      await navigator.clipboard.writeText(message)
+      setCopiedVisitId(visit.id)
+      window.setTimeout(() => setCopiedVisitId((id) => (id === visit.id ? null : id)), 2000)
+      toast({
+        title: "Copied",
+        description: "Survey booking message copied. Paste it anywhere or open WhatsApp.",
+      })
+    } catch {
+      toast({
+        title: "Copy failed",
+        description: "Could not copy to clipboard.",
+        variant: "destructive",
+      })
+    }
+  }
+
+  const shareSurveyBookingWhatsApp = (visit: Visit) => {
+    const message = buildSurveyBookingMessage(visit)
+    const url = `https://wa.me/?text=${encodeURIComponent(message)}`
+    window.open(url, "_blank", "noopener,noreferrer")
+  }
+
   if (!quotation) return null
+
+  const fieldLabel =
+    "mb-1 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground dark:text-zinc-400"
+  const fieldInput =
+    "h-9 dark:border-white/10 dark:bg-[#121212] dark:text-zinc-50 dark:placeholder:text-zinc-500"
+  const fieldArea =
+    "min-h-[64px] resize-y dark:border-white/10 dark:bg-[#121212] dark:text-zinc-50 dark:placeholder:text-zinc-500"
+  const outlineBtn =
+    "h-8 gap-1.5 text-xs dark:border-white/15 dark:hover:bg-white dark:hover:text-zinc-950"
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto p-4 sm:p-6">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-lg sm:text-xl">
-            <Calendar className="w-4 h-4 sm:w-5 sm:h-5" />
+      <DialogContent
+        overlayClassName="z-[110]"
+        className="z-[120] flex max-h-[92dvh] max-w-2xl flex-col gap-0 overflow-hidden p-0 dark:border-white/10 dark:bg-[#141414] sm:max-h-[90vh] sm:max-w-2xl max-sm:w-[calc(100vw-1rem)] max-sm:rounded-2xl"
+      >
+        <DialogHeader className="shrink-0 space-y-0.5 border-b border-border/80 px-3 py-2.5 pr-11 text-left sm:px-5 sm:py-3 dark:border-white/10">
+          <DialogTitle className="flex items-center gap-2 text-sm font-semibold dark:text-zinc-50 sm:text-base">
+            <span className="flex size-6 items-center justify-center rounded-lg bg-orange-500/15 text-orange-600 dark:bg-orange-400/15 dark:text-orange-300 sm:size-7">
+              <Calendar className="size-3.5" />
+            </span>
             Visit Management
           </DialogTitle>
-          <DialogDescription className="text-sm">
-            Schedule and manage visits for {customerDisplayName} (Quotation: {quotation?.id || ""})
+          <DialogDescription className="truncate text-[11px] sm:text-xs">
+            <span className="font-medium text-foreground dark:text-zinc-200">
+              {customerDisplayName || "customer"}
+            </span>
+            <span className="hidden sm:inline">
+              {" · "}
+              <span className="font-mono text-[11px]">{quotation?.id || ""}</span>
+            </span>
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 sm:space-y-6">
-          {/* Add Visit Button */}
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-3 py-2.5 sm:space-y-2.5 sm:px-5 sm:py-3">
           {!isAdding && (
-            <Button onClick={() => setIsAdding(true)} className="w-full h-11">
-              <Plus className="w-4 h-4 mr-2" />
+            <Button
+              onClick={() => setIsAdding(true)}
+              className="h-8 w-full gap-1.5 bg-gradient-to-r from-orange-500 to-amber-500 text-sm text-white hover:from-orange-600 hover:to-amber-600"
+            >
+              <Plus className="size-3.5" />
               Schedule New Visit
             </Button>
           )}
 
-          {/* Add Visit Form */}
           {isAdding && (
-            <Card className="border-primary/20">
-              <CardContent className="pt-4 sm:pt-6 p-3 sm:p-6">
-                <div className="space-y-3 sm:space-y-4">
-                  <div className="flex items-center justify-between mb-3 sm:mb-4">
-                    <h3 className="text-sm sm:text-base font-semibold">New Visit Schedule</h3>
-                    <Button variant="ghost" size="icon" onClick={() => setIsAdding(false)}>
-                      <X className="w-4 h-4" />
-                    </Button>
-                  </div>
+            <section className="space-y-2.5 rounded-xl border border-orange-500/25 bg-orange-500/5 p-3 dark:border-orange-400/20 dark:bg-orange-400/[0.06]">
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-sm font-semibold dark:text-zinc-50">
+                  <Calendar className="size-3.5 text-orange-600 dark:text-orange-300" />
+                  New Visit Schedule
+                </p>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-7 dark:hover:bg-white dark:hover:text-zinc-950"
+                  onClick={() => setIsAdding(false)}
+                >
+                  <X className="size-3.5" />
+                </Button>
+              </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <Label htmlFor="visit-date" className="flex items-center gap-2">
-                        <Calendar className="w-4 h-4" />
-                        Date
-                      </Label>
-                      <Input
-                        id="visit-date"
-                        type="date"
-                        value={formData.date}
-                        onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                        min={new Date().toISOString().split("T")[0]}
-                        className="mt-1"
-                      />
-                    </div>
-
-                    <div>
-                      <Label htmlFor="visit-start-time" className="flex items-center gap-2">
-                        <Clock className="w-4 h-4" />
-                        Start Time
-                      </Label>
-                      <Input
-                        id="visit-start-time"
-                        type="time"
-                        value={formData.startTime}
-                        onChange={(e) => setFormData({ ...formData, startTime: e.target.value })}
-                        className="mt-1"
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="visit-end-time" className="flex items-center gap-2">
-                        <Clock className="w-4 h-4" />
-                        End Time
-                      </Label>
-                      <Input
-                        id="visit-end-time"
-                        type="time"
-                        value={formData.endTime}
-                        onChange={(e) => setFormData({ ...formData, endTime: e.target.value })}
-                        className="mt-1"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <Label htmlFor="visit-location" className="flex items-center gap-2">
-                      <MapPin className="w-4 h-4" />
-                      Location
-                    </Label>
-                    <Textarea
-                      id="visit-location"
-                      value={formData.location}
-                      onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                      placeholder="Enter visit location address"
-                      className="mt-1 min-h-[80px]"
-                      rows={3}
-                    />
-                  </div>
-
-                  <div>
-                    <Label htmlFor="visit-location-link" className="flex items-center gap-2">
-                      <Link className="w-4 h-4" />
-                      Current Location Link (Optional)
-                    </Label>
-                    <Input
-                      id="visit-location-link"
-                      type="url"
-                      value={formData.locationLink}
-                      onChange={(e) => setFormData({ ...formData, locationLink: e.target.value })}
-                      placeholder="https://maps.google.com/... or GPS coordinates"
-                      className="mt-1"
-                    />
-                    <p className="text-xs text-muted-foreground mt-1">
-                      Enter Google Maps link or GPS coordinates for the visit location
-                    </p>
-                  </div>
-
-                  <div>
-                    <Label htmlFor="visit-notes">Notes (Optional)</Label>
-                    <Textarea
-                      id="visit-notes"
-                      value={formData.notes}
-                      onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                      placeholder="Add any additional notes or remarks..."
-                      className="mt-1"
-                      rows={3}
-                    />
-                  </div>
-
-                  {/* Assign single visitor — dropdown shows Admin-checked Visitor access only */}
-                  <div className="border-t pt-4 space-y-3">
-                    <Label className="flex items-center gap-2">
-                      <Users className="w-4 h-4" />
-                      Assign Visitor *
-                    </Label>
-                    <p className="text-xs text-muted-foreground">
-                      Only users with the Visitor checkbox in Admin → Users appear here. One visitor per visit.
-                      Use Transfer to move an existing scheduled visit to the visitor selected below.
-                    </p>
-                    <Select
-                      value={selectedVisitorId}
-                      onValueChange={setSelectedVisitorId}
-                      disabled={isLoadingVisitors}
-                    >
-                      <SelectTrigger>
-                        <SelectValue
-                          placeholder={isLoadingVisitors ? "Loading visitors..." : "Select visitor"}
-                        />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {isLoadingVisitors ? (
-                          <SelectItem value="loading" disabled>
-                            Loading visitors...
-                          </SelectItem>
-                        ) : availableVisitors.length > 0 ? (
-                          availableVisitors.map((v) => (
-                            <SelectItem key={v.id} value={v.id}>
-                              {v.firstName} {v.lastName}
-                              {v.username ? ` (${v.username})` : ""}
-                            </SelectItem>
-                          ))
-                        ) : (
-                          <SelectItem value="no-visitors" disabled>
-                            No visitors with Visitor access
-                          </SelectItem>
-                        )}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <Button 
-                      onClick={handleAddVisit} 
-                      className="flex-1 h-11"
-                    >
-                      <Plus className="w-4 h-4 mr-2" />
-                      Schedule Visit
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="flex-1 h-11"
-                      onClick={openTransferFromAssignForm}
-                      disabled={isLoadingVisitors || visits.filter((v) => !isPastVisit(v)).length === 0}
-                    >
-                      <ArrowRightLeft className="w-4 h-4 mr-2" />
-                      Transfer
-                    </Button>
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setIsAdding(false)
-                        setSelectedVisitorId("")
-                      }}
-                      className="flex-1 h-11"
-                    >
-                      Cancel
-                    </Button>
-                  </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div>
+                  <Label htmlFor="visit-date" className={fieldLabel}>
+                    <Calendar className="size-3" />
+                    Date
+                  </Label>
+                  <Input
+                    id="visit-date"
+                    type="date"
+                    value={formData.date}
+                    onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                    min={new Date().toISOString().split("T")[0]}
+                    className={fieldInput}
+                  />
                 </div>
-              </CardContent>
-            </Card>
+                <div>
+                  <Label htmlFor="visit-start-time" className={fieldLabel}>
+                    <Clock className="size-3" />
+                    Start
+                  </Label>
+                  <Input
+                    id="visit-start-time"
+                    type="time"
+                    value={formData.startTime}
+                    onChange={(e) => setFormData({ ...formData, startTime: e.target.value })}
+                    className={fieldInput}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="visit-end-time" className={fieldLabel}>
+                    <Clock className="size-3" />
+                    End
+                  </Label>
+                  <Input
+                    id="visit-end-time"
+                    type="time"
+                    value={formData.endTime}
+                    onChange={(e) => setFormData({ ...formData, endTime: e.target.value })}
+                    className={fieldInput}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <Label htmlFor="visit-location" className={fieldLabel}>
+                  <MapPin className="size-3" />
+                  Location
+                </Label>
+                <Textarea
+                  id="visit-location"
+                  value={formData.location}
+                  onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+                  placeholder="Visit location address"
+                  className={fieldArea}
+                  rows={2}
+                />
+              </div>
+
+              <div>
+                <Label htmlFor="visit-location-link" className={fieldLabel}>
+                  <Link className="size-3" />
+                  Maps link (optional)
+                </Label>
+                <Input
+                  id="visit-location-link"
+                  type="url"
+                  value={formData.locationLink}
+                  onChange={(e) => setFormData({ ...formData, locationLink: e.target.value })}
+                  placeholder="https://maps.google.com/..."
+                  className={fieldInput}
+                />
+              </div>
+
+              <div>
+                <Label htmlFor="visit-notes" className={fieldLabel}>
+                  Notes (optional)
+                </Label>
+                <Textarea
+                  id="visit-notes"
+                  value={formData.notes}
+                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                  placeholder="Additional notes…"
+                  className={fieldArea}
+                  rows={2}
+                />
+              </div>
+
+              <div className="space-y-1.5 border-t border-border/60 pt-2.5 dark:border-white/10">
+                <Label className={fieldLabel}>
+                  <Users className="size-3" />
+                  Assign Visitor *
+                </Label>
+                <Select
+                  value={selectedVisitorId}
+                  onValueChange={setSelectedVisitorId}
+                  disabled={isLoadingVisitors}
+                >
+                  <SelectTrigger className={cn(fieldInput, "w-full")}>
+                    <SelectValue
+                      placeholder={isLoadingVisitors ? "Loading visitors…" : "Select visitor"}
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {isLoadingVisitors ? (
+                      <SelectItem value="loading" disabled>
+                        Loading visitors…
+                      </SelectItem>
+                    ) : availableVisitors.length > 0 ? (
+                      availableVisitors.map((v) => (
+                        <SelectItem key={v.id} value={v.id}>
+                          {v.firstName} {v.lastName}
+                          {v.username ? ` (${v.username})` : ""}
+                        </SelectItem>
+                      ))
+                    ) : (
+                      <SelectItem value="no-visitors" disabled>
+                        No visitors with Visitor access
+                      </SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="flex flex-col gap-1.5 sm:flex-row">
+                <Button
+                  onClick={handleAddVisit}
+                  className="h-8 flex-1 gap-1.5 bg-gradient-to-r from-orange-500 to-amber-500 text-xs text-white hover:from-orange-600 hover:to-amber-600"
+                >
+                  <Plus className="size-3.5" />
+                  Schedule Visit
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={cn(outlineBtn, "flex-1")}
+                  onClick={openTransferFromAssignForm}
+                  disabled={isLoadingVisitors || visits.filter((v) => !isPastVisit(v)).length === 0}
+                >
+                  <ArrowRightLeft className="size-3.5" />
+                  Transfer
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setIsAdding(false)
+                    setSelectedVisitorId("")
+                  }}
+                  className={cn(outlineBtn, "flex-1")}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </section>
           )}
 
-          {/* Scheduled Visits List */}
-          <div>
-            <h3 className="font-semibold mb-4">
+          <div className="space-y-2">
+            <h3 className="flex items-center gap-1.5 text-sm font-semibold dark:text-zinc-50">
+              <Calendar className="size-3.5 text-muted-foreground dark:text-zinc-400" />
               Scheduled Visits ({visits.length})
             </h3>
+
             {visits.length === 0 ? (
-              <Card>
-                <CardContent className="py-8 text-center text-muted-foreground">
-                  <Calendar className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                  <p>No visits scheduled yet</p>
-                  <p className="text-sm mt-2">Click "Schedule New Visit" to add one</p>
-                </CardContent>
-              </Card>
+              <div className="rounded-xl border border-dashed border-border/80 py-6 text-center text-muted-foreground dark:border-white/10">
+                <Calendar className="mx-auto mb-2 size-8 opacity-40" />
+                <p className="text-sm">No visits scheduled yet</p>
+                <p className="mt-0.5 text-[11px]">Use Schedule New Visit to add one</p>
+              </div>
             ) : (
-              <div className="space-y-3">
-                {visits.map((visit) => (
-                  <Card
+              <div className="space-y-2">
+                {visits.map((visit) => {
+                  const bookingNo = getVisitBookingSerial(visits, visit.id)
+                  return (
+                  <section
                     key={visit.id}
-                    className={`border-l-4 ${
+                    className={cn(
+                      "space-y-2 rounded-xl border border-border/70 bg-muted/15 p-2.5 dark:border-white/[0.08] dark:bg-white/[0.03] sm:p-3",
                       isPastVisit(visit)
-                        ? "border-muted-foreground/50 bg-muted/30"
-                        : "border-primary"
-                    }`}
+                        ? "border-l-[3px] border-l-zinc-400/70"
+                        : "border-l-[3px] border-l-orange-500 dark:border-l-orange-400",
+                    )}
                   >
-                    <CardContent className="pt-4">
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1 space-y-2">
-                          <div className="flex items-center gap-3 flex-wrap">
-                            <Badge
-                              variant={isPastVisit(visit) ? "secondary" : "default"}
-                              className="flex items-center gap-1"
-                            >
-                              <Calendar className="w-3 h-3" />
-                              {formatDate(visit.date)}
-                            </Badge>
-                            <Badge
-                              variant={isPastVisit(visit) ? "secondary" : "default"}
-                              className="flex items-center gap-1"
-                            >
-                              <Clock className="w-3 h-3" />
-                              {formatTime(visit.time)}
-                            </Badge>
-                            {isPastVisit(visit) && (
-                              <Badge variant="outline" className="text-xs">
-                                Past Visit
-                              </Badge>
-                            )}
-                          </div>
-
-                          <div className="flex items-start gap-2 group">
-                            <MapPin className="w-4 h-4 text-muted-foreground group-hover:text-primary mt-0.5 flex-shrink-0 transition-colors" />
-                            <button
-                              onClick={() => openLocationInMaps(visit.location)}
-                              className="text-sm text-foreground hover:text-primary hover:underline text-left transition-colors cursor-pointer flex-1"
-                              title="Click to open in Google Maps with directions"
-                            >
-                              {visit.location}
-                            </button>
-                          </div>
-
-                          {visit.locationLink && (
-                            <div className="flex items-start gap-2 group">
-                              <Link className="w-4 h-4 text-muted-foreground group-hover:text-primary mt-0.5 flex-shrink-0 transition-colors" />
-                              <a
-                                href={visit.locationLink}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-sm text-primary hover:underline text-left transition-colors cursor-pointer flex-1"
-                                title="Open location link"
-                              >
-                                {visit.locationLink.length > 50 
-                                  ? `${visit.locationLink.substring(0, 50)}...` 
-                                  : visit.locationLink}
-                              </a>
-                            </div>
-                          )}
-
-                          {visit.visitors && visit.visitors.length > 0 && (
-                            <div className="bg-primary/5 rounded-md p-2 mt-2 border border-primary/20">
-                              <div className="flex items-center gap-2 mb-2">
-                                <Users className="w-3 h-3 text-primary" />
-                                <p className="text-xs font-semibold text-primary">Assigned Visitor:</p>
-                              </div>
-                              <div className="space-y-1">
-                                {visit.visitors.map((v, idx) => (
-                                  <div key={idx} className="text-xs">
-                                    <span className="font-medium">{v.visitorName}</span>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
-                          {visit.notes && (
-                            <div className="bg-muted/50 rounded-md p-2 mt-2">
-                              <p className="text-xs text-muted-foreground mb-1">Notes:</p>
-                              <p className="text-sm">{visit.notes}</p>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="flex flex-col sm:flex-row gap-2 shrink-0">
-                          {!isPastVisit(visit) ? (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => openTransferDialog(visit)}
-                            >
-                              <ArrowRightLeft className="w-4 h-4 mr-1" />
-                              Transfer
-                            </Button>
-                          ) : null}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        <Badge
+                          variant="outline"
+                          className="h-5 px-1.5 font-mono text-[10px] font-semibold dark:border-orange-400/30 dark:text-orange-300"
+                        >
+                          No. {bookingNo}
+                        </Badge>
+                        <Badge
+                          variant={isPastVisit(visit) ? "secondary" : "default"}
+                          className="h-5 gap-1 px-1.5 text-[10px]"
+                        >
+                          <Calendar className="size-2.5" />
+                          {formatDate(visit.date)}
+                        </Badge>
+                        <Badge
+                          variant="outline"
+                          className="h-5 gap-1 px-1.5 text-[10px] dark:border-white/15"
+                        >
+                          <Clock className="size-2.5" />
+                          {formatTime(visit.time)}
+                        </Badge>
+                        {isPastVisit(visit) ? (
+                          <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
+                            Past
+                          </Badge>
+                        ) : null}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {!isPastVisit(visit) ? (
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => openRescheduleDialog(visit)}
+                            className="h-7 gap-1 px-2 text-[11px] dark:border-white/15 dark:hover:bg-white dark:hover:text-zinc-950"
+                            onClick={() => openTransferDialog(visit)}
                           >
-                            <Calendar className="w-4 h-4 mr-1" />
-                            Reschedule
+                            <ArrowRightLeft className="size-3" />
+                            Transfer
+                          </Button>
+                        ) : null}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 gap-1 px-2 text-[11px] dark:border-white/15 dark:hover:bg-white dark:hover:text-zinc-950"
+                          onClick={() => openRescheduleDialog(visit)}
+                        >
+                          <Calendar className="size-3" />
+                          Reschedule
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleDeleteVisit(visit.id)}
+                          className="size-7 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          title="Delete visit"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-1.5">
+                      <MapPin className="mt-0.5 size-3.5 shrink-0 text-muted-foreground dark:text-zinc-400" />
+                      <button
+                        type="button"
+                        onClick={() => openLocationInMaps(visit.location)}
+                        className="min-w-0 flex-1 cursor-pointer text-left text-xs leading-snug text-foreground hover:text-orange-600 hover:underline dark:text-zinc-100 dark:hover:text-orange-300"
+                        title="Open in Google Maps"
+                      >
+                        {visit.location}
+                      </button>
+                    </div>
+
+                    {visit.locationLink ? (
+                      <div className="flex items-start gap-1.5">
+                        <Link className="mt-0.5 size-3.5 shrink-0 text-muted-foreground dark:text-zinc-400" />
+                        <a
+                          href={visit.locationLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-w-0 flex-1 break-all text-xs text-orange-600 hover:underline dark:text-orange-400"
+                          title="Open location link"
+                        >
+                          {visit.locationLink.length > 72
+                            ? `${visit.locationLink.substring(0, 72)}…`
+                            : visit.locationLink}
+                        </a>
+                      </div>
+                    ) : null}
+
+                    {visit.visitors && visit.visitors.length > 0 ? (
+                      <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-orange-500/20 bg-orange-500/5 px-2 py-1.5 dark:border-orange-400/20 dark:bg-orange-400/10">
+                        <Users className="size-3 shrink-0 text-orange-600 dark:text-orange-300" />
+                        <span className="text-[10px] font-semibold uppercase tracking-wide text-orange-700 dark:text-orange-300">
+                          Visitor
+                        </span>
+                        <span className="text-xs font-medium dark:text-zinc-100">
+                          {visit.visitors.map((v) => v.visitorName).filter(Boolean).join(", ")}
+                        </span>
+                      </div>
+                    ) : null}
+
+                    {visit.notes ? (
+                      <p className="rounded-lg bg-muted/40 px-2 py-1.5 text-xs leading-snug text-muted-foreground dark:bg-white/[0.04] dark:text-zinc-300">
+                        <span className="font-medium text-foreground dark:text-zinc-200">Notes: </span>
+                        {visit.notes}
+                      </p>
+                    ) : null}
+
+                    <div className="rounded-lg border border-border/60 bg-background/80 p-2 dark:border-white/[0.08] dark:bg-[#121212]/80">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground dark:text-zinc-400">
+                          Share booking
+                        </p>
+                        <div className="flex flex-wrap gap-1">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 gap-1 px-2.5 text-[10px] dark:border-white/15 dark:hover:bg-white dark:hover:text-zinc-950 sm:h-6 sm:px-2"
+                            onClick={() => void copySurveyBooking(visit)}
+                          >
+                            {copiedVisitId === visit.id ? (
+                              <Check className="size-3 text-emerald-600" />
+                            ) : (
+                              <Copy className="size-3" />
+                            )}
+                            {copiedVisitId === visit.id ? "Copied" : "Copy"}
                           </Button>
                           <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleDeleteVisit(visit.id)}
-                            className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                            type="button"
+                            size="sm"
+                            className="h-7 gap-1 bg-[#25D366] px-2.5 text-[10px] text-white hover:bg-[#1ebe57] sm:h-6 sm:px-2"
+                            onClick={() => shareSurveyBookingWhatsApp(visit)}
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <MessageCircle className="size-3" />
+                            WhatsApp
                           </Button>
                         </div>
                       </div>
-                    </CardContent>
-                  </Card>
-                ))}
+                      <pre className="mt-1.5 hidden max-h-28 overflow-y-auto whitespace-pre-wrap break-words font-sans text-[11px] leading-snug text-foreground dark:text-zinc-300 sm:block">
+                        {buildSurveyBookingMessage(visit)}
+                      </pre>
+                    </div>
+                  </section>
+                  )
+                })}
               </div>
             )}
           </div>
@@ -1044,68 +1301,87 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
       </DialogContent>
 
       <Dialog open={!!rescheduleVisit} onOpenChange={(open) => !open && setRescheduleVisit(null)}>
-          <DialogContent className="max-w-lg">
-            <DialogHeader>
-              <DialogTitle>Reschedule Visit</DialogTitle>
-              <DialogDescription>Update visit date and time range with reason.</DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4">
+        <DialogContent
+          overlayClassName="z-[130]"
+          className="z-[140] max-w-md gap-0 overflow-hidden p-0 dark:border-white/10 dark:bg-[#141414]"
+        >
+          <DialogHeader className="space-y-0.5 border-b border-border/80 px-4 py-3 pr-12 text-left dark:border-white/10">
+            <DialogTitle className="flex items-center gap-2 text-base dark:text-zinc-50">
+              <span className="flex size-7 items-center justify-center rounded-lg bg-orange-500/15 text-orange-600 dark:bg-orange-400/15 dark:text-orange-300">
+                <Calendar className="size-3.5" />
+              </span>
+              Reschedule Visit
+            </DialogTitle>
+            <DialogDescription className="text-xs">Update date, time, and reason</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2.5 px-4 py-3">
+            <div>
+              <Label htmlFor="reschedule-reason" className={fieldLabel}>
+                Reason *
+              </Label>
+              <Textarea
+                id="reschedule-reason"
+                value={rescheduleReason}
+                onChange={(e) => setRescheduleReason(e.target.value)}
+                placeholder="Reason for rescheduling…"
+                rows={2}
+                className={fieldArea}
+              />
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <div>
-                <Label htmlFor="reschedule-reason">Reason *</Label>
-                <Textarea
-                  id="reschedule-reason"
-                  value={rescheduleReason}
-                  onChange={(e) => setRescheduleReason(e.target.value)}
-                  placeholder="Please provide reason for rescheduling..."
-                  rows={3}
-                  className="mt-1"
+                <Label htmlFor="reschedule-date" className={fieldLabel}>
+                  Date *
+                </Label>
+                <Input
+                  id="reschedule-date"
+                  type="date"
+                  value={rescheduleDate}
+                  onChange={(e) => setRescheduleDate(e.target.value)}
+                  min={new Date().toISOString().split("T")[0]}
+                  className={fieldInput}
                 />
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <Label htmlFor="reschedule-date">Date *</Label>
-                  <Input
-                    id="reschedule-date"
-                    type="date"
-                    value={rescheduleDate}
-                    onChange={(e) => setRescheduleDate(e.target.value)}
-                    min={new Date().toISOString().split("T")[0]}
-                    className="mt-1"
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="reschedule-start-time">Start *</Label>
-                  <Input
-                    id="reschedule-start-time"
-                    type="time"
-                    value={rescheduleStartTime}
-                    onChange={(e) => setRescheduleStartTime(e.target.value)}
-                    className="mt-1"
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="reschedule-end-time">End *</Label>
-                  <Input
-                    id="reschedule-end-time"
-                    type="time"
-                    value={rescheduleEndTime}
-                    onChange={(e) => setRescheduleEndTime(e.target.value)}
-                    className="mt-1"
-                  />
-                </div>
+              <div>
+                <Label htmlFor="reschedule-start-time" className={fieldLabel}>
+                  Start *
+                </Label>
+                <Input
+                  id="reschedule-start-time"
+                  type="time"
+                  value={rescheduleStartTime}
+                  onChange={(e) => setRescheduleStartTime(e.target.value)}
+                  className={fieldInput}
+                />
               </div>
-              <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={() => setRescheduleVisit(null)}>
-                  Cancel
-                </Button>
-                <Button onClick={handleRescheduleVisit} className="bg-purple-600 hover:bg-purple-700">
-                  <Calendar className="w-4 h-4 mr-2" />
-                  Reschedule Visit
-                </Button>
+              <div>
+                <Label htmlFor="reschedule-end-time" className={fieldLabel}>
+                  End *
+                </Label>
+                <Input
+                  id="reschedule-end-time"
+                  type="time"
+                  value={rescheduleEndTime}
+                  onChange={(e) => setRescheduleEndTime(e.target.value)}
+                  className={fieldInput}
+                />
               </div>
             </div>
-          </DialogContent>
-        </Dialog>
+            <div className="flex justify-end gap-1.5 pt-1">
+              <Button variant="outline" className={outlineBtn} onClick={() => setRescheduleVisit(null)}>
+                Cancel
+              </Button>
+              <Button
+                onClick={handleRescheduleVisit}
+                className="h-8 gap-1.5 bg-gradient-to-r from-orange-500 to-amber-500 text-xs text-white hover:from-orange-600 hover:to-amber-600"
+              >
+                <Calendar className="size-3.5" />
+                Reschedule
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={!!transferVisit}
@@ -1117,33 +1393,43 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
           }
         }}
       >
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Transfer Visit</DialogTitle>
-            <DialogDescription>
-              Move this visit to another visitor. Only users with Visitor access in Admin are listed.
+        <DialogContent
+          overlayClassName="z-[130]"
+          className="z-[140] max-w-md gap-0 overflow-hidden p-0 dark:border-white/10 dark:bg-[#141414]"
+        >
+          <DialogHeader className="space-y-0.5 border-b border-border/80 px-4 py-3 pr-12 text-left dark:border-white/10">
+            <DialogTitle className="flex items-center gap-2 text-base dark:text-zinc-50">
+              <span className="flex size-7 items-center justify-center rounded-lg bg-sky-500/15 text-sky-600 dark:bg-sky-400/15 dark:text-sky-300">
+                <ArrowRightLeft className="size-3.5" />
+              </span>
+              Transfer Visit
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Move this visit to another visitor with Visitor access
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
+          <div className="space-y-2.5 px-4 py-3">
             {transferVisit ? (
-              <div className="rounded-md border bg-muted/30 p-3 text-sm space-y-1">
+              <div className="space-y-0.5 rounded-lg border border-border/70 bg-muted/20 px-2.5 py-2 text-xs dark:border-white/[0.08] dark:bg-white/[0.03]">
                 <p>
                   <span className="text-muted-foreground">Visit: </span>
-                  <span className="font-medium">
+                  <span className="font-medium dark:text-zinc-100">
                     {formatDate(transferVisit.date)} · {formatTime(transferVisit.time)}
                   </span>
                 </p>
                 {transferVisit.visitors?.[0]?.visitorName ? (
                   <p>
-                    <span className="text-muted-foreground">Current visitor: </span>
-                    <span className="font-medium">{transferVisit.visitors[0].visitorName}</span>
+                    <span className="text-muted-foreground">Current: </span>
+                    <span className="font-medium dark:text-zinc-100">
+                      {transferVisit.visitors[0].visitorName}
+                    </span>
                   </p>
                 ) : null}
               </div>
             ) : null}
             {visits.filter((v) => !isPastVisit(v)).length > 1 ? (
               <div>
-                <Label>Which visit to transfer *</Label>
+                <Label className={fieldLabel}>Which visit *</Label>
                 <Select
                   value={transferVisit?.id || ""}
                   onValueChange={(id) => {
@@ -1151,7 +1437,7 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
                     if (visit) openTransferDialog(visit, transferVisitorId || selectedVisitorId || undefined)
                   }}
                 >
-                  <SelectTrigger className="mt-1">
+                  <SelectTrigger className={cn(fieldInput, "mt-0 w-full")}>
                     <SelectValue placeholder="Select scheduled visit" />
                   </SelectTrigger>
                   <SelectContent>
@@ -1168,13 +1454,13 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
               </div>
             ) : null}
             <div>
-              <Label>Transfer to visitor *</Label>
+              <Label className={fieldLabel}>Transfer to *</Label>
               <Select
                 value={transferVisitorId}
                 onValueChange={setTransferVisitorId}
                 disabled={isLoadingVisitors}
               >
-                <SelectTrigger className="mt-1">
+                <SelectTrigger className={cn(fieldInput, "w-full")}>
                   <SelectValue placeholder="Select visitor" />
                 </SelectTrigger>
                 <SelectContent>
@@ -1190,19 +1476,22 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
               </Select>
             </div>
             <div>
-              <Label htmlFor="transfer-reason">Reason (optional)</Label>
+              <Label htmlFor="transfer-reason" className={fieldLabel}>
+                Reason (optional)
+              </Label>
               <Textarea
                 id="transfer-reason"
                 value={transferReason}
                 onChange={(e) => setTransferReason(e.target.value)}
                 placeholder="Why is this visit being transferred?"
                 rows={2}
-                className="mt-1"
+                className={fieldArea}
               />
             </div>
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-1.5 pt-1">
               <Button
                 variant="outline"
+                className={outlineBtn}
                 onClick={() => {
                   setTransferVisit(null)
                   setTransferVisitorId("")
@@ -1211,9 +1500,13 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
               >
                 Cancel
               </Button>
-              <Button onClick={handleTransferVisit} disabled={isTransferring}>
-                <ArrowRightLeft className="w-4 h-4 mr-2" />
-                {isTransferring ? "Transferring..." : "Transfer Visit"}
+              <Button
+                onClick={handleTransferVisit}
+                disabled={isTransferring}
+                className="h-8 gap-1.5 bg-gradient-to-r from-orange-500 to-amber-500 text-xs text-white hover:from-orange-600 hover:to-amber-600"
+              >
+                <ArrowRightLeft className="size-3.5" />
+                {isTransferring ? "Transferring…" : "Transfer"}
               </Button>
             </div>
           </div>

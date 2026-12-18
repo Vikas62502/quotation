@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -47,6 +46,23 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { cn } from "@/lib/utils"
+
+const sysControl =
+  "h-7 w-full min-w-[4.5rem] border-sky-200/70 bg-white px-2 text-[11px] shadow-none focus-visible:ring-sky-400/40"
+const sysTableWrap =
+  "overflow-hidden rounded-lg border border-sky-200/70 bg-white shadow-sm [&_[data-slot=table-container]]:rounded-none"
+const sysTableHead =
+  "border-sky-100/80 bg-gradient-to-r from-sky-50/95 to-cyan-50/55 hover:bg-sky-50/95 [&_th]:!h-7 [&_th]:!px-2 [&_th]:!py-1 [&_th]:!text-[10px] [&_th]:!font-bold [&_th]:!uppercase [&_th]:!tracking-wide [&_th]:!text-sky-900/70"
+const sysTableBody =
+  "[&_td]:!px-2 [&_td]:!py-1 [&_tr]:border-sky-100/50 [&_tr]:hover:bg-sky-50/40"
+const sysAddBtn =
+  "h-7 gap-1 border-sky-200/80 bg-sky-50/80 px-2 text-[10px] font-semibold text-sky-900 hover:bg-sky-100"
+const sysGhostBtn =
+  "h-7 gap-1 px-2 text-[10px] font-semibold text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+const sysDeleteBtn = "h-7 w-7 text-rose-500 hover:bg-rose-50 hover:text-rose-700"
+const sysOutlineBtn =
+  "h-7 gap-1 border-sky-200/80 px-2 text-[10px] font-semibold text-sky-900 hover:bg-sky-50"
 
 type TableKey = "dcr" | "nonDcr" | "both"
 
@@ -418,11 +434,20 @@ export function AdminPricingTablesManagement() {
           : "Save"
 
   if (isLoading && !draft) {
-    return <div className="text-center py-8 text-sm text-muted-foreground">Loading pricing tables…</div>
+    return (
+      <div className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-sky-200 bg-sky-50/40 py-8 text-sm text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" />
+        Loading pricing tables…
+      </div>
+    )
   }
 
   if (!draft) {
-    return <div className="text-center py-8 text-sm text-muted-foreground">No pricing data available.</div>
+    return (
+      <div className="rounded-xl border border-dashed border-sky-200 bg-sky-50/40 py-8 text-center text-sm text-muted-foreground">
+        No pricing data available.
+      </div>
+    )
   }
 
   const renderSystemCategorySection = (
@@ -430,72 +455,78 @@ export function AdminPricingTablesManagement() {
     categories: string[],
     rows: SystemPricing[],
   ) => (
-    <div className="space-y-4">
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={() => requestAddCategory(table)}>
-          <FolderPlus className="w-4 h-4 mr-1" />
+    <div className="space-y-2">
+      <div className="flex flex-wrap justify-end gap-1">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className={sysAddBtn}
+          onClick={() => requestAddCategory(table)}
+        >
+          <FolderPlus className="size-3" />
           Add category
         </Button>
       </div>
       {categories.length === 0 ? (
-        <p className="text-sm text-muted-foreground text-center py-6">
-          No categories yet. Add a category, then add products inside it.
+        <p className="py-4 text-center text-[11px] text-muted-foreground">
+          No categories yet — add one, then add products.
         </p>
       ) : null}
       {categories.map((category) => (
-        <div key={`${table}-${category}`} className="space-y-2">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <Label className="text-sm font-semibold">{category}</Label>
-            <div className="flex flex-wrap gap-2">
+        <div key={`${table}-${category}`} className="space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <Label className="text-[12px] font-semibold text-sky-950">{category}</Label>
+            <div className="flex flex-wrap gap-1">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-8"
+                className={sysAddBtn}
                 onClick={() => requestAddProduct(table, category)}
               >
-                <PackagePlus className="w-3.5 h-3.5 mr-1" />
+                <PackagePlus className="size-3" />
                 Add product
               </Button>
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-8 text-destructive"
+                className={sysGhostBtn}
                 onClick={() => requestDeleteCategory(table, category)}
               >
-                <Trash2 className="w-3.5 h-3.5 mr-1" />
-                Delete category
+                <Trash2 className="size-3" />
+                Delete
               </Button>
             </div>
           </div>
-          <div className="rounded-md border overflow-x-auto">
+          <div className={cn("overflow-x-auto", sysTableWrap)}>
             <Table>
               <TableHeader>
-                <TableRow>
+                <TableRow className={sysTableHead}>
                   <TableHead>System</TableHead>
                   <TableHead>Phase</TableHead>
                   <TableHead>Inverter</TableHead>
                   <TableHead>Panel type</TableHead>
-                  <TableHead className="w-36">Price</TableHead>
-                  <TableHead className="w-12" />
+                  <TableHead className="w-28">Price</TableHead>
+                  <TableHead className="w-10 text-right">Action</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody className={sysTableBody}>
                 {rows.map((row, index) => {
                   if (row.panelType !== category) return null
                   return (
                     <TableRow key={`${table}-${category}-${index}`}>
                       <TableCell>
                         <Input
-                          className="h-8 w-24"
+                          className={sysControl}
                           value={row.systemSize}
                           onChange={(e) => updateSystemRow(table, index, { systemSize: e.target.value })}
                         />
                       </TableCell>
                       <TableCell>
                         <Input
-                          className="h-8 w-28"
+                          className={sysControl}
                           value={row.phase}
                           onChange={(e) =>
                             updateSystemRow(table, index, {
@@ -506,36 +537,37 @@ export function AdminPricingTablesManagement() {
                       </TableCell>
                       <TableCell>
                         <Input
-                          className="h-8 w-28"
+                          className={sysControl}
                           value={row.inverterSize}
                           onChange={(e) => updateSystemRow(table, index, { inverterSize: e.target.value })}
                         />
                       </TableCell>
                       <TableCell>
                         <Input
-                          className="h-8 w-40"
+                          className={sysControl}
                           value={row.panelType}
                           onChange={(e) => updateSystemRow(table, index, { panelType: e.target.value })}
                         />
                       </TableCell>
                       <TableCell>
                         <Input
-                          className="h-8"
+                          className={sysControl}
                           value={String(row.price ?? "")}
                           onChange={(e) =>
                             updateSystemRow(table, index, { price: parsePriceInput(e.target.value) })
                           }
                         />
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="text-right">
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="h-8 w-8 text-destructive"
+                          className={sysDeleteBtn}
                           onClick={() => requestDeleteProduct(table, index)}
+                          title="Delete row"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="size-3.5" />
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -543,8 +575,8 @@ export function AdminPricingTablesManagement() {
                 })}
                 {rows.every((r) => r.panelType !== category) ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center text-xs text-muted-foreground py-4">
-                      No products in this category. Click Add product.
+                    <TableCell colSpan={6} className="py-3 text-center text-[11px] text-muted-foreground">
+                      No products — click Add product.
                     </TableCell>
                   </TableRow>
                 ) : null}
@@ -557,30 +589,27 @@ export function AdminPricingTablesManagement() {
   )
 
   return (
-    <Card className="gap-0 overflow-hidden rounded-xl border-sky-200/80 bg-white py-0 shadow-sm">
-      <div className="h-1.5 w-full bg-gradient-to-r from-sky-400 via-cyan-400 to-teal-400" />
-      <CardHeader className="space-y-2 border-b border-sky-100/80 p-3 sm:px-4 sm:py-2.5">
-        <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex min-w-0 items-start gap-2.5">
-            <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-cyan-600 text-white shadow-sm">
-              <Table2 className="size-4" />
-            </span>
-            <div className="min-w-0 space-y-0.5">
-              <CardTitle className="text-base text-sky-950 sm:text-lg">Pricing tables</CardTitle>
-              <CardDescription className="text-[11px] leading-snug">
-                Categories & products · Save persists DCR / Non-DCR / BOTH
-              </CardDescription>
-              <p className="text-[10px] text-muted-foreground">
-                Validity {DCR_PRICING_EFFECTIVE_FROM} → {DCR_PRICING_VALID_TILL}
-              </p>
-            </div>
+    <div className="space-y-1.5">
+      <div className="overflow-hidden rounded-xl border border-sky-200/80 bg-white shadow-sm">
+        <div className="h-1 w-full bg-gradient-to-r from-sky-400 via-cyan-400 to-teal-400" />
+        <div className="flex flex-wrap items-center gap-2 border-b border-sky-100/80 bg-gradient-to-r from-sky-50/50 via-white to-cyan-50/30 px-2.5 py-1.5">
+          <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-sky-500 to-cyan-600 text-white shadow-sm">
+            <Table2 className="size-3.5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[13px] font-semibold leading-tight tracking-tight text-sky-950">
+              Pricing tables
+            </h2>
+            <p className="text-[10px] leading-tight text-sky-900/60">
+              DCR / Non-DCR / BOTH · {DCR_PRICING_EFFECTIVE_FROM} → {DCR_PRICING_VALID_TILL}
+            </p>
           </div>
-          <div className="flex flex-wrap gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1 shrink-0">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button type="button" variant="outline" size="sm" className="h-8 gap-1 border-sky-200 px-2 text-[11px] text-sky-900">
-                  <Eye className="size-3.5" />
-                  View pricing
+                <Button type="button" variant="outline" size="sm" className={sysOutlineBtn}>
+                  <Eye className="size-3" />
+                  View
                   <ChevronDown className="size-3 opacity-70" />
                 </Button>
               </DropdownMenuTrigger>
@@ -602,14 +631,14 @@ export function AdminPricingTablesManagement() {
                   variant="outline"
                   size="sm"
                   disabled={isDownloading}
-                  className="h-8 gap-1 border-sky-200 px-2 text-[11px] text-sky-900"
+                  className={sysOutlineBtn}
                 >
                   {isDownloading ? (
-                    <Loader2 className="size-3.5 animate-spin" />
+                    <Loader2 className="size-3 animate-spin" />
                   ) : (
-                    <Download className="size-3.5" />
+                    <Download className="size-3" />
                   )}
-                  Preview PDF
+                  PDF
                   <ChevronDown className="size-3 opacity-70" />
                 </Button>
               </DropdownMenuTrigger>
@@ -651,193 +680,223 @@ export function AdminPricingTablesManagement() {
               type="button"
               variant="outline"
               size="sm"
-              className="h-8 border-sky-200 px-2.5 text-[11px] text-sky-900"
+              className={sysOutlineBtn}
               onClick={handleReload}
             >
               Reload
             </Button>
-            <Button type="button" size="sm" className="h-8 gap-1 px-2.5 text-[11px]" onClick={requestSave} disabled={isSaving}>
-              {isSaving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
-              Save
+            <Button
+              type="button"
+              size="sm"
+              className="h-7 gap-1 bg-gradient-to-r from-orange-500 to-amber-500 px-2.5 text-[11px] font-semibold text-white shadow-sm hover:from-orange-600 hover:to-amber-600"
+              onClick={requestSave}
+              disabled={isSaving}
+            >
+              {isSaving ? <Loader2 className="size-3 animate-spin" /> : <Save className="size-3" />}
+              {isSaving ? "Saving…" : "Save"}
             </Button>
           </div>
         </div>
+
         {message ? (
-          <p
-            className={
+          <div
+            className={cn(
+              "border-b px-2.5 py-1 text-[11px]",
               message.type === "success"
-                ? "rounded-md border border-emerald-100 bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-800"
-                : "rounded-md border border-destructive/20 bg-destructive/5 px-2.5 py-1.5 text-xs text-destructive"
-            }
+                ? "border-emerald-100 bg-emerald-50/80 text-emerald-900"
+                : "border-rose-100 bg-rose-50/80 text-rose-900",
+            )}
           >
             {message.text}
-          </p>
+          </div>
         ) : null}
-      </CardHeader>
-      <CardContent className="p-3 sm:px-4 sm:pb-3">
-        <Tabs defaultValue="dcr" className="space-y-2">
-          <TabsList className="h-8 rounded-lg border border-sky-100 bg-sky-50/50 p-0.5">
-            <TabsTrigger value="dcr" className="h-7 px-2.5 text-[11px]">
-              DCR ({draft.dcr?.length ?? 0})
-            </TabsTrigger>
-            <TabsTrigger value="non-dcr" className="h-7 px-2.5 text-[11px]">
-              Non-DCR ({draft.nonDcr?.length ?? 0})
-            </TabsTrigger>
-            <TabsTrigger value="both" className="h-7 px-2.5 text-[11px]">
-              BOTH ({draft.both?.length ?? 0})
-            </TabsTrigger>
-          </TabsList>
 
-          <TabsContent value="dcr" className="space-y-4">
-            {renderSystemCategorySection("dcr", dcrCategories, draft.dcr ?? [])}
-          </TabsContent>
+        <Tabs defaultValue="dcr" className="gap-0">
+          <div className="border-b border-sky-100/70 bg-sky-50/30 px-1.5 py-1">
+            <TabsList className="flex h-auto w-full flex-wrap justify-start gap-0.5 rounded-lg bg-transparent p-0">
+              <TabsTrigger
+                value="dcr"
+                className="h-6 rounded-md px-2 text-[10px] font-semibold text-sky-800/75 data-[state=active]:bg-sky-600 data-[state=active]:text-white data-[state=active]:shadow-sm"
+              >
+                DCR ({draft.dcr?.length ?? 0})
+              </TabsTrigger>
+              <TabsTrigger
+                value="non-dcr"
+                className="h-6 rounded-md px-2 text-[10px] font-semibold text-sky-800/75 data-[state=active]:bg-sky-600 data-[state=active]:text-white data-[state=active]:shadow-sm"
+              >
+                Non-DCR ({draft.nonDcr?.length ?? 0})
+              </TabsTrigger>
+              <TabsTrigger
+                value="both"
+                className="h-6 rounded-md px-2 text-[10px] font-semibold text-sky-800/75 data-[state=active]:bg-sky-600 data-[state=active]:text-white data-[state=active]:shadow-sm"
+              >
+                BOTH ({draft.both?.length ?? 0})
+              </TabsTrigger>
+            </TabsList>
+          </div>
 
-          <TabsContent value="non-dcr" className="space-y-4">
-            {renderSystemCategorySection("nonDcr", nonDcrCategories, draft.nonDcr ?? [])}
-          </TabsContent>
+          <div className="p-2">
+            <TabsContent value="dcr" className="mt-0">
+              {renderSystemCategorySection("dcr", dcrCategories, draft.dcr ?? [])}
+            </TabsContent>
 
-          <TabsContent value="both" className="space-y-4">
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => requestAddCategory("both")}>
-                <FolderPlus className="w-4 h-4 mr-1" />
-                Add category
-              </Button>
-            </div>
-            {bothCategories.length === 0 ? (
-              <p className="text-sm text-muted-foreground text-center py-6">
-                No categories yet. Add a category, then add products inside it.
-              </p>
-            ) : null}
-            {bothCategories.map((category) => (
-              <div key={`both-${category}`} className="space-y-2">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <Label className="text-sm font-semibold">{category}</Label>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-8"
-                      onClick={() => requestAddProduct("both", category)}
-                    >
-                      <PackagePlus className="w-3.5 h-3.5 mr-1" />
-                      Add product
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-8 text-destructive"
-                      onClick={() => requestDeleteCategory("both", category)}
-                    >
-                      <Trash2 className="w-3.5 h-3.5 mr-1" />
-                      Delete category
-                    </Button>
+            <TabsContent value="non-dcr" className="mt-0">
+              {renderSystemCategorySection("nonDcr", nonDcrCategories, draft.nonDcr ?? [])}
+            </TabsContent>
+
+            <TabsContent value="both" className="mt-0 space-y-2">
+              <div className="flex flex-wrap justify-end gap-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className={sysAddBtn}
+                  onClick={() => requestAddCategory("both")}
+                >
+                  <FolderPlus className="size-3" />
+                  Add category
+                </Button>
+              </div>
+              {bothCategories.length === 0 ? (
+                <p className="py-4 text-center text-[11px] text-muted-foreground">
+                  No categories yet — add one, then add products.
+                </p>
+              ) : null}
+              {bothCategories.map((category) => (
+                <div key={`both-${category}`} className="space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <Label className="text-[12px] font-semibold text-sky-950">{category}</Label>
+                    <div className="flex flex-wrap gap-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className={sysAddBtn}
+                        onClick={() => requestAddProduct("both", category)}
+                      >
+                        <PackagePlus className="size-3" />
+                        Add product
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className={sysGhostBtn}
+                        onClick={() => requestDeleteCategory("both", category)}
+                      >
+                        <Trash2 className="size-3" />
+                        Delete
+                      </Button>
+                    </div>
                   </div>
-                </div>
-                <div className="rounded-md border overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>System</TableHead>
-                        <TableHead>Phase</TableHead>
-                        <TableHead>Inverter</TableHead>
-                        <TableHead>DCR kW</TableHead>
-                        <TableHead>Non-DCR kW</TableHead>
-                        <TableHead>Panel type</TableHead>
-                        <TableHead className="w-36">Price</TableHead>
-                        <TableHead className="w-12" />
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {(draft.both ?? []).map((row, index) => {
-                        if (row.panelType !== category) return null
-                        return (
-                          <TableRow key={`both-${category}-${index}`}>
-                            <TableCell>
-                              <Input
-                                className="h-8 w-24"
-                                value={row.systemSize}
-                                onChange={(e) => updateBothRow(index, { systemSize: e.target.value })}
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <Input
-                                className="h-8 w-28"
-                                value={row.phase}
-                                onChange={(e) =>
-                                  updateBothRow(index, {
-                                    phase: e.target.value as BothSystemPricing["phase"],
-                                  })
-                                }
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <Input
-                                className="h-8 w-28"
-                                value={row.inverterSize}
-                                onChange={(e) => updateBothRow(index, { inverterSize: e.target.value })}
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <Input
-                                className="h-8 w-24"
-                                value={row.dcrCapacity}
-                                onChange={(e) => updateBothRow(index, { dcrCapacity: e.target.value })}
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <Input
-                                className="h-8 w-24"
-                                value={row.nonDcrCapacity}
-                                onChange={(e) => updateBothRow(index, { nonDcrCapacity: e.target.value })}
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <Input
-                                className="h-8 w-36"
-                                value={row.panelType}
-                                onChange={(e) => updateBothRow(index, { panelType: e.target.value })}
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <Input
-                                className="h-8"
-                                value={String(row.price ?? "")}
-                                onChange={(e) =>
-                                  updateBothRow(index, { price: parsePriceInput(e.target.value) })
-                                }
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 text-destructive"
-                                onClick={() => requestDeleteProduct("both", index)}
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </Button>
+                  <div className={cn("overflow-x-auto", sysTableWrap)}>
+                    <Table>
+                      <TableHeader>
+                        <TableRow className={sysTableHead}>
+                          <TableHead>System</TableHead>
+                          <TableHead>Phase</TableHead>
+                          <TableHead>Inverter</TableHead>
+                          <TableHead>DCR kW</TableHead>
+                          <TableHead>Non-DCR kW</TableHead>
+                          <TableHead>Panel type</TableHead>
+                          <TableHead className="w-28">Price</TableHead>
+                          <TableHead className="w-10 text-right">Action</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody className={sysTableBody}>
+                        {(draft.both ?? []).map((row, index) => {
+                          if (row.panelType !== category) return null
+                          return (
+                            <TableRow key={`both-${category}-${index}`}>
+                              <TableCell>
+                                <Input
+                                  className={sysControl}
+                                  value={row.systemSize}
+                                  onChange={(e) => updateBothRow(index, { systemSize: e.target.value })}
+                                />
+                              </TableCell>
+                              <TableCell>
+                                <Input
+                                  className={sysControl}
+                                  value={row.phase}
+                                  onChange={(e) =>
+                                    updateBothRow(index, {
+                                      phase: e.target.value as BothSystemPricing["phase"],
+                                    })
+                                  }
+                                />
+                              </TableCell>
+                              <TableCell>
+                                <Input
+                                  className={sysControl}
+                                  value={row.inverterSize}
+                                  onChange={(e) => updateBothRow(index, { inverterSize: e.target.value })}
+                                />
+                              </TableCell>
+                              <TableCell>
+                                <Input
+                                  className={sysControl}
+                                  value={row.dcrCapacity}
+                                  onChange={(e) => updateBothRow(index, { dcrCapacity: e.target.value })}
+                                />
+                              </TableCell>
+                              <TableCell>
+                                <Input
+                                  className={sysControl}
+                                  value={row.nonDcrCapacity}
+                                  onChange={(e) => updateBothRow(index, { nonDcrCapacity: e.target.value })}
+                                />
+                              </TableCell>
+                              <TableCell>
+                                <Input
+                                  className={sysControl}
+                                  value={row.panelType}
+                                  onChange={(e) => updateBothRow(index, { panelType: e.target.value })}
+                                />
+                              </TableCell>
+                              <TableCell>
+                                <Input
+                                  className={sysControl}
+                                  value={String(row.price ?? "")}
+                                  onChange={(e) =>
+                                    updateBothRow(index, { price: parsePriceInput(e.target.value) })
+                                  }
+                                />
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className={sysDeleteBtn}
+                                  onClick={() => requestDeleteProduct("both", index)}
+                                  title="Delete row"
+                                >
+                                  <Trash2 className="size-3.5" />
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          )
+                        })}
+                        {(draft.both ?? []).every((r) => r.panelType !== category) ? (
+                          <TableRow>
+                            <TableCell
+                              colSpan={8}
+                              className="py-3 text-center text-[11px] text-muted-foreground"
+                            >
+                              No products — click Add product.
                             </TableCell>
                           </TableRow>
-                        )
-                      })}
-                      {(draft.both ?? []).every((r) => r.panelType !== category) ? (
-                        <TableRow>
-                          <TableCell colSpan={8} className="text-center text-xs text-muted-foreground py-4">
-                            No products in this category. Click Add product.
-                          </TableCell>
-                        </TableRow>
-                      ) : null}
-                    </TableBody>
-                  </Table>
+                        ) : null}
+                      </TableBody>
+                    </Table>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </TabsContent>
+              ))}
+            </TabsContent>
+          </div>
         </Tabs>
-      </CardContent>
+      </div>
 
       <AlertDialog
         open={Boolean(pending)}
@@ -902,6 +961,6 @@ export function AdminPricingTablesManagement() {
           bothRows={draft.both}
         />
       ) : null}
-    </Card>
+    </div>
   )
 }

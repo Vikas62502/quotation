@@ -7,13 +7,6 @@ import { summarizeQuotationPayment } from "@/lib/dealer-payment-summary"
 import { getQuotationApprovalDate } from "@/lib/quotation-approval-date"
 import { getQuotationSystemKw, formatOverviewKw } from "@/lib/quotation-system-kw"
 import { mergeQuotationProductSources } from "@/lib/merge-quotation-products"
-import {
-  deriveMeteringWorkflowStageFromFields,
-  getInstallationWorkflowStatus,
-  isAlreadyInMeteringPipeline,
-  isInstallationCompleteForMetering,
-  isInstallationPartialApproved,
-} from "@/lib/operational-install-queue"
 import type { AdminVisitReportRow } from "@/lib/visit-report"
 import { buildBankingRows } from "@/lib/admin-banking"
 import { getConfirmationStage } from "@/lib/final-confirmation-ui"
@@ -81,7 +74,7 @@ export function FyPicker({ value, onChange }: { value: number; onChange?: (fySta
       <SelectTrigger
         size="sm"
         aria-label="Financial year"
-        className="h-7 w-auto min-w-0 shrink-0 gap-1 bg-white px-2 text-[11px] font-semibold"
+        className="h-7 w-auto min-w-0 shrink-0 gap-1 bg-white px-2 text-[11px] font-semibold dark:border-white/10 dark:bg-[#1a1a1a]"
       >
         <SelectValue />
       </SelectTrigger>
@@ -107,6 +100,7 @@ export function AdminAccountsMonthlyPanel({
   onFyChange,
   loading,
   className,
+  tableMaxClassName = "max-h-[28rem]",
 }: {
   /** Unique-customer approved quotations. */
   approvedQuotations: Quotation[]
@@ -114,6 +108,8 @@ export function AdminAccountsMonthlyPanel({
   onFyChange?: (fyStart: number) => void
   loading?: boolean
   className?: string
+  /** Scroll area height for the month table (e.g. max-h-56). */
+  tableMaxClassName?: string
 }) {
   const { rows, totals } = useMemo(() => {
     const byMonth = new Map<string, MonthRow>()
@@ -161,16 +157,22 @@ export function AdminAccountsMonthlyPanel({
   }, [approvedQuotations, fyStart])
 
   return (
-    <Card className={cn("min-w-0 gap-0 overflow-hidden border-emerald-200/70 bg-gradient-to-b from-white to-emerald-50/30 py-0", className)}>
-      <div className="h-1.5 w-full bg-gradient-to-r from-emerald-400 via-teal-400 to-sky-400" />
-      <CardHeader className="space-y-2 pb-2 pt-3">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-emerald-600 text-white shadow-md shadow-emerald-300/50">
-            <Wallet className="h-4 w-4" />
+    <Card
+      className={cn(
+        "min-w-0 gap-0 overflow-hidden border-emerald-200/70 bg-gradient-to-b from-white to-emerald-50/30 py-0",
+        "dark:border-white/[0.08] dark:bg-[#141414] dark:bg-none",
+        className,
+      )}
+    >
+      <div className="h-1 w-full bg-gradient-to-r from-emerald-400 via-teal-400 to-sky-400 dark:from-emerald-500/70 dark:via-teal-500/40 dark:to-transparent" />
+      <CardHeader className="space-y-2 px-3 pb-2 pt-2.5 sm:px-3.5">
+        <div className="flex items-center gap-2">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-400 to-emerald-600 text-white shadow-md shadow-emerald-300/50 dark:bg-emerald-500/20 dark:shadow-none dark:ring-1 dark:ring-emerald-400/30">
+            <Wallet className="h-3.5 w-3.5 dark:text-emerald-200" />
           </div>
           <div className="min-w-0">
-            <CardTitle className="text-base">Accounts · Month wise</CardTitle>
-            <p className="text-[11px] text-muted-foreground">{fyLabel(fyStart)} · Apr – Mar</p>
+            <CardTitle className="text-sm dark:text-zinc-50">Accounts · Month wise</CardTitle>
+            <p className="text-[10px] text-muted-foreground">{fyLabel(fyStart)} · Apr – Mar</p>
           </div>
           <div className="ml-auto shrink-0">
             <FyPicker value={fyStart} onChange={onFyChange} />
@@ -187,17 +189,22 @@ export function AdminAccountsMonthlyPanel({
         {loading && totals.count === 0 ? (
           <div className="space-y-2" aria-busy="true">
             {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="h-8 animate-pulse rounded-lg bg-emerald-50" />
+              <div key={i} className="h-8 animate-pulse rounded-lg bg-emerald-50 dark:bg-white/5" />
             ))}
           </div>
         ) : rows.length === 0 ? (
-          <p className="rounded-lg border border-dashed py-6 text-center text-sm text-muted-foreground">
+          <p className="rounded-lg border border-dashed py-6 text-center text-sm text-muted-foreground dark:border-white/10">
             No approved quotations yet.
           </p>
         ) : (
-          <div className="min-h-0 max-h-[28rem] flex-1 overflow-auto rounded-xl border border-emerald-100 bg-white/80">
-            <table className="h-full w-full text-[12px]">
-              <thead className="sticky top-0 z-10 bg-emerald-50 text-[11px] uppercase tracking-wide text-emerald-900/80">
+          <div
+            className={cn(
+              "min-h-0 flex-1 overflow-auto rounded-xl border border-emerald-100 bg-white/80 dark:border-white/[0.08] dark:bg-[#101010]",
+              tableMaxClassName,
+            )}
+          >
+            <table className="w-full text-[12px]">
+              <thead className="sticky top-0 z-10 bg-emerald-50 text-[10px] uppercase tracking-[0.08em] text-emerald-900/80 dark:bg-[#1a1a1a] dark:text-zinc-400">
                 <tr>
                   <th className="px-3 py-1.5 text-left font-semibold">Month</th>
                   <th className="px-2 py-1.5 text-right font-semibold">Files</th>
@@ -209,16 +216,24 @@ export function AdminAccountsMonthlyPanel({
               </thead>
               <tbody className="tabular-nums">
                 {rows.map((r, i) => (
-                  <tr key={r.key} className={cn("border-t border-emerald-50", i % 2 === 1 && "bg-emerald-50/30")}>
+                  <tr
+                    key={r.key}
+                    className={cn(
+                      "border-t border-emerald-50 dark:border-white/[0.05]",
+                      i % 2 === 1 && "bg-emerald-50/30 dark:bg-white/[0.02]",
+                    )}
+                  >
                     <td className="whitespace-nowrap px-2.5 py-1.5 font-semibold text-foreground">{r.label}</td>
                     <td className="px-2 py-1.5 text-right">{r.count}</td>
-                    <td className="px-2 py-1.5 text-right text-amber-700">{formatOverviewKw(r.kw)}</td>
+                    <td className="px-2 py-1.5 text-right text-amber-700 dark:text-amber-300">{formatOverviewKw(r.kw)}</td>
                     <td className="px-2 py-1.5 text-right" title={inr(r.subtotal)}>{inrCompact(r.subtotal)}</td>
-                    <td className="px-2 py-1.5 text-right font-medium text-emerald-700" title={inr(r.received)}>{inrCompact(r.received)}</td>
+                    <td className="px-2 py-1.5 text-right font-medium text-emerald-700 dark:text-emerald-300" title={inr(r.received)}>{inrCompact(r.received)}</td>
                     <td
                       className={cn(
                         "px-3 py-1.5 text-right font-medium",
-                        r.remaining > 0 ? "text-rose-600" : "text-emerald-700",
+                        r.remaining > 0
+                          ? "text-rose-600 dark:text-rose-300"
+                          : "text-emerald-700 dark:text-emerald-300",
                       )}
                       title={inr(r.remaining)}
                     >
@@ -227,14 +242,14 @@ export function AdminAccountsMonthlyPanel({
                   </tr>
                 ))}
               </tbody>
-              <tfoot className="sticky bottom-0 bg-emerald-50 font-semibold tabular-nums">
-                <tr className="border-t border-emerald-200">
+              <tfoot className="sticky bottom-0 bg-emerald-50 font-semibold tabular-nums dark:bg-[#1a1a1a]">
+                <tr className="border-t border-emerald-200 dark:border-white/10">
                   <td className="px-3 py-1.5">Total</td>
                   <td className="px-2 py-1.5 text-right">{totals.count}</td>
-                  <td className="px-2 py-1.5 text-right text-amber-700">{formatOverviewKw(totals.kw)}</td>
+                  <td className="px-2 py-1.5 text-right text-amber-700 dark:text-amber-300">{formatOverviewKw(totals.kw)}</td>
                   <td className="px-2 py-1.5 text-right">{inrCompact(totals.subtotal)}</td>
-                  <td className="px-2 py-1.5 text-right text-emerald-700">{inrCompact(totals.received)}</td>
-                  <td className="px-3 py-1.5 text-right text-rose-600">{inrCompact(totals.remaining)}</td>
+                  <td className="px-2 py-1.5 text-right text-emerald-700 dark:text-emerald-300">{inrCompact(totals.received)}</td>
+                  <td className="px-3 py-1.5 text-right text-rose-600 dark:text-rose-300">{inrCompact(totals.remaining)}</td>
                 </tr>
               </tfoot>
             </table>
@@ -246,11 +261,16 @@ export function AdminAccountsMonthlyPanel({
 }
 
 const TILE_TONES = {
-  amber: "border-amber-200 from-amber-50 text-amber-900",
-  sky: "border-sky-200 from-sky-50 text-sky-900",
-  emerald: "border-emerald-200 from-emerald-50 text-emerald-900",
-  rose: "border-rose-200 from-rose-50 text-rose-900",
-  violet: "border-violet-200 from-violet-50 text-violet-900",
+  amber:
+    "border-amber-200 from-amber-50 text-amber-900 dark:border-amber-400/25 dark:from-transparent dark:to-transparent dark:bg-amber-500/10 dark:text-amber-200",
+  sky:
+    "border-sky-200 from-sky-50 text-sky-900 dark:border-sky-400/25 dark:from-transparent dark:to-transparent dark:bg-sky-500/10 dark:text-sky-200",
+  emerald:
+    "border-emerald-200 from-emerald-50 text-emerald-900 dark:border-emerald-400/25 dark:from-transparent dark:to-transparent dark:bg-emerald-500/10 dark:text-emerald-200",
+  rose:
+    "border-rose-200 from-rose-50 text-rose-900 dark:border-rose-400/25 dark:from-transparent dark:to-transparent dark:bg-rose-500/10 dark:text-rose-200",
+  violet:
+    "border-violet-200 from-violet-50 text-violet-900 dark:border-violet-400/25 dark:from-transparent dark:to-transparent dark:bg-violet-500/10 dark:text-violet-200",
 } as const
 
 function SummaryTile({
@@ -265,9 +285,15 @@ function SummaryTile({
   title?: string
 }) {
   return (
-    <div title={title} className={cn("min-w-0 rounded-xl border bg-gradient-to-br to-white px-2.5 py-1 shadow-sm", TILE_TONES[tone])}>
-      <p className="text-[10px] leading-tight opacity-80">{label}</p>
-      <p className="truncate text-sm font-semibold tabular-nums">{value}</p>
+    <div
+      title={title}
+      className={cn(
+        "min-w-0 rounded-lg border bg-gradient-to-br to-white px-2 py-1 shadow-sm dark:shadow-none",
+        TILE_TONES[tone],
+      )}
+    >
+      <p className="text-[9px] font-medium uppercase tracking-wide leading-tight opacity-80 dark:opacity-70">{label}</p>
+      <p className="truncate text-[13px] font-semibold tabular-nums">{value}</p>
     </div>
   )
 }
@@ -278,18 +304,20 @@ function StageList({
   stages,
   counts,
   total,
+  onStageClick,
 }: {
   stages: StageDef[]
   counts: Record<string, number>
   total: number
+  onStageClick?: (stageKey: string) => void
 }) {
   return (
     <ul className="flex flex-1 flex-col justify-between gap-2">
       {stages.map((s) => {
         const n = counts[s.key] ?? 0
         const pct = total > 0 ? Math.round((n / total) * 100) : 0
-        return (
-          <li key={s.key} className="space-y-1">
+        const row = (
+          <>
             <div className="flex items-center justify-between gap-2 text-[13px]">
               <span className="flex min-w-0 items-center gap-2 font-medium text-foreground">
                 <span className={cn("h-2 w-2 shrink-0 rounded-full", s.dot)} />
@@ -303,6 +331,24 @@ function StageList({
             <div className="h-1.5 overflow-hidden rounded-full bg-muted/70">
               <div className={cn("h-full rounded-full transition-all", s.bar)} style={{ width: `${pct}%` }} />
             </div>
+          </>
+        )
+        if (!onStageClick) {
+          return (
+            <li key={s.key} className="space-y-1">
+              {row}
+            </li>
+          )
+        }
+        return (
+          <li key={s.key}>
+            <button
+              type="button"
+              onClick={() => onStageClick(s.key)}
+              className="w-full space-y-1 rounded-lg px-1 py-0.5 text-left transition-colors hover:bg-orange-50/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-300 dark:hover:bg-white/[0.06] dark:focus-visible:ring-orange-400/40"
+            >
+              {row}
+            </button>
           </li>
         )
       })}
@@ -311,17 +357,17 @@ function StageList({
 }
 
 const INSTALL_STAGES: StageDef[] = [
-  { key: "pending", label: "Pending installer", bar: "bg-amber-400", dot: "bg-amber-400" },
-  { key: "progress", label: "In progress", bar: "bg-sky-500", dot: "bg-sky-500" },
-  { key: "done", label: "Installed", bar: "bg-emerald-500", dot: "bg-emerald-500" },
+  { key: "pending", label: "Pending", bar: "bg-amber-400", dot: "bg-amber-400" },
+  { key: "partial", label: "Partial", bar: "bg-sky-500", dot: "bg-sky-500" },
+  { key: "done", label: "Approved", bar: "bg-emerald-500", dot: "bg-emerald-500" },
 ]
 
 const METER_STAGES: StageDef[] = [
-  { key: "waiting", label: "Not sent yet", bar: "bg-slate-400", dot: "bg-slate-400" },
-  { key: "processing", label: "Meter pending", bar: "bg-amber-400", dot: "bg-amber-400" },
-  { key: "approved", label: "Metering approved", bar: "bg-sky-500", dot: "bg-sky-500" },
-  { key: "meter_install", label: "Meter installation", bar: "bg-violet-500", dot: "bg-violet-500" },
-  { key: "mco", label: "MCO done", bar: "bg-emerald-500", dot: "bg-emerald-500" },
+  { key: "processing", label: "Meter Pending", bar: "bg-amber-400", dot: "bg-amber-400" },
+  { key: "approved", label: "Meter in Discom", bar: "bg-sky-500", dot: "bg-sky-500" },
+  { key: "wcc", label: "WCC Pending", bar: "bg-slate-400", dot: "bg-slate-400" },
+  { key: "meter_install", label: "Meter Install", bar: "bg-violet-500", dot: "bg-violet-500" },
+  { key: "mco", label: "Final Step", bar: "bg-emerald-500", dot: "bg-emerald-500" },
 ]
 
 function OverviewOpsCard({
@@ -332,6 +378,7 @@ function OverviewOpsCard({
   total,
   children,
   className,
+  onOpen,
 }: {
   title: string
   subtitle: string
@@ -340,114 +387,136 @@ function OverviewOpsCard({
   total: number
   children: ReactNode
   className?: string
+  onOpen?: () => void
 }) {
   return (
-    <Card className={cn("min-w-0 gap-0 overflow-hidden bg-gradient-to-b from-white py-0", accent.border, className)}>
-      <div className={cn("h-1.5 w-full bg-gradient-to-r", accent.strip)} />
-      <CardHeader className="pb-3 pt-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-md", accent.badge)}>
-              <Icon className="h-4 w-4" />
+    <Card
+      className={cn(
+        "min-w-0 gap-0 overflow-hidden bg-gradient-to-b from-white py-0",
+        "dark:border-white/[0.08] dark:bg-[#141414] dark:bg-none",
+        accent.border,
+        className,
+      )}
+    >
+      <div className={cn("h-1 w-full bg-gradient-to-r", accent.strip)} />
+      <CardHeader className="px-3 pb-2 pt-2.5 sm:px-3.5">
+        <button
+          type="button"
+          disabled={!onOpen}
+          onClick={onOpen}
+          className={cn(
+            "flex w-full items-center justify-between gap-2 rounded-lg text-left",
+            onOpen &&
+              "transition-colors hover:bg-black/[0.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-300 dark:hover:bg-white/[0.04] dark:focus-visible:ring-orange-400/40",
+          )}
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <div
+              className={cn(
+                "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white shadow-md dark:shadow-none dark:ring-1 dark:ring-white/15",
+                accent.badge,
+              )}
+            >
+              <Icon className="h-3.5 w-3.5" />
             </div>
             <div className="min-w-0">
-              <CardTitle className="text-base">{title}</CardTitle>
-              <p className="truncate text-[11px] text-muted-foreground">{subtitle}</p>
+              <CardTitle className="text-sm dark:text-zinc-50">{title}</CardTitle>
+              <p className="truncate text-[10px] text-muted-foreground dark:text-zinc-400">{subtitle}</p>
             </div>
           </div>
           <div className="shrink-0 text-right">
-            <p className="text-xl font-bold leading-none tabular-nums">{total}</p>
-            <p className="text-[10px] text-muted-foreground">files</p>
+            <p className="text-lg font-semibold leading-none tabular-nums dark:text-zinc-50">{total}</p>
+            <p className="text-[9px] uppercase tracking-wide text-muted-foreground dark:text-zinc-500">
+              files · all time
+            </p>
           </div>
-        </div>
+        </button>
       </CardHeader>
-      <CardContent className="flex flex-1 flex-col pb-4">{children}</CardContent>
+      <CardContent className="flex flex-1 flex-col px-3 pb-3 sm:px-3.5">{children}</CardContent>
     </Card>
   )
 }
 
-/** Installation progress for approved quotations. */
-export function AdminInstallationOverviewCard({
-  approvedQuotations,
-  className,
-}: {
-  approvedQuotations: Quotation[]
-  className?: string
-}) {
-  const { counts, total } = useMemo(() => {
-    const counts: Record<string, number> = { pending: 0, progress: 0, done: 0 }
-    for (const q of approvedQuotations) {
-      const row = q as unknown as Record<string, unknown>
-      const status = getInstallationWorkflowStatus(row)
-      if (isInstallationCompleteForMetering(row) || isAlreadyInMeteringPipeline(row)) counts.done += 1
-      else if (
-        status === "installer_in_progress" ||
-        status === "in_progress" ||
-        isInstallationPartialApproved(row)
-      )
-        counts.progress += 1
-      else counts.pending += 1
-    }
-    return { counts, total: approvedQuotations.length }
-  }, [approvedQuotations])
+export type OverviewInstallationCounts = { pending: number; partial: number; done: number }
+export type OverviewMeteringCounts = {
+  processing: number
+  approved: number
+  wcc: number
+  meter_install: number
+  mco: number
+}
 
+/** Installation — counts must match Admin → Installation Pending / Partial / Approved. */
+export function AdminInstallationOverviewCard({
+  counts,
+  className,
+  onOpen,
+  onStageClick,
+}: {
+  counts: OverviewInstallationCounts
+  className?: string
+  onOpen?: () => void
+  onStageClick?: (stage: keyof OverviewInstallationCounts) => void
+}) {
+  const total = counts.pending + counts.partial + counts.done
   return (
     <OverviewOpsCard
       title="Installation"
-      subtitle="Approved files by stage"
+      subtitle="All time · open Installation tab"
       icon={Wrench}
       total={total}
       className={className}
+      onOpen={onOpen}
       accent={{
         strip: "from-orange-400 via-amber-400 to-yellow-300",
         badge: "bg-gradient-to-br from-orange-400 to-orange-600 shadow-orange-300/50",
-        border: "border-orange-200/70 to-orange-50/30",
+        border: "border-orange-200/70 to-orange-50/30 dark:border-white/[0.08] dark:to-transparent",
       }}
     >
-      <StageList stages={INSTALL_STAGES} counts={counts} total={total} />
+      <StageList
+        stages={INSTALL_STAGES}
+        counts={counts}
+        total={total}
+        onStageClick={onStageClick ? (key) => onStageClick(key as keyof OverviewInstallationCounts) : undefined}
+      />
     </OverviewOpsCard>
   )
 }
 
-/** Metering progress for approved quotations. */
+/** Metering — counts must match Admin → Metering process chips. */
 export function AdminMeteringOverviewCard({
-  approvedQuotations,
+  counts,
   className,
+  onOpen,
+  onStageClick,
 }: {
-  approvedQuotations: Quotation[]
+  counts: OverviewMeteringCounts
   className?: string
+  onOpen?: () => void
+  onStageClick?: (stage: keyof OverviewMeteringCounts) => void
 }) {
-  const { counts, total } = useMemo(() => {
-    const counts: Record<string, number> = { waiting: 0, processing: 0, approved: 0, meter_install: 0, mco: 0 }
-    let total = 0
-    for (const q of approvedQuotations) {
-      const row = q as unknown as Record<string, unknown>
-      if (isAlreadyInMeteringPipeline(row)) {
-        const stage = deriveMeteringWorkflowStageFromFields(row) ?? "processing"
-        counts[stage] += 1
-        total += 1
-      } else if (isInstallationCompleteForMetering(row)) {
-        counts.waiting += 1
-        total += 1
-      }
-    }
-    return { counts, total }
-  }, [approvedQuotations])
-
+  const total =
+    counts.processing + counts.approved + counts.wcc + counts.meter_install + counts.mco
   return (
     <OverviewOpsCard
       title="Metering"
-      subtitle="Installed files by metering stage"
+      subtitle="All time · open Metering tab"
       icon={Gauge}
       total={total}
       className={className}
+      onOpen={onOpen}
       accent={{
         strip: "from-cyan-400 via-sky-400 to-violet-400",
         badge: "bg-gradient-to-br from-cyan-400 to-sky-600 shadow-sky-300/50",
-        border: "border-sky-200/70 to-sky-50/30",
+        border: "border-sky-200/70 to-sky-50/30 dark:border-white/[0.08] dark:to-transparent",
       }}
     >
-      <StageList stages={METER_STAGES} counts={counts} total={total} />
+      <StageList
+        stages={METER_STAGES}
+        counts={counts}
+        total={total}
+        onStageClick={onStageClick ? (key) => onStageClick(key as keyof OverviewMeteringCounts) : undefined}
+      />
     </OverviewOpsCard>
   )
 }
@@ -484,6 +553,7 @@ function MonthlyStatsCard({
   loading,
   emptyText,
   className,
+  onOpen,
 }: {
   title: string
   subtitle: string
@@ -501,36 +571,68 @@ function MonthlyStatsCard({
   loading?: boolean
   emptyText: string
   className?: string
+  onOpen?: () => void
 }) {
   return (
-    <Card className={cn("min-w-0 gap-0 overflow-hidden bg-gradient-to-b from-white py-0", accent.border, className)}>
-      <div className={cn("h-1.5 w-full bg-gradient-to-r", accent.strip)} />
-      <CardHeader className="pb-3 pt-4">
-        <div className="flex items-center gap-2.5">
-          <div className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-md", accent.badge)}>
-            <Icon className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <CardTitle className="text-base">{title}</CardTitle>
-            <p className="truncate text-[11px] text-muted-foreground">{subtitle}</p>
-          </div>
+    <Card
+      className={cn(
+        "min-w-0 gap-0 overflow-hidden bg-gradient-to-b from-white py-0",
+        "dark:border-white/[0.08] dark:bg-[#141414] dark:bg-none",
+        accent.border,
+        className,
+      )}
+    >
+      <div className={cn("h-1 w-full bg-gradient-to-r", accent.strip)} />
+      <CardHeader className="px-3 pb-2 pt-2.5 sm:px-3.5">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={!onOpen}
+            onClick={onOpen}
+            className={cn(
+              "flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left",
+              onOpen &&
+                "transition-colors hover:bg-black/[0.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-300 dark:hover:bg-white/[0.04] dark:focus-visible:ring-orange-400/40",
+            )}
+          >
+            <div
+              className={cn(
+                "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white shadow-md dark:shadow-none dark:ring-1 dark:ring-white/15",
+                accent.badge,
+              )}
+            >
+              <Icon className="h-3.5 w-3.5" />
+            </div>
+            <div className="min-w-0">
+              <CardTitle className="text-sm dark:text-zinc-50">{title}</CardTitle>
+              <p className="truncate text-[10px] text-muted-foreground dark:text-zinc-400">{subtitle}</p>
+            </div>
+          </button>
           {fyPicker ? <div className="ml-auto shrink-0">{fyPicker}</div> : null}
         </div>
         {headerExtra}
       </CardHeader>
-      <CardContent className="flex flex-1 flex-col pb-4">
+      <CardContent className="flex flex-1 flex-col px-3 pb-3 sm:px-3.5">
         {loading && !hasData ? (
           <div className="space-y-2" aria-busy="true">
             {[0, 1, 2].map((i) => (
-              <div key={i} className="h-8 animate-pulse rounded-lg bg-muted/60" />
+              <div key={i} className="h-8 animate-pulse rounded-lg bg-muted/60 dark:bg-white/5" />
             ))}
           </div>
         ) : rows.length === 0 ? (
-          <p className="rounded-lg border border-dashed py-5 text-center text-sm text-muted-foreground">{emptyText}</p>
+          <p className="rounded-lg border border-dashed py-5 text-center text-sm text-muted-foreground dark:border-white/10">
+            {emptyText}
+          </p>
         ) : (
-          <div className="max-h-[11.5rem] overflow-auto rounded-xl border bg-white/80">
+          <div className="max-h-[11.5rem] overflow-auto rounded-xl border bg-white/80 dark:border-white/[0.08] dark:bg-[#101010]">
             <table className="w-full text-[12px]">
-              <thead className={cn("sticky top-0 z-10 text-[11px] uppercase tracking-wide", accent.head)}>
+              <thead
+                className={cn(
+                  "sticky top-0 z-10 text-[10px] uppercase tracking-[0.08em]",
+                  accent.head,
+                  "dark:bg-[#1a1a1a] dark:text-zinc-400",
+                )}
+              >
                 <tr>
                   <th className="px-2.5 py-1.5 text-left font-semibold">Month</th>
                   {columns.map((c) => (
@@ -542,10 +644,19 @@ function MonthlyStatsCard({
               </thead>
               <tbody className="tabular-nums">
                 {rows.map((r, i) => (
-                  <tr key={r.key} className={cn("border-t", i % 2 === 1 && "bg-muted/30")}>
+                  <tr
+                    key={r.key}
+                    className={cn(
+                      "border-t dark:border-white/[0.05]",
+                      i % 2 === 1 && "bg-muted/30 dark:bg-white/[0.02]",
+                    )}
+                  >
                     <td className="px-3 py-1.5 font-semibold text-foreground">{r.label}</td>
                     {r.values.map((v, idx) => (
-                      <td key={idx} className={cn("px-1.5 py-1.5 text-right font-medium last:pr-2.5", columns[idx]?.textClass)}>
+                      <td
+                        key={idx}
+                        className={cn("px-1.5 py-1.5 text-right font-medium last:pr-2.5", columns[idx]?.textClass)}
+                      >
                         {v}
                       </td>
                     ))}
@@ -553,11 +664,14 @@ function MonthlyStatsCard({
                 ))}
               </tbody>
               {footer ? (
-                <tfoot className="sticky bottom-0 z-10 bg-slate-100 font-semibold tabular-nums">
-                  <tr className="border-t">
+                <tfoot className="sticky bottom-0 z-10 bg-slate-100 font-semibold tabular-nums dark:bg-[#1a1a1a]">
+                  <tr className="border-t dark:border-white/10">
                     <td className="px-2.5 py-1.5">Total</td>
                     {footer.map((v, idx) => (
-                      <td key={idx} className={cn("px-1.5 py-1.5 text-right last:pr-2.5", columns[idx]?.textClass)}>
+                      <td
+                        key={idx}
+                        className={cn("px-1.5 py-1.5 text-right last:pr-2.5", columns[idx]?.textClass)}
+                      >
                         {v}
                       </td>
                     ))}
@@ -604,12 +718,14 @@ export function AdminBankingMonthlyCard({
   onFyChange,
   loading,
   className,
+  onOpen,
 }: {
   approvedQuotations: Quotation[]
   fyStart: number
   onFyChange?: (fyStart: number) => void
   loading?: boolean
   className?: string
+  onOpen?: () => void
 }) {
   type E = { key: string; label: string; pending: number; submitted: number; completed: number; due: number }
   const build = useMemo(() => {
@@ -646,18 +762,19 @@ export function AdminBankingMonthlyCard({
       icon={Landmark}
       loading={loading}
       className={className}
+      onOpen={onOpen}
       emptyText="No loan files in banking yet."
       accent={{
         strip: "from-amber-400 via-orange-400 to-rose-300",
         badge: "bg-gradient-to-br from-amber-400 to-orange-600 shadow-amber-300/50",
-        border: "border-amber-200/70 to-amber-50/30",
-        head: "bg-amber-50 text-amber-900/80",
+        border: "border-amber-200/70 to-amber-50/30 dark:border-white/[0.08] dark:to-transparent",
+        head: "bg-amber-50 text-amber-900/80 dark:bg-[#1a1a1a] dark:text-zinc-400",
       }}
       columns={[
-        { label: "Pending", textClass: "text-amber-700" },
-        { label: "Submitted", textClass: "text-sky-700" },
-        { label: "Done", textClass: "text-emerald-700" },
-        { label: "Loan due", textClass: "text-rose-600" },
+        { label: "Pending", textClass: "text-amber-700 dark:text-amber-300" },
+        { label: "Submitted", textClass: "text-sky-700 dark:text-sky-300" },
+        { label: "Done", textClass: "text-emerald-700 dark:text-emerald-300" },
+        { label: "Loan due", textClass: "text-rose-600 dark:text-rose-300" },
       ]}
       rows={build.rows}
       footer={build.footer}
@@ -673,12 +790,14 @@ export function AdminFinalConfirmationMonthlyCard({
   onFyChange,
   loading,
   className,
+  onOpen,
 }: {
   approvedQuotations: Quotation[]
   fyStart: number
   onFyChange?: (fyStart: number) => void
   loading?: boolean
   className?: string
+  onOpen?: () => void
 }) {
   type E = { key: string; label: string; queue: number; final: number }
   const build = useMemo(() => {
@@ -714,16 +833,17 @@ export function AdminFinalConfirmationMonthlyCard({
       icon={BadgeCheck}
       loading={loading}
       className={className}
+      onOpen={onOpen}
       emptyText="No files in final confirmation yet."
       accent={{
         strip: "from-emerald-400 via-green-400 to-lime-300",
         badge: "bg-gradient-to-br from-emerald-400 to-green-600 shadow-emerald-300/50",
-        border: "border-emerald-200/70 to-emerald-50/30",
-        head: "bg-emerald-50 text-emerald-900/80",
+        border: "border-emerald-200/70 to-emerald-50/30 dark:border-white/[0.08] dark:to-transparent",
+        head: "bg-emerald-50 text-emerald-900/80 dark:bg-[#1a1a1a] dark:text-zinc-400",
       }}
       columns={[
-        { label: "In process", textClass: "text-amber-700" },
-        { label: "Completed", textClass: "text-emerald-700" },
+        { label: "In process", textClass: "text-amber-700 dark:text-amber-300" },
+        { label: "Completed", textClass: "text-emerald-700 dark:text-emerald-300" },
         { label: "Total", textClass: "text-foreground" },
       ]}
       rows={build.rows}
@@ -783,8 +903,8 @@ export function AdminSocialConversionMonthlyCard({
       accent={{
         strip: "from-fuchsia-400 via-pink-400 to-violet-400",
         badge: "bg-gradient-to-br from-fuchsia-400 to-pink-600 shadow-pink-300/50",
-        border: "border-pink-200/70 to-pink-50/30",
-        head: "bg-pink-50 text-pink-900/80",
+        border: "border-pink-200/70 to-pink-50/30 dark:border-white/[0.08] dark:to-transparent",
+        head: "bg-pink-50 text-pink-900/80 dark:bg-[#1a1a1a] dark:text-zinc-400",
       }}
       columns={[
         { label: "Approved", textClass: "text-foreground" },
@@ -805,12 +925,14 @@ export function AdminVisitorMonthlyCard({
   onFyChange,
   loading,
   className,
+  onOpen,
 }: {
   rows: AdminVisitReportRow[] | null
   fyStart: number
   onFyChange?: (fyStart: number) => void
   loading?: boolean
   className?: string
+  onOpen?: () => void
 }) {
   type E = { key: string; label: string; total: number; pending: number; approved: number; completed: number; other: number }
   const build = useMemo(() => {
@@ -880,19 +1002,20 @@ export function AdminVisitorMonthlyCard({
       icon={Eye}
       loading={loading}
       className={className}
+      onOpen={onOpen}
       headerExtra={todayTiles}
       emptyText="Visit data is not available yet."
       accent={{
         strip: "from-violet-400 via-purple-400 to-indigo-400",
         badge: "bg-gradient-to-br from-violet-400 to-violet-600 shadow-violet-300/50",
-        border: "border-violet-200/70 to-violet-50/30",
-        head: "bg-violet-50 text-violet-900/80",
+        border: "border-violet-200/70 to-violet-50/30 dark:border-white/[0.08] dark:to-transparent",
+        head: "bg-violet-50 text-violet-900/80 dark:bg-[#1a1a1a] dark:text-zinc-400",
       }}
       columns={[
         { label: "Visits", textClass: "text-foreground" },
-        { label: "Pending", textClass: "text-amber-700" },
+        { label: "Pending", textClass: "text-amber-700 dark:text-amber-300" },
         { label: "Approved", textClass: "text-sky-700" },
-        { label: "Done", textClass: "text-emerald-700" },
+        { label: "Done", textClass: "text-emerald-700 dark:text-emerald-300" },
         { label: "Other", textClass: "text-rose-600" },
       ]}
       rows={visitRows === null ? [] : build.rows}
@@ -922,6 +1045,7 @@ export function AdminCallingMonthlyCard({
   onFyChange,
   loading,
   className,
+  onOpen,
 }: {
   /** Per-month call counts keyed `YYYY-MM`; `null` when calling data cannot be loaded for this user. */
   months: Record<string, OverviewCallingCounts> | null
@@ -934,6 +1058,7 @@ export function AdminCallingMonthlyCard({
   onFyChange?: (fyStart: number) => void
   loading?: boolean
   className?: string
+  onOpen?: () => void
 }) {
   type E = {
     key: string
@@ -1009,13 +1134,14 @@ export function AdminCallingMonthlyCard({
       icon={Phone}
       loading={loading}
       className={className}
+      onOpen={onOpen}
       headerExtra={todayTiles}
       emptyText="Calling data is not available for this account."
       accent={{
         strip: "from-rose-400 via-red-400 to-orange-300",
         badge: "bg-gradient-to-br from-rose-400 to-rose-600 shadow-rose-300/50",
-        border: "border-rose-200/70 to-rose-50/30",
-        head: "bg-rose-50 text-rose-900/80",
+        border: "border-rose-200/70 to-rose-50/30 dark:border-white/[0.08] dark:to-transparent",
+        head: "bg-rose-50 text-rose-900/80 dark:bg-[#1a1a1a] dark:text-zinc-400",
       }}
       columns={[
         { label: "Calls", textClass: "text-foreground" },

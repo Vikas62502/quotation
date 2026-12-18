@@ -83,6 +83,22 @@ function parseNum(value: string): number {
   return Number.isFinite(n) ? n : 0
 }
 
+const priceTableWrap =
+  "overflow-hidden rounded-lg border border-teal-200/70 bg-white shadow-sm [&_[data-slot=table-container]]:rounded-none"
+const priceTableHead =
+  "border-teal-100/80 bg-gradient-to-r from-teal-50/95 to-emerald-50/55 hover:bg-teal-50/95 [&_th]:!h-7 [&_th]:!px-2 [&_th]:!py-1 [&_th]:!text-[10px] [&_th]:!font-bold [&_th]:!uppercase [&_th]:!tracking-wide [&_th]:!text-teal-900/70"
+const priceTableBody =
+  "[&_td]:!px-2 [&_td]:!py-1 [&_tr]:border-teal-100/50 [&_tr]:hover:bg-teal-50/40"
+const priceControl =
+  "h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none focus-visible:ring-teal-400/40"
+const priceSection = "space-y-1.5"
+const priceSectionTitle = "text-[12px] font-semibold leading-tight text-teal-950"
+const priceSectionHint = "text-[10px] leading-tight text-muted-foreground"
+const priceAddBtn =
+  "h-7 gap-1 border-teal-200/80 bg-teal-50/80 px-2 text-[10px] font-semibold text-teal-900 hover:bg-teal-100"
+const priceDeleteBtn =
+  "h-7 w-7 text-rose-500 hover:bg-rose-50 hover:text-rose-700"
+
 export function AdminCatalogComponentPricing() {
   const { catalog, isLoading: catalogLoading } = useProductCatalog()
   const [draft, setDraft] = useState<CatalogComponentPricingData | null>(null)
@@ -633,9 +649,9 @@ export function AdminCatalogComponentPricing() {
 
   if (catalogLoading || !draft) {
     return (
-      <div className="flex items-center justify-center gap-2 py-12 text-muted-foreground">
-        <Loader2 className="h-5 w-5 animate-spin" />
-        Loading catalog…
+      <div className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-teal-200 bg-teal-50/40 py-8 text-sm text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" />
+        Loading price set…
       </div>
     )
   }
@@ -658,97 +674,93 @@ export function AdminCatalogComponentPricing() {
       : []
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-1.5">
       <div className="overflow-hidden rounded-xl border border-teal-200/80 bg-white shadow-sm">
-        <div className="h-1.5 w-full bg-gradient-to-r from-teal-400 via-emerald-400 to-cyan-400" />
-        <div className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
-          <div className="flex min-w-0 items-start gap-2.5">
-            <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-sm">
-              <SlidersHorizontal className="size-4" />
-            </span>
-            <div className="min-w-0">
-              <h2 className="text-base font-semibold tracking-tight text-teal-950 sm:text-lg">Price set</h2>
-              <p className="mt-0.5 text-[11px] leading-snug text-teal-900/65">
-                Panel · Inverter · Structure · Cable · Meter · Accessories pricing
-              </p>
-            </div>
+        <div className="h-1 w-full bg-gradient-to-r from-teal-400 via-emerald-400 to-cyan-400" />
+        <div className="flex flex-wrap items-center gap-2 border-b border-teal-100/80 bg-gradient-to-r from-teal-50/50 via-white to-emerald-50/30 px-2.5 py-1.5">
+          <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-sm">
+            <SlidersHorizontal className="size-3.5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[13px] font-semibold leading-tight tracking-tight text-teal-950">Price set</h2>
+            <p className="text-[10px] leading-tight text-teal-900/60">
+              Component rates · save once for all categories
+            </p>
           </div>
           <Button
             size="sm"
             onClick={() => void handleSave()}
             disabled={isSaving}
-            className="h-8 shrink-0 gap-1.5 px-3 text-xs"
+            className="h-7 shrink-0 gap-1 bg-gradient-to-r from-orange-500 to-amber-500 px-2.5 text-[11px] font-semibold text-white shadow-sm hover:from-orange-600 hover:to-amber-600"
           >
-            {isSaving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
+            {isSaving ? <Loader2 className="size-3 animate-spin" /> : <Save className="size-3" />}
             {isSaving ? "Saving…" : "Save"}
           </Button>
         </div>
-      </div>
 
-      {message ? (
-        <div
-          className={cn(
-            "rounded-lg border px-3 py-2 text-xs",
-            message.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-              : "border-rose-200 bg-rose-50 text-rose-900",
-          )}
+        {message ? (
+          <div
+            className={cn(
+              "border-b px-2.5 py-1 text-[11px]",
+              message.type === "success"
+                ? "border-emerald-100 bg-emerald-50/80 text-emerald-900"
+                : "border-rose-100 bg-rose-50/80 text-rose-900",
+            )}
+          >
+            {message.text}
+          </div>
+        ) : null}
+
+        <Tabs
+          value={activeCategory}
+          onValueChange={(v) => setActiveCategory(v as CatalogComponentKey)}
+          className="gap-0"
         >
-          {message.text}
-        </div>
-      ) : null}
+          <div className="border-b border-teal-100/70 bg-teal-50/30 px-1.5 py-1">
+            <TabsList className="flex h-auto w-full flex-wrap justify-start gap-0.5 rounded-lg bg-transparent p-0">
+              {CATALOG_COMPONENT_KEYS.map((key) => (
+                <TabsTrigger
+                  key={key}
+                  value={key}
+                  className="h-6 rounded-md px-2 text-[10px] font-semibold text-teal-800/75 data-[state=active]:bg-teal-600 data-[state=active]:text-white data-[state=active]:shadow-sm"
+                >
+                  {CATALOG_COMPONENT_LABELS[key]}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
 
-      <Tabs
-        value={activeCategory}
-        onValueChange={(v) => setActiveCategory(v as CatalogComponentKey)}
-        className="space-y-2"
-      >
-        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-0.5 rounded-xl border border-teal-200/70 bg-teal-50/40 p-1">
-          {CATALOG_COMPONENT_KEYS.map((key) => (
-            <TabsTrigger
-              key={key}
-              value={key}
-              className="h-7 rounded-lg px-2.5 text-[11px] font-semibold data-[state=active]:bg-teal-600 data-[state=active]:text-white sm:text-xs"
-            >
-              {CATALOG_COMPONENT_LABELS[key]}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-
+          <div className="p-2">
         {CATALOG_COMPONENT_KEYS.map((category) => (
-          <TabsContent key={category} value={category} className="mt-0 space-y-4">
+          <TabsContent key={category} value={category} className="mt-0 space-y-1.5">
             {category === "panel" ? (
-              <div className="space-y-3 rounded-xl border border-emerald-100 bg-white p-3 shadow-sm sm:p-4">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="text-sm font-semibold text-emerald-950">Panel pricing</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      DCR / Non-DCR is type. Spec is Topcon or Bifacial — not watt.
-                    </p>
+              <div className={priceSection}>
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="min-w-0">
+                    <p className={priceSectionTitle}>Panel pricing</p>
+                    <p className={priceSectionHint}>Type = DCR / Non-DCR · Spec = Topcon / Bifacial</p>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button type="button" size="sm" variant="secondary" onClick={addRow}>
-                      <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
-                      Add row
-                    </Button>
-                  </div>
+                  <Button type="button" size="sm" variant="outline" className={priceAddBtn} onClick={addRow}>
+                    <PackagePlus className="size-3" />
+                    Add row
+                  </Button>
                 </div>
 
-                <div className="overflow-x-auto rounded-lg border border-border/70">
+                <div className={cn("overflow-x-auto", priceTableWrap)}>
                   <Table>
                     <TableHeader>
-                      <TableRow className="bg-muted/40">
+                      <TableRow className={priceTableHead}>
                         <TableHead className="w-[22%]">Type</TableHead>
                         <TableHead className="w-[24%]">Spec</TableHead>
-                        <TableHead className="w-[36%]">Per watt pricing (₹)</TableHead>
+                        <TableHead className="w-[36%]">Per watt (₹)</TableHead>
                         <TableHead className="w-[18%] text-right">Action</TableHead>
                       </TableRow>
                     </TableHeader>
-                    <TableBody>
+                    <TableBody className={priceTableBody}>
                       {flatPanelRows.length === 0 ? (
                         <TableRow>
-                          <TableCell colSpan={4} className="py-8 text-center text-sm text-muted-foreground">
-                            No rows. Click Add row — choose type and Spec (Topcon / Bifacial).
+                          <TableCell colSpan={4} className="py-3 text-center text-[11px] text-muted-foreground">
+                            No rows yet — add type + spec + per-watt price.
                           </TableCell>
                         </TableRow>
                       ) : (
@@ -766,7 +778,7 @@ export function AdminCatalogComponentPricing() {
                                   )
                                 }}
                               >
-                                <SelectTrigger className="h-9">
+                                <SelectTrigger className={priceControl}>
                                   <SelectValue placeholder="Type" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -789,7 +801,7 @@ export function AdminCatalogComponentPricing() {
                                   )
                                 }
                               >
-                                <SelectTrigger className="h-9">
+                                <SelectTrigger className={priceControl}>
                                   <SelectValue placeholder="Spec" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -806,6 +818,7 @@ export function AdminCatalogComponentPricing() {
                                 type="number"
                                 min={0}
                                 step="0.01"
+                                className={priceControl}
                                 value={row.perWattPrice ?? ""}
                                 onChange={(e) => {
                                   const perWatt = parseNum(e.target.value)
@@ -822,11 +835,11 @@ export function AdminCatalogComponentPricing() {
                             </TableCell>
                             <TableCell className="text-right">
                               <Button
-                      type="button"
+                                type="button"
                                 variant="ghost"
                                 size="icon"
-                                className="h-8 w-8 text-red-600 hover:bg-red-50"
-                      onClick={() =>
+                                className={priceDeleteBtn}
+                                onClick={() =>
                                   setPending({
                                     kind: "delete-row",
                                     category: "panel",
@@ -836,7 +849,7 @@ export function AdminCatalogComponentPricing() {
                                 }
                                 title="Delete row"
                               >
-                                <Trash2 className="h-4 w-4" />
+                                <Trash2 className="size-3.5" />
                               </Button>
                             </TableCell>
                           </TableRow>
@@ -847,26 +860,22 @@ export function AdminCatalogComponentPricing() {
               </div>
               </div>
             ) : category === "inverter" ? (
-              <div className="space-y-3 rounded-xl border border-emerald-100 bg-white p-3 shadow-sm sm:p-4">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="text-sm font-semibold text-emerald-950">Inverter pricing</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      Set kW, Phases, Single string, and Price for each row.
-                    </p>
+              <div className={priceSection}>
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="min-w-0">
+                    <p className={priceSectionTitle}>Inverter pricing</p>
+                    <p className={priceSectionHint}>kW · Phases · Single string · Price</p>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button type="button" size="sm" variant="secondary" onClick={addRow}>
-                      <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
-                      Add row
-              </Button>
-                  </div>
+                  <Button type="button" size="sm" variant="outline" className={priceAddBtn} onClick={addRow}>
+                    <PackagePlus className="size-3" />
+                    Add row
+                  </Button>
                 </div>
 
-                <div className="overflow-x-auto rounded-lg border border-border/70">
+                <div className={cn("overflow-x-auto", priceTableWrap)}>
                   <Table>
                     <TableHeader>
-                      <TableRow className="bg-muted/40">
+                      <TableRow className={priceTableHead}>
                         <TableHead className="w-[16%]">kW</TableHead>
                         <TableHead className="w-[20%]">Phases</TableHead>
                         <TableHead className="w-[24%]">Single string</TableHead>
@@ -874,11 +883,11 @@ export function AdminCatalogComponentPricing() {
                         <TableHead className="w-[16%] text-right">Action</TableHead>
                       </TableRow>
                     </TableHeader>
-                    <TableBody>
+                    <TableBody className={priceTableBody}>
                       {flatInverterRows.length === 0 ? (
                         <TableRow>
-                          <TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">
-                            No rows. Click Add row — set kW, phases, single string, and price.
+                          <TableCell colSpan={5} className="py-3 text-center text-[11px] text-muted-foreground">
+                            No rows yet — set kW, phases, string, and price.
                           </TableCell>
                         </TableRow>
                       ) : (
@@ -889,6 +898,7 @@ export function AdminCatalogComponentPricing() {
                                 type="number"
                                 min={0}
                                 step="0.1"
+                                className={priceControl}
                                 value={row.kw ?? ""}
                                 onChange={(e) => {
                                   const kw = parseNum(e.target.value)
@@ -910,7 +920,7 @@ export function AdminCatalogComponentPricing() {
                                   )
                                 }
                               >
-                                <SelectTrigger className="h-9">
+                                <SelectTrigger className={priceControl}>
                                   <SelectValue placeholder="Phases" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -933,7 +943,7 @@ export function AdminCatalogComponentPricing() {
                                   )
                                 }
                               >
-                                <SelectTrigger className="h-9">
+                                <SelectTrigger className={priceControl}>
                                   <SelectValue placeholder="String" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -950,6 +960,7 @@ export function AdminCatalogComponentPricing() {
                                 type="number"
                                 min={0}
                                 step="0.01"
+                                className={priceControl}
                                 value={row.price ?? ""}
                                 onChange={(e) => {
                                   const price = parseNum(e.target.value)
@@ -963,13 +974,13 @@ export function AdminCatalogComponentPricing() {
                               />
                             </TableCell>
                             <TableCell className="text-right">
-                <Button
-                  type="button"
+                              <Button
+                                type="button"
                                 variant="ghost"
                                 size="icon"
-                                className="h-8 w-8 text-red-600 hover:bg-red-50"
-                  onClick={() =>
-                    setPending({
+                                className={priceDeleteBtn}
+                                onClick={() =>
+                                  setPending({
                                     kind: "delete-row",
                                     category: "inverter",
                                     brandIndex: row.brandIndex,
@@ -978,8 +989,8 @@ export function AdminCatalogComponentPricing() {
                                 }
                                 title="Delete row"
                               >
-                                <Trash2 className="h-4 w-4" />
-                </Button>
+                                <Trash2 className="size-3.5" />
+                              </Button>
                             </TableCell>
                           </TableRow>
                         ))
@@ -989,42 +1000,38 @@ export function AdminCatalogComponentPricing() {
             </div>
               </div>
             ) : category === "structure" ? (
-              <div className="space-y-3 rounded-xl border border-emerald-100 bg-white p-3 shadow-sm sm:p-4">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="text-sm font-semibold text-emerald-950">Structure pricing</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      Kg → Weight × Per kg = Piece price. Piece → enter Amount only (no weight).
-                    </p>
+              <div className={priceSection}>
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="min-w-0">
+                    <p className={priceSectionTitle}>Structure pricing</p>
+                    <p className={priceSectionHint}>Kg = weight × per kg · Piece = amount only</p>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                  <Button type="button" size="sm" variant="secondary" onClick={addRow}>
-                    <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
+                  <Button type="button" size="sm" variant="outline" className={priceAddBtn} onClick={addRow}>
+                    <PackagePlus className="size-3" />
                     Add row
                   </Button>
-                  </div>
                 </div>
 
-                <div className="overflow-x-auto rounded-lg border border-border/70">
+                <div className={cn("overflow-x-auto", priceTableWrap)}>
                   <Table>
                     <TableHeader>
-                      <TableRow className="bg-muted/40">
+                      <TableRow className={priceTableHead}>
                         <TableHead className="w-[18%]">Product</TableHead>
-                        <TableHead className="w-[14%]">Measurement</TableHead>
-                        <TableHead className="w-[16%]">Weight (kg)</TableHead>
+                        <TableHead className="w-[14%]">Measure</TableHead>
+                        <TableHead className="w-[16%]">Weight</TableHead>
                         <TableHead className="w-[16%]">Per kg (₹)</TableHead>
-                        <TableHead className="w-[18%]">Piece price (₹)</TableHead>
+                        <TableHead className="w-[18%]">Piece (₹)</TableHead>
                         <TableHead className="w-[18%] text-right">Action</TableHead>
                       </TableRow>
                     </TableHeader>
-                    <TableBody>
+                    <TableBody className={priceTableBody}>
                       {flatStructureRows.length === 0 ? (
                         <TableRow>
                           <TableCell
                             colSpan={6}
-                            className="py-8 text-center text-sm text-muted-foreground"
+                            className="py-3 text-center text-[11px] text-muted-foreground"
                           >
-                            No rows. Kg: weight × per kg → piece price. Piece: amount only.
+                            No rows yet — kg auto-calcs piece price; piece is amount only.
                           </TableCell>
                         </TableRow>
                       ) : (
@@ -1040,6 +1047,7 @@ export function AdminCatalogComponentPricing() {
                           <TableRow key={row.id}>
                                 <TableCell>
                                 <Input
+                                  className={priceControl}
                                   value={row.product ?? ""}
                                   onChange={(e) => {
                                     const product = e.target.value
@@ -1081,7 +1089,7 @@ export function AdminCatalogComponentPricing() {
                                     )
                                   }}
                                 >
-                                  <SelectTrigger className="h-9">
+                                  <SelectTrigger className={priceControl}>
                                     <SelectValue placeholder="Unit" />
                                   </SelectTrigger>
                                   <SelectContent>
@@ -1103,6 +1111,7 @@ export function AdminCatalogComponentPricing() {
                                     type="number"
                                     min={0}
                                     step="0.01"
+                                    className={priceControl}
                                     value={row.quantity ?? row.weightKg ?? ""}
                                     onChange={(e) => {
                                       const quantity = parseNum(e.target.value)
@@ -1136,6 +1145,7 @@ export function AdminCatalogComponentPricing() {
                                     type="number"
                                     min={0}
                                     step="0.01"
+                                    className={priceControl}
                                     value={row.perKgPrice ?? ""}
                                     onChange={(e) => {
                                       const perKgPrice = parseNum(e.target.value)
@@ -1161,6 +1171,7 @@ export function AdminCatalogComponentPricing() {
                                     type="number"
                                     min={0}
                                     step="0.01"
+                                    className={priceControl}
                                     value={row.perPiecePrice ?? ""}
                                     onChange={(e) => {
                                       const perPiecePrice = parseNum(e.target.value)
@@ -1183,7 +1194,7 @@ export function AdminCatalogComponentPricing() {
                                         : calcPiecePrice || ""
                                     }
                                     readOnly
-                                    className="bg-muted/40"
+                                    className={cn(priceControl, "bg-muted/40")}
                                     placeholder="Auto"
                                     title="Weight × Per kg"
                                   />
@@ -1194,7 +1205,7 @@ export function AdminCatalogComponentPricing() {
                                   type="button"
                                   variant="ghost"
                                   size="icon"
-                                  className="h-8 w-8 text-red-600 hover:bg-red-50"
+                                  className={priceDeleteBtn}
                                   onClick={() =>
                                     setPending({
                                       kind: "delete-row",
@@ -1205,7 +1216,7 @@ export function AdminCatalogComponentPricing() {
                                   }
                                   title="Delete row"
                                 >
-                                  <Trash2 className="h-4 w-4" />
+                                  <Trash2 className="size-3.5" />
                                 </Button>
                               </TableCell>
                             </TableRow>
@@ -1217,39 +1228,35 @@ export function AdminCatalogComponentPricing() {
                 </div>
               </div>
             ) : category === "cable" ? (
-              <div className="space-y-3 rounded-xl border border-emerald-100 bg-white p-3 shadow-sm sm:p-4">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="text-sm font-semibold text-emerald-950">Cable pricing</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      mm thickness and price per meter.
-                    </p>
+              <div className={priceSection}>
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="min-w-0">
+                    <p className={priceSectionTitle}>Cable pricing</p>
+                    <p className={priceSectionHint}>mm thickness · price per meter</p>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button type="button" size="sm" variant="secondary" onClick={addRow}>
-                      <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
-                      Add row
-                    </Button>
-                  </div>
+                  <Button type="button" size="sm" variant="outline" className={priceAddBtn} onClick={addRow}>
+                    <PackagePlus className="size-3" />
+                    Add row
+                  </Button>
                 </div>
 
-                <div className="overflow-x-auto rounded-lg border border-border/70">
+                <div className={cn("overflow-x-auto", priceTableWrap)}>
                   <Table>
                     <TableHeader>
-                      <TableRow className="bg-muted/40">
+                      <TableRow className={priceTableHead}>
                         <TableHead className="w-[40%]">mm thickness</TableHead>
                         <TableHead className="w-[40%]">Per meter (₹)</TableHead>
                         <TableHead className="w-[20%] text-right">Action</TableHead>
                       </TableRow>
                     </TableHeader>
-                    <TableBody>
+                    <TableBody className={priceTableBody}>
                       {flatCableRows.length === 0 ? (
                         <TableRow>
                           <TableCell
                             colSpan={3}
-                            className="py-8 text-center text-sm text-muted-foreground"
+                            className="py-3 text-center text-[11px] text-muted-foreground"
                           >
-                            No rows. Click Add row — mm thickness, per meter price.
+                            No rows yet — mm thickness and per-meter price.
                           </TableCell>
                         </TableRow>
                       ) : (
@@ -1260,6 +1267,7 @@ export function AdminCatalogComponentPricing() {
                                 type="number"
                                 min={0}
                                 step="0.1"
+                                className={priceControl}
                                 value={row.mmThickness ?? ""}
                                     onChange={(e) => {
                                   const mmThickness = parseNum(e.target.value)
@@ -1283,6 +1291,7 @@ export function AdminCatalogComponentPricing() {
                                     type="number"
                                     min={0}
                                     step="0.01"
+                                className={priceControl}
                                 value={row.perMeterPrice ?? ""}
                                     onChange={(e) => {
                                   const perMeterPrice = parseNum(e.target.value)
@@ -1307,7 +1316,7 @@ export function AdminCatalogComponentPricing() {
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                className="h-8 w-8 text-red-600 hover:bg-red-50"
+                                className={priceDeleteBtn}
                                 onClick={() =>
                                   setPending({
                                     kind: "delete-row",
@@ -1318,7 +1327,7 @@ export function AdminCatalogComponentPricing() {
                                 }
                                 title="Delete row"
                               >
-                                <Trash2 className="h-4 w-4" />
+                                <Trash2 className="size-3.5" />
                               </Button>
                             </TableCell>
                           </TableRow>
@@ -1329,39 +1338,35 @@ export function AdminCatalogComponentPricing() {
                 </div>
               </div>
             ) : category === "meter" ? (
-              <div className="space-y-3 rounded-xl border border-emerald-100 bg-white p-3 shadow-sm sm:p-4">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="text-sm font-semibold text-emerald-950">Meter pricing</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      Phase (1-Phase / 3-Phase) and Price per piece.
-                    </p>
+              <div className={priceSection}>
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="min-w-0">
+                    <p className={priceSectionTitle}>Meter pricing</p>
+                    <p className={priceSectionHint}>Phase · price per piece</p>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button type="button" size="sm" variant="secondary" onClick={addRow}>
-                      <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
-                      Add row
-                    </Button>
-                  </div>
+                  <Button type="button" size="sm" variant="outline" className={priceAddBtn} onClick={addRow}>
+                    <PackagePlus className="size-3" />
+                    Add row
+                  </Button>
                 </div>
 
-                <div className="overflow-x-auto rounded-lg border border-border/70">
+                <div className={cn("overflow-x-auto", priceTableWrap)}>
                   <Table>
                     <TableHeader>
-                      <TableRow className="bg-muted/40">
+                      <TableRow className={priceTableHead}>
                         <TableHead className="w-[36%]">Phase</TableHead>
-                        <TableHead className="w-[44%]">Price per piece (₹)</TableHead>
+                        <TableHead className="w-[44%]">Per piece (₹)</TableHead>
                         <TableHead className="w-[20%] text-right">Action</TableHead>
                       </TableRow>
                     </TableHeader>
-                    <TableBody>
+                    <TableBody className={priceTableBody}>
                       {flatMeterRows.length === 0 ? (
                         <TableRow>
                           <TableCell
                             colSpan={3}
-                            className="py-8 text-center text-sm text-muted-foreground"
+                            className="py-3 text-center text-[11px] text-muted-foreground"
                           >
-                            No rows. Click Add row — Phase, Price per piece.
+                            No rows yet — phase and per-piece price.
                           </TableCell>
                         </TableRow>
                       ) : (
@@ -1378,7 +1383,7 @@ export function AdminCatalogComponentPricing() {
                                   )
                                 }
                               >
-                                <SelectTrigger className="h-9">
+                                <SelectTrigger className={priceControl}>
                                   <SelectValue placeholder="Phase" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -1395,6 +1400,7 @@ export function AdminCatalogComponentPricing() {
                                     type="number"
                                     min={0}
                                     step="0.01"
+                                className={priceControl}
                                 value={row.perPiecePrice ?? ""}
                                     onChange={(e) => {
                                   const perPiecePrice = parseNum(e.target.value)
@@ -1418,7 +1424,7 @@ export function AdminCatalogComponentPricing() {
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                className="h-8 w-8 text-red-600 hover:bg-red-50"
+                                className={priceDeleteBtn}
                                 onClick={() =>
                                   setPending({
                                     kind: "delete-row",
@@ -1429,7 +1435,7 @@ export function AdminCatalogComponentPricing() {
                                 }
                                 title="Delete row"
                               >
-                                <Trash2 className="h-4 w-4" />
+                                <Trash2 className="size-3.5" />
                               </Button>
                             </TableCell>
                           </TableRow>
@@ -1440,39 +1446,35 @@ export function AdminCatalogComponentPricing() {
                 </div>
               </div>
             ) : category === "accessories" ? (
-              <div className="space-y-3 rounded-xl border border-emerald-100 bg-white p-3 shadow-sm sm:p-4">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="text-sm font-semibold text-emerald-950">Accessories pricing</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      Product and Price per piece.
-                    </p>
+              <div className={priceSection}>
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="min-w-0">
+                    <p className={priceSectionTitle}>Accessories pricing</p>
+                    <p className={priceSectionHint}>Product · price per piece</p>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button type="button" size="sm" variant="secondary" onClick={addRow}>
-                      <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
-                      Add row
-                    </Button>
-                  </div>
+                  <Button type="button" size="sm" variant="outline" className={priceAddBtn} onClick={addRow}>
+                    <PackagePlus className="size-3" />
+                    Add row
+                  </Button>
                 </div>
 
-                <div className="overflow-x-auto rounded-lg border border-border/70">
+                <div className={cn("overflow-x-auto", priceTableWrap)}>
                   <Table>
                     <TableHeader>
-                      <TableRow className="bg-muted/40">
+                      <TableRow className={priceTableHead}>
                         <TableHead className="w-[48%]">Product</TableHead>
-                        <TableHead className="w-[36%]">Price per piece (₹)</TableHead>
+                        <TableHead className="w-[36%]">Per piece (₹)</TableHead>
                         <TableHead className="w-[16%] text-right">Action</TableHead>
                       </TableRow>
                     </TableHeader>
-                    <TableBody>
+                    <TableBody className={priceTableBody}>
                       {flatAccessoriesRows.length === 0 ? (
                         <TableRow>
                           <TableCell
                             colSpan={3}
-                            className="py-8 text-center text-sm text-muted-foreground"
+                            className="py-3 text-center text-[11px] text-muted-foreground"
                           >
-                            No rows. Click Add row — Product and Price per piece.
+                            No rows yet — product and per-piece price.
                           </TableCell>
                         </TableRow>
                       ) : (
@@ -1480,6 +1482,7 @@ export function AdminCatalogComponentPricing() {
                           <TableRow key={row.id}>
                             <TableCell>
                               <Input
+                                className={priceControl}
                                 value={row.product ?? ""}
                                 onChange={(e) => {
                                   const product = e.target.value
@@ -1499,6 +1502,7 @@ export function AdminCatalogComponentPricing() {
                                 type="number"
                                 min={0}
                                 step="0.01"
+                                className={priceControl}
                                 value={row.perPiecePrice ?? ""}
                                 onChange={(e) => {
                                   const perPiecePrice = parseNum(e.target.value)
@@ -1523,7 +1527,7 @@ export function AdminCatalogComponentPricing() {
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                className="h-8 w-8 text-red-600 hover:bg-red-50"
+                                className={priceDeleteBtn}
                                 onClick={() =>
                                   setPending({
                                     kind: "delete-row",
@@ -1534,7 +1538,7 @@ export function AdminCatalogComponentPricing() {
                                 }
                                 title="Delete row"
                               >
-                                <Trash2 className="h-4 w-4" />
+                                <Trash2 className="size-3.5" />
                               </Button>
                             </TableCell>
                           </TableRow>
@@ -1547,7 +1551,9 @@ export function AdminCatalogComponentPricing() {
             ) : null}
           </TabsContent>
         ))}
-      </Tabs>
+          </div>
+        </Tabs>
+      </div>
 
       <AlertDialog
         open={!!pending}

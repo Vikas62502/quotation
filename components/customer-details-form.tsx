@@ -10,18 +10,37 @@ import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ArrowRight } from "lucide-react"
+import { ArrowRight, Save } from "lucide-react"
 import { indianStates } from "@/lib/quotation-data"
 import { SERVICE_CITIES } from "@/lib/service-cities"
+import { CUSTOM_LEAD_SOURCE_OPTIONS } from "@/lib/calling-follow-up"
+import { cn } from "@/lib/utils"
 
 interface Props {
   onSubmit: (customer: Customer) => void
   initialData?: Customer
   /** When true, customer fields are read-only (revise existing quotation). */
   locked?: boolean
+  /** Compact layout for nested edit dialogs. */
+  variant?: "page" | "modal"
+  submitLabel?: string
+  isSaving?: boolean
+  className?: string
+  /** Require lead source so the customer can be saved as a calling lead. */
+  requireLeadSource?: boolean
 }
 
-export function CustomerDetailsForm({ onSubmit, initialData, locked = false }: Props) {
+export function CustomerDetailsForm({
+  onSubmit,
+  initialData,
+  locked = false,
+  variant = "page",
+  submitLabel,
+  isSaving = false,
+  className,
+  requireLeadSource = false,
+}: Props) {
+  const isModal = variant === "modal"
   const normalizeInitialCustomer = (data?: Customer): Customer => {
     if (!data) {
       return {
@@ -36,6 +55,8 @@ export function CustomerDetailsForm({ onSubmit, initialData, locked = false }: P
           pincode: "",
         },
         remarks: "",
+        leadSource: "",
+        campaignName: "",
       }
     }
 
@@ -47,6 +68,8 @@ export function CustomerDetailsForm({ onSubmit, initialData, locked = false }: P
       lastName: cleanedLastName.toLowerCase() === "na" ? "" : cleanedLastName,
       email: cleanedEmail.toLowerCase() === "na@chairbord.com" ? "" : cleanedEmail,
       remarks: data.remarks?.trim() || "",
+      leadSource: data.leadSource?.trim() || "",
+      campaignName: data.campaignName?.trim() || "",
       address: {
         street: data.address?.street || "",
         city: data.address?.city || "",
@@ -69,6 +92,8 @@ export function CustomerDetailsForm({ onSubmit, initialData, locked = false }: P
         initialData.address?.city,
         initialData.address?.state,
         initialData.remarks || "",
+        initialData.leadSource || "",
+        initialData.campaignName || "",
       ].join("|")
     : ""
 
@@ -105,6 +130,11 @@ export function CustomerDetailsForm({ onSubmit, initialData, locked = false }: P
       return
     }
 
+    if (requireLeadSource && !locked && !formData.leadSource?.trim()) {
+      setError("Please select a lead source")
+      return
+    }
+
     if (!locked) {
       if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
         setError("Please enter a valid email address")
@@ -135,174 +165,302 @@ export function CustomerDetailsForm({ onSubmit, initialData, locked = false }: P
         pincode: formData.address.pincode.trim(),
       },
       remarks: formData.remarks?.trim() || undefined,
+      leadSource: formData.leadSource?.trim() || undefined,
+      campaignName: formData.campaignName?.trim() || undefined,
     })
   }
 
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-lg sm:text-xl">Customer Details</CardTitle>
-        <CardDescription className="text-sm">
-          {locked
-            ? "Customer is locked for this revise — only system selection will change"
-            : "Enter the customer information for the quotation"}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
-          {error && (
-            <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive text-sm">
-              {error}
-            </div>
+  const resolvedSubmitLabel =
+    submitLabel ||
+    (locked ? "Continue to System Selection" : isModal ? "Save Changes" : "Continue to Product Selection")
+
+  const fieldClass = "space-y-1.5"
+  const labelClass = cn(
+    "text-xs font-medium text-foreground dark:text-zinc-200",
+    isModal && "text-[11px] uppercase tracking-wide text-muted-foreground dark:text-zinc-400",
+  )
+
+  const formBody = (
+    <form
+      onSubmit={handleSubmit}
+      className={cn(isModal ? "space-y-3.5" : "space-y-3 sm:space-y-3.5", !isModal && className)}
+    >
+      {error && (
+        <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-2.5 text-sm text-destructive">
+          {error}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-3.5">
+        <div className={fieldClass}>
+          <Label htmlFor="firstName" className={labelClass}>
+            First Name *
+          </Label>
+          <Input
+            id="firstName"
+            value={formData.firstName}
+            onChange={(e) => updateFormData("firstName", e.target.value)}
+            placeholder="Enter first name"
+            disabled={locked || isSaving}
+            readOnly={locked}
+            className="dark:placeholder:text-zinc-500"
+          />
+        </div>
+        <div className={fieldClass}>
+          <Label htmlFor="lastName" className={labelClass}>
+            Last Name (optional)
+          </Label>
+          <Input
+            id="lastName"
+            value={formData.lastName}
+            onChange={(e) => updateFormData("lastName", e.target.value)}
+            placeholder="Enter last name"
+            disabled={locked || isSaving}
+            readOnly={locked}
+            className="dark:placeholder:text-zinc-500"
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-3.5">
+        <div className={fieldClass}>
+          <Label htmlFor="leadSource" className={labelClass}>
+            Lead source{requireLeadSource && !locked ? " *" : ""}
+          </Label>
+          <Select
+            value={formData.leadSource || undefined}
+            onValueChange={(v) => updateFormData("leadSource", v)}
+            disabled={locked || isSaving}
+          >
+            <SelectTrigger id="leadSource" className="w-full dark:border-white/10 dark:bg-[#1a1a1a]">
+              <SelectValue placeholder="Select lead source" />
+            </SelectTrigger>
+            <SelectContent className="z-[130]">
+              {CUSTOM_LEAD_SOURCE_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className={fieldClass}>
+          <Label htmlFor="campaignName" className={labelClass}>
+            Campaign{formData.leadSource === "social_media" ? "" : " (optional)"}
+          </Label>
+          <Input
+            id="campaignName"
+            value={formData.campaignName || ""}
+            onChange={(e) => updateFormData("campaignName", e.target.value)}
+            placeholder={
+              formData.leadSource === "social_media" ? "Campaign name" : "Optional campaign"
+            }
+            disabled={locked || isSaving}
+            readOnly={locked}
+            className="dark:placeholder:text-zinc-500"
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-3.5">
+        <div className={fieldClass}>
+          <Label htmlFor="mobile" className={labelClass}>
+            Mobile Number *
+          </Label>
+          <Input
+            id="mobile"
+            type="tel"
+            value={formData.mobile}
+            onChange={(e) => updateFormData("mobile", e.target.value)}
+            placeholder="10-digit mobile number"
+            maxLength={10}
+            disabled={locked || isSaving}
+            readOnly={locked}
+            className="dark:placeholder:text-zinc-500"
+          />
+        </div>
+        <div className={fieldClass}>
+          <Label htmlFor="email" className={labelClass}>
+            Email Address (optional)
+          </Label>
+          <Input
+            id="email"
+            type="email"
+            value={formData.email}
+            onChange={(e) => updateFormData("email", e.target.value)}
+            placeholder="Enter email address"
+            disabled={locked || isSaving}
+            readOnly={locked}
+            className="dark:placeholder:text-zinc-500"
+          />
+        </div>
+      </div>
+
+      <div
+        className={cn(
+          "border-t border-border pt-3.5 dark:border-white/10",
+          !isModal && "sm:pt-6",
+        )}
+      >
+        <h3
+          className={cn(
+            "mb-3 font-medium dark:text-zinc-50",
+            isModal ? "text-[11px] uppercase tracking-wide text-muted-foreground dark:text-zinc-400" : "text-sm",
           )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <Label htmlFor="firstName">First Name *</Label>
-              <Input
-                id="firstName"
-                value={formData.firstName}
-                onChange={(e) => updateFormData("firstName", e.target.value)}
-                placeholder="Enter first name"
-                disabled={locked}
-                readOnly={locked}
-              />
-            </div>
-            <div>
-              <Label htmlFor="lastName">Last Name (optional)</Label>
-              <Input
-                id="lastName"
-                value={formData.lastName}
-                onChange={(e) => updateFormData("lastName", e.target.value)}
-                placeholder="Enter last name"
-                disabled={locked}
-                readOnly={locked}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <Label htmlFor="mobile">Mobile Number *</Label>
-              <Input
-                id="mobile"
-                type="tel"
-                value={formData.mobile}
-                onChange={(e) => updateFormData("mobile", e.target.value)}
-                placeholder="10-digit mobile number"
-                maxLength={10}
-                disabled={locked}
-                readOnly={locked}
-              />
-            </div>
-            <div>
-              <Label htmlFor="email">Email Address (optional)</Label>
-              <Input
-                id="email"
-                type="email"
-                value={formData.email}
-                onChange={(e) => updateFormData("email", e.target.value)}
-                placeholder="Enter email address (optional)"
-                disabled={locked}
-                readOnly={locked}
-              />
-            </div>
-          </div>
-
-          <div className="border-t border-border pt-4 sm:pt-6">
-            <h3 className="text-sm font-medium mb-3 sm:mb-4">Address Details</h3>
-            <div className="space-y-4">
-              <div>
-                <Label htmlFor="street">Street Address *</Label>
-                <Input
-                  id="street"
-                  value={formData.address.street}
-                  onChange={(e) => updateFormData("address.street", e.target.value)}
-                  placeholder="Enter street address"
-                  disabled={locked}
-                  readOnly={locked}
-                />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <Label htmlFor="city">City *</Label>
-                  <Select
-                    value={formData.address.city}
-                    onValueChange={(v) => updateFormData("address.city", v)}
-                    disabled={locked}
-                  >
-                    <SelectTrigger id="city">
-                      <SelectValue placeholder="Select city" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {SERVICE_CITIES.map((city) => (
-                        <SelectItem key={city} value={city}>
-                          {city}
-                        </SelectItem>
-                      ))}
-                      {formData.address.city &&
-                      !(SERVICE_CITIES as readonly string[]).includes(formData.address.city) ? (
-                        <SelectItem value={formData.address.city}>{formData.address.city}</SelectItem>
-                      ) : null}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <Label htmlFor="state">State *</Label>
-                  <Select
-                    value={formData.address.state}
-                    onValueChange={(v) => updateFormData("address.state", v)}
-                    disabled={locked}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select state" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {indianStates.map((state) => (
-                        <SelectItem key={state} value={state}>
-                          {state}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <Label htmlFor="pincode">Pincode *</Label>
-                  <Input
-                    id="pincode"
-                    value={formData.address.pincode}
-                    onChange={(e) => updateFormData("address.pincode", e.target.value)}
-                    placeholder="6-digit pincode"
-                    maxLength={6}
-                    disabled={locked}
-                    readOnly={locked}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <Label htmlFor="remarks">Remarks / notes (optional)</Label>
-            <Textarea
-              id="remarks"
-              value={formData.remarks || ""}
-              onChange={(e) => updateFormData("remarks", e.target.value)}
-              placeholder="Calling notes, customer preferences, etc."
-              rows={3}
-              disabled={locked}
+        >
+          Address Details
+        </h3>
+        <div className="space-y-3 sm:space-y-3.5">
+          <div className={fieldClass}>
+            <Label htmlFor="street" className={labelClass}>
+              Street Address *
+            </Label>
+            <Input
+              id="street"
+              value={formData.address.street}
+              onChange={(e) => updateFormData("address.street", e.target.value)}
+              placeholder="Enter street address"
+              disabled={locked || isSaving}
               readOnly={locked}
+              className="dark:placeholder:text-zinc-500"
             />
           </div>
-
-          <div className="flex justify-end">
-            <Button type="submit" className="w-full sm:w-auto h-11">
-              {locked ? "Continue to System Selection" : "Continue to Product Selection"}
-              <ArrowRight className="w-4 h-4 ml-2" />
-            </Button>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-3.5">
+            <div className={fieldClass}>
+              <Label htmlFor="city" className={labelClass}>
+                City *
+              </Label>
+              <Select
+                value={formData.address.city}
+                onValueChange={(v) => updateFormData("address.city", v)}
+                disabled={locked || isSaving}
+              >
+                <SelectTrigger id="city" className="w-full dark:border-white/10 dark:bg-[#1a1a1a]">
+                  <SelectValue placeholder="Select city" />
+                </SelectTrigger>
+                <SelectContent className="z-[130]">
+                  {SERVICE_CITIES.map((city) => (
+                    <SelectItem key={city} value={city}>
+                      {city}
+                    </SelectItem>
+                  ))}
+                  {formData.address.city &&
+                  !(SERVICE_CITIES as readonly string[]).includes(formData.address.city) ? (
+                    <SelectItem value={formData.address.city}>{formData.address.city}</SelectItem>
+                  ) : null}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className={fieldClass}>
+              <Label htmlFor="state" className={labelClass}>
+                State *
+              </Label>
+              <Select
+                value={formData.address.state}
+                onValueChange={(v) => updateFormData("address.state", v)}
+                disabled={locked || isSaving}
+              >
+                <SelectTrigger id="state" className="w-full dark:border-white/10 dark:bg-[#1a1a1a]">
+                  <SelectValue placeholder="Select state" />
+                </SelectTrigger>
+                <SelectContent className="z-[130]">
+                  {indianStates.map((state) => (
+                    <SelectItem key={state} value={state}>
+                      {state}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className={fieldClass}>
+              <Label htmlFor="pincode" className={labelClass}>
+                Pincode *
+              </Label>
+              <Input
+                id="pincode"
+                value={formData.address.pincode}
+                onChange={(e) => updateFormData("address.pincode", e.target.value)}
+                placeholder="6-digit pincode"
+                maxLength={6}
+                disabled={locked || isSaving}
+                readOnly={locked}
+                className="dark:placeholder:text-zinc-500"
+              />
+            </div>
           </div>
-        </form>
-      </CardContent>
+        </div>
+      </div>
+
+      <div className={fieldClass}>
+        <Label htmlFor="remarks" className={labelClass}>
+          Remarks / notes (optional)
+        </Label>
+        <Textarea
+          id="remarks"
+          value={formData.remarks || ""}
+          onChange={(e) => updateFormData("remarks", e.target.value)}
+          placeholder="Calling notes, customer preferences, etc."
+          rows={isModal ? 2 : 3}
+          disabled={locked || isSaving}
+          readOnly={locked}
+          className="min-h-[4.5rem] resize-y dark:placeholder:text-zinc-500"
+        />
+      </div>
+
+      <div
+        className={cn(
+          "flex justify-end",
+          isModal &&
+            "sticky bottom-0 -mx-1 border-t border-border/80 bg-background/95 pt-3 backdrop-blur dark:border-white/10 dark:bg-[#0f0f0f]/95",
+        )}
+      >
+        <Button
+          type="submit"
+          disabled={isSaving}
+          className={cn(
+            "w-full sm:w-auto",
+            isModal
+              ? "h-9 gap-1.5 bg-gradient-to-r from-orange-500 to-amber-500 text-white hover:from-orange-600 hover:to-amber-600"
+              : "h-11",
+          )}
+        >
+          {isModal ? <Save className="size-3.5" /> : null}
+          {isSaving ? "Saving…" : resolvedSubmitLabel}
+          {!isModal ? <ArrowRight className="ml-2 size-4" /> : null}
+        </Button>
+      </div>
+    </form>
+  )
+
+  if (isModal) {
+    return (
+      <div
+        className={cn(
+          "rounded-xl border border-border/70 bg-muted/20 p-3 sm:p-3.5 dark:border-white/[0.08] dark:bg-white/[0.03]",
+          className,
+        )}
+      >
+        {formBody}
+      </div>
+    )
+  }
+
+  return (
+    <Card
+      className={cn(
+        "gap-0 overflow-hidden border-border/80 py-0 shadow-none dark:border-white/[0.08] dark:bg-[#141414]",
+        className,
+      )}
+    >
+      <CardHeader className="space-y-0.5 border-b border-border/60 px-3 py-2.5 dark:border-white/[0.06] sm:px-3.5">
+        <CardTitle className="text-sm font-semibold dark:text-zinc-50 sm:text-base">New customer details</CardTitle>
+        <CardDescription className="text-[11px]">
+          {locked
+            ? "Customer is locked for this revise — only system selection will change"
+            : "Enter the new customer for this quotation. Lead source and campaign are saved with the lead."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="p-3 sm:p-3.5">{formBody}</CardContent>
     </Card>
   )
 }

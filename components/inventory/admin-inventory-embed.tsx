@@ -7,6 +7,7 @@ import { getAuthToken } from "@/lib/api"
 import { buildInventoryAuthUserFromQuotationSession, isQuotationAdminAccess } from "@/lib/admin-access"
 import { authService as inventoryAuthService } from "@/inventory-sa/lib/auth"
 import { resolveApiBaseUrl } from "@/lib/resolve-api-base-url"
+import { MotivationalLoaderFallback } from "@/components/motivational-loader"
 
 /** Super Admin inventory rendered inside the Admin panel, using the Admin session (no extra login). */
 export function AdminInventoryEmbed() {
@@ -47,7 +48,7 @@ export function AdminInventoryEmbed() {
   )
 
   if (!authReady || !isAuthenticated || !canAccess) {
-    return <p className="py-10 text-center text-sm text-muted-foreground">Loading inventory…</p>
+    return <MotivationalLoaderFallback label="Loading inventory" />
   }
 
   const displayName =

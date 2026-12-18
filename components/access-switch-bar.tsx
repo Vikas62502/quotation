@@ -14,6 +14,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet"
 import { SolarLogo } from "@/components/solar-logo"
+import { ThemeToggle } from "@/components/theme-toggle"
 import {
   LogOut,
   Menu,
@@ -30,6 +31,7 @@ import {
   UserRound,
   PanelLeftClose,
   PanelLeftOpen,
+  Phone,
   type LucideIcon,
 } from "lucide-react"
 import {
@@ -50,98 +52,117 @@ const ACCESS_META: Partial<
 > = {
   admin: {
     icon: Shield,
-    activeClass: "bg-fuchsia-100 text-fuchsia-800 border-fuchsia-200/80",
-    iconClass: "text-fuchsia-500",
+    activeClass:
+      "bg-fuchsia-100 text-fuchsia-800 border-fuchsia-200/80 dark:bg-fuchsia-500/20 dark:text-fuchsia-100 dark:border-fuchsia-400/35",
+    iconClass: "text-fuchsia-500 dark:text-fuchsia-300",
   },
   quotation: {
     icon: FileText,
-    activeClass: "bg-orange-100 text-orange-800 border-orange-200/80",
-    iconClass: "text-orange-500",
+    activeClass:
+      "bg-orange-100 text-orange-800 border-orange-200/80 dark:bg-orange-500/20 dark:text-orange-100 dark:border-orange-400/35",
+    iconClass: "text-orange-500 dark:text-orange-300",
   },
   accounts: {
     icon: Wallet,
-    activeClass: "bg-emerald-100 text-emerald-800 border-emerald-200/80",
-    iconClass: "text-emerald-500",
+    activeClass:
+      "bg-emerald-100 text-emerald-800 border-emerald-200/80 dark:bg-emerald-500/20 dark:text-emerald-100 dark:border-emerald-400/35",
+    iconClass: "text-emerald-500 dark:text-emerald-300",
   },
   banking: {
     icon: Landmark,
-    activeClass: "bg-amber-100 text-amber-800 border-amber-200/80",
-    iconClass: "text-amber-500",
+    activeClass:
+      "bg-amber-100 text-amber-800 border-amber-200/80 dark:bg-amber-500/20 dark:text-amber-100 dark:border-amber-400/35",
+    iconClass: "text-amber-500 dark:text-amber-300",
   },
   installation: {
     icon: Wrench,
-    activeClass: "bg-orange-100 text-orange-800 border-orange-200/80",
-    iconClass: "text-orange-500",
+    activeClass:
+      "bg-orange-100 text-orange-800 border-orange-200/80 dark:bg-orange-500/20 dark:text-orange-100 dark:border-orange-400/35",
+    iconClass: "text-orange-500 dark:text-orange-300",
   },
   metering: {
     icon: Gauge,
-    activeClass: "bg-cyan-100 text-cyan-800 border-cyan-200/80",
-    iconClass: "text-cyan-500",
+    activeClass:
+      "bg-cyan-100 text-cyan-800 border-cyan-200/80 dark:bg-cyan-500/20 dark:text-cyan-100 dark:border-cyan-400/35",
+    iconClass: "text-cyan-500 dark:text-cyan-300",
   },
   final_confirmation: {
     icon: CheckCircle2,
-    activeClass: "bg-green-100 text-green-800 border-green-200/80",
-    iconClass: "text-green-500",
+    activeClass:
+      "bg-green-100 text-green-800 border-green-200/80 dark:bg-emerald-500/20 dark:text-emerald-100 dark:border-emerald-400/35",
+    iconClass: "text-green-500 dark:text-emerald-300",
   },
   hr: {
     icon: Users,
-    activeClass: "bg-lime-100 text-lime-800 border-lime-200/80",
-    iconClass: "text-lime-600",
+    activeClass:
+      "bg-lime-100 text-lime-800 border-lime-200/80 dark:bg-lime-500/20 dark:text-lime-100 dark:border-lime-400/35",
+    iconClass: "text-lime-600 dark:text-lime-300",
   },
   visitor: {
     icon: UserRound,
-    activeClass: "bg-violet-100 text-violet-800 border-violet-200/80",
-    iconClass: "text-violet-500",
+    activeClass:
+      "bg-violet-100 text-violet-800 border-violet-200/80 dark:bg-violet-500/20 dark:text-violet-100 dark:border-violet-400/35",
+    iconClass: "text-violet-500 dark:text-violet-300",
   },
   visitor_reports: {
     icon: ClipboardList,
-    activeClass: "bg-violet-100 text-violet-800 border-violet-200/80",
-    iconClass: "text-violet-500",
+    activeClass:
+      "bg-violet-100 text-violet-800 border-violet-200/80 dark:bg-violet-500/20 dark:text-violet-100 dark:border-violet-400/35",
+    iconClass: "text-violet-500 dark:text-violet-300",
   },
   calling_reports: {
-    icon: ClipboardList,
-    activeClass: "bg-rose-100 text-rose-800 border-rose-200/80",
-    iconClass: "text-rose-500",
+    icon: Phone,
+    activeClass:
+      "bg-rose-100 text-rose-800 border-rose-200/80 dark:bg-rose-500/20 dark:text-rose-100 dark:border-rose-400/35",
+    iconClass: "text-rose-500 dark:text-rose-300",
   },
   admin_quotations: {
     icon: FileText,
-    activeClass: "bg-sky-100 text-sky-800 border-sky-200/80",
-    iconClass: "text-sky-500",
+    activeClass:
+      "bg-sky-100 text-sky-800 border-sky-200/80 dark:bg-sky-500/20 dark:text-sky-100 dark:border-sky-400/35",
+    iconClass: "text-sky-500 dark:text-sky-300",
   },
   project_estimated_cost: {
     icon: ClipboardList,
-    activeClass: "bg-slate-200 text-slate-800 border-slate-300/80",
-    iconClass: "text-slate-500",
+    activeClass:
+      "bg-slate-200 text-slate-800 border-slate-300/80 dark:bg-white/10 dark:text-zinc-100 dark:border-white/15",
+    iconClass: "text-slate-500 dark:text-zinc-300",
   },
   pi_upload: {
     icon: ClipboardList,
-    activeClass: "bg-purple-100 text-purple-800 border-purple-200/80",
-    iconClass: "text-purple-500",
+    activeClass:
+      "bg-purple-100 text-purple-800 border-purple-200/80 dark:bg-purple-500/20 dark:text-purple-100 dark:border-purple-400/35",
+    iconClass: "text-purple-500 dark:text-purple-300",
   },
   customer_journey: {
     icon: ClipboardList,
-    activeClass: "bg-teal-100 text-teal-800 border-teal-200/80",
-    iconClass: "text-teal-500",
+    activeClass:
+      "bg-teal-100 text-teal-800 border-teal-200/80 dark:bg-teal-500/20 dark:text-teal-100 dark:border-teal-400/35",
+    iconClass: "text-teal-500 dark:text-teal-300",
   },
   customers: {
     icon: Users,
-    activeClass: "bg-pink-100 text-pink-800 border-pink-200/80",
-    iconClass: "text-pink-500",
+    activeClass:
+      "bg-pink-100 text-pink-800 border-pink-200/80 dark:bg-pink-500/20 dark:text-pink-100 dark:border-pink-400/35",
+    iconClass: "text-pink-500 dark:text-pink-300",
   },
   meta_lead_ads: {
     icon: ClipboardList,
-    activeClass: "bg-blue-100 text-blue-800 border-blue-200/80",
-    iconClass: "text-blue-500",
+    activeClass:
+      "bg-blue-100 text-blue-800 border-blue-200/80 dark:bg-blue-500/20 dark:text-blue-100 dark:border-blue-400/35",
+    iconClass: "text-blue-500 dark:text-blue-300",
   },
   catalog: {
     icon: ClipboardList,
-    activeClass: "bg-yellow-100 text-yellow-800 border-yellow-200/80",
-    iconClass: "text-yellow-600",
+    activeClass:
+      "bg-yellow-100 text-yellow-800 border-yellow-200/80 dark:bg-yellow-500/20 dark:text-yellow-100 dark:border-yellow-400/35",
+    iconClass: "text-yellow-600 dark:text-yellow-300",
   },
   subvendor: {
     icon: Users,
-    activeClass: "bg-indigo-100 text-indigo-800 border-indigo-200/80",
-    iconClass: "text-indigo-500",
+    activeClass:
+      "bg-indigo-100 text-indigo-800 border-indigo-200/80 dark:bg-indigo-500/20 dark:text-indigo-100 dark:border-indigo-400/35",
+    iconClass: "text-indigo-500 dark:text-indigo-300",
   },
 }
 
@@ -268,11 +289,11 @@ export function AccessSwitchBar({ current, title }: Props) {
     <TooltipPrimitive.Provider delayDuration={80} skipDelayDuration={200}>
       <div className="space-y-0.5">
         {!compact ? (
-          <div className="px-2 pb-0.5 pt-1 text-[9px] font-bold uppercase tracking-wider text-muted-foreground/75">
+          <div className="px-2 pb-0.5 pt-1 text-[9px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
             Access
           </div>
         ) : (
-          <div className="mx-1.5 my-1 h-px bg-orange-100" />
+          <div className="mx-1.5 my-1 h-px bg-orange-100 dark:bg-white/10" />
         )}
         {navItems.map((item) => {
           const Icon = item.icon
@@ -283,11 +304,11 @@ export function AccessSwitchBar({ current, title }: Props) {
               aria-current={item.active ? "page" : undefined}
               onClick={() => router.push(item.href)}
               className={cn(
-                "flex w-full items-center gap-2 rounded-lg border border-transparent text-left text-[12px] font-semibold transition-colors",
+                "sidebar-nav-item flex w-full items-center gap-2 rounded-lg border border-transparent text-left text-[12px] font-semibold transition-colors",
                 compact ? "justify-center px-0 py-1.5" : "px-2 py-1.5",
                 item.active
                   ? cn("shadow-sm", item.activeClass)
-                  : "text-muted-foreground hover:bg-orange-50 hover:text-foreground",
+                  : "text-zinc-600 hover:bg-orange-50 hover:text-foreground dark:text-zinc-300 dark:hover:bg-white dark:hover:text-zinc-950",
               )}
             >
               <Icon className={cn("size-3.5 shrink-0", item.active ? "" : item.iconClass)} />
@@ -356,7 +377,7 @@ export function AccessSwitchBar({ current, title }: Props) {
             type="button"
             variant="ghost"
             size="icon"
-            className="h-7 w-7 shrink-0 rounded-lg text-orange-700 hover:bg-orange-100"
+            className="h-7 w-7 shrink-0 rounded-lg text-orange-700 hover:bg-orange-100 dark:text-orange-300 dark:hover:bg-white dark:hover:text-zinc-950"
             aria-label={sidebarOpen ? "Close menu" : "Open menu"}
             onClick={toggleSidebar}
           >
@@ -368,7 +389,7 @@ export function AccessSwitchBar({ current, title }: Props) {
         </div>
       </aside>
 
-      <header className="sticky top-0 z-50 border-b border-orange-100/80 bg-gradient-to-r from-orange-50/95 via-white/90 to-sky-50/95 backdrop-blur">
+      <header className="sticky top-0 z-50 border-b border-orange-100/80 bg-gradient-to-r from-orange-50/95 via-white/90 to-sky-50/95 backdrop-blur dark:border-white/[0.06] dark:bg-[#0c0c0c] dark:bg-none">
         <div className="flex h-12 items-center gap-2 px-3 sm:px-4">
           <div className="md:hidden">
             <button type="button" onClick={() => router.push(homeHref)} className="flex shrink-0 items-center">
@@ -376,9 +397,10 @@ export function AccessSwitchBar({ current, title }: Props) {
             </button>
           </div>
           {title ? (
-            <span className="text-sm font-semibold text-foreground">{title}</span>
+            <span className="text-sm font-semibold text-foreground dark:text-zinc-50">{title}</span>
           ) : null}
           <div className="ml-auto flex items-center gap-1.5">
+            <ThemeToggle />
             <Button
               variant="outline"
               size="sm"

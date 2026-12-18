@@ -1,6 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
+import { useTheme } from "next-themes"
 import {
   Bar,
   BarChart,
@@ -273,28 +274,30 @@ function DealerChartTooltip({
   return (
     <div
       className={cn(
-        "min-w-[11.5rem] rounded-2xl border bg-white/95 px-3.5 py-3 shadow-xl",
-        row.isMax ? "border-emerald-200 shadow-emerald-500/15" : "border-cyan-200/80 shadow-cyan-950/10",
+        "min-w-[11.5rem] rounded-2xl border bg-white/95 px-3.5 py-3 shadow-xl dark:bg-[#1a1a1a] dark:shadow-none",
+        row.isMax
+          ? "border-emerald-200 shadow-emerald-500/15 dark:border-emerald-400/30"
+          : "border-cyan-200/80 shadow-cyan-950/10 dark:border-white/10",
       )}
     >
       <p
         className={cn(
           "text-[10px] font-semibold uppercase tracking-wide",
-          row.isMax ? "text-emerald-600" : "text-cyan-600",
+          row.isMax ? "text-emerald-600 dark:text-emerald-300" : "text-cyan-600 dark:text-cyan-300",
         )}
       >
         {row.isMax ? "Maximum" : `#${row.rank}`}
       </p>
-      <p className="mt-0.5 text-sm font-semibold leading-snug text-slate-800">{row.name}</p>
+      <p className="mt-0.5 text-sm font-semibold leading-snug text-slate-800 dark:text-zinc-100">{row.name}</p>
       <p
         className={cn(
           "mt-1 text-lg font-bold tabular-nums",
-          row.isMax ? "text-emerald-600" : "text-slate-800",
+          row.isMax ? "text-emerald-600 dark:text-emerald-300" : "text-slate-800 dark:text-zinc-50",
         )}
       >
         {formatValue(row)}
       </p>
-      <div className="mt-2 space-y-0.5 text-[11px] text-slate-500">
+      <div className="mt-2 space-y-0.5 text-[11px] text-slate-500 dark:text-zinc-400">
         <p>{formatOverviewKw(row.rawCapacity)}</p>
         <p>{formatRevenueInr(row.rawRevenue)}</p>
         <p>
@@ -317,6 +320,11 @@ function DealerBarChart({
   formatTick: (value: number) => string
 }) {
   const isMobile = useIsMobile()
+  const { resolvedTheme } = useTheme()
+  const isDark = resolvedTheme === "dark"
+  const gridStroke = isDark ? "rgba(255,255,255,0.08)" : "#cbd5e1"
+  const tickFill = isDark ? "#a1a1aa" : "#94a3b8"
+  const cursorFill = isDark ? "rgba(255,255,255,0.04)" : "rgba(134, 239, 172, 0.12)"
 
   return (
     <ChartContainer
@@ -328,7 +336,7 @@ function DealerBarChart({
         margin={{ left: 4, right: isMobile ? 8 : 18, top: 26, bottom: 2 }}
         barCategoryGap={isMobile ? "12%" : "18%"}
       >
-        <CartesianGrid vertical={false} stroke="#cbd5e1" strokeDasharray="4 10" strokeOpacity={0.45} />
+        <CartesianGrid vertical={false} stroke={gridStroke} strokeDasharray="4 10" strokeOpacity={isDark ? 1 : 0.45} />
         <XAxis
           type="category"
           dataKey="name"
@@ -343,11 +351,11 @@ function DealerBarChart({
           tickLine={false}
           axisLine={false}
           width={isMobile ? 36 : 48}
-          tick={{ fontSize: isMobile ? 10 : 11, fill: "#94a3b8" }}
+          tick={{ fontSize: isMobile ? 10 : 11, fill: tickFill }}
           tickFormatter={(value) => formatTick(Number(value) || 0)}
         />
         <Tooltip
-          cursor={{ fill: "rgba(134, 239, 172, 0.12)" }}
+          cursor={{ fill: cursorFill }}
           content={<DealerChartTooltip formatValue={formatValue} />}
           wrapperStyle={{ outline: "none" }}
         />
@@ -456,17 +464,26 @@ function DealerPieChart({
               key={`${row.rank}-${row.name}`}
               className={cn(
                 "flex items-center gap-2 rounded-xl px-2.5 py-1.5",
-                row.isMax ? "bg-emerald-50 ring-1 ring-emerald-200" : "bg-white/60",
+                row.isMax
+                  ? "bg-emerald-50 ring-1 ring-emerald-200 dark:bg-emerald-500/15 dark:ring-emerald-400/30"
+                  : "bg-white/60 dark:bg-white/[0.04]",
               )}
             >
               <span
                 className="size-2.5 shrink-0 rounded-full shadow-[0_0_8px_currentColor]"
                 style={{ backgroundColor: row.color, color: row.color }}
               />
-              <span className="min-w-0 flex-1 truncate text-xs font-medium text-slate-700">{row.name}</span>
-              <span className={cn("shrink-0 text-xs font-bold tabular-nums", row.isMax ? "text-emerald-600" : "text-slate-500")}>
+              <span className="min-w-0 flex-1 truncate text-xs font-medium text-slate-700 dark:text-zinc-200">
+                {row.name}
+              </span>
+              <span
+                className={cn(
+                  "shrink-0 text-xs font-bold tabular-nums",
+                  row.isMax ? "text-emerald-600 dark:text-emerald-300" : "text-slate-500 dark:text-zinc-400",
+                )}
+              >
                 {row.barLabel}
-                <span className="ml-1 font-medium text-slate-400">{share}%</span>
+                <span className="ml-1 font-medium text-slate-400 dark:text-zinc-500">{share}%</span>
               </span>
             </li>
           )
@@ -489,7 +506,7 @@ function MetricTab({
     <TabsTrigger
       value={value}
       className={cn(
-        "gap-1 rounded-full px-2 text-xs",
+        "gap-1 rounded-full px-2 text-xs dark:text-zinc-400",
         "data-[state=active]:bg-emerald-400 data-[state=active]:text-emerald-950 data-[state=active]:shadow-md data-[state=active]:shadow-emerald-400/40",
       )}
     >
@@ -507,7 +524,7 @@ function ShapeSwitch({
   onChange: (next: ChartShape) => void
 }) {
   return (
-    <div className="inline-flex h-8 items-center rounded-full border border-emerald-100 bg-white/90 p-0.5 shadow-sm">
+    <div className="inline-flex h-8 items-center rounded-full border border-emerald-100 bg-white/90 p-0.5 shadow-sm dark:border-white/10 dark:bg-[#1a1a1a] dark:shadow-none">
       <button
         type="button"
         title="Bar chart"
@@ -518,7 +535,7 @@ function ShapeSwitch({
           "inline-flex h-7 w-7 items-center justify-center rounded-full transition-all",
           value === "bar"
             ? "bg-cyan-400 text-cyan-950 shadow-md shadow-cyan-400/30"
-            : "text-slate-500 hover:text-slate-800",
+            : "text-slate-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-zinc-100",
         )}
       >
         <BarChart3 className="size-4" />
@@ -533,7 +550,7 @@ function ShapeSwitch({
           "inline-flex h-7 w-7 items-center justify-center rounded-full transition-all",
           value === "pie"
             ? "bg-emerald-400 text-emerald-950 shadow-md shadow-emerald-400/40"
-            : "text-slate-500 hover:text-slate-800",
+            : "text-slate-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-zinc-100",
         )}
       >
         <PieChartIcon className="size-4" />
@@ -618,24 +635,26 @@ export function DealersByRevenueCharts({
     <div className="space-y-2">
       <Tabs value={metric} onValueChange={(value) => setMetric(value as ChartMetric)} className="gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <TabsList className="h-8 w-auto rounded-full bg-cyan-50/80 p-0.5">
+          <TabsList className="h-8 w-auto rounded-full bg-cyan-50/80 p-0.5 dark:bg-white/[0.06]">
             <MetricTab value="capacity" icon={Zap} label="kW" />
             <MetricTab value="revenue" icon={IndianRupee} label="Revenue" />
             <MetricTab value="quotations" icon={Users} label="Quotations" />
           </TabsList>
           <ShapeSwitch value={shape} onChange={setShape} />
           <div className="flex min-w-0 flex-1 items-center">
-            <div className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-emerald-200 bg-gradient-to-r from-emerald-50 to-lime-50 px-2.5 py-1 shadow-sm">
+            <div className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-emerald-200 bg-gradient-to-r from-emerald-50 to-lime-50 px-2.5 py-1 shadow-sm dark:border-emerald-400/25 dark:bg-emerald-500/10 dark:bg-none dark:shadow-none">
               <span className="rounded-full bg-emerald-400 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-950">
                 Max
               </span>
-              <span className="truncate text-xs font-semibold text-slate-800">{leader.name}</span>
-              <span className="shrink-0 text-xs font-bold tabular-nums text-emerald-600">{formatLeader}</span>
+              <span className="truncate text-xs font-semibold text-slate-800 dark:text-zinc-100">{leader.name}</span>
+              <span className="shrink-0 text-xs font-bold tabular-nums text-emerald-600 dark:text-emerald-300">
+                {formatLeader}
+              </span>
             </div>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-cyan-100 bg-gradient-to-b from-cyan-50/50 via-white to-emerald-50/40 p-1.5 shadow-inner sm:p-2">
+        <div className="rounded-xl border border-cyan-100 bg-gradient-to-b from-cyan-50/50 via-white to-emerald-50/40 p-1.5 shadow-inner dark:border-white/[0.08] dark:bg-[#0e0e0e] dark:bg-none dark:shadow-none sm:p-2">
           <TabsContent value={metric} className="mt-0">
             {shape === "pie" ? (
               <DealerPieChart

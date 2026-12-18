@@ -223,6 +223,58 @@ export const getVisitStatusBadgeClass = (status: VisitStatus) => {
 export const getVisitStatusLabel = (status: VisitStatus) =>
   status.charAt(0).toUpperCase() + status.slice(1)
 
+/** Parse visit start for sorting when time is a range like "15:00-18:00" or "3:00 PM - 6:00 PM". */
+const visitSortTimestamp = (date?: string, time?: string) => {
+  const day = String(date || "").trim()
+  if (!day) return 0
+  const rawTime = String(time || "").trim()
+  const start = rawTime.split(/-|–|—/)[0]?.trim() || "00:00"
+  const normalizedStart = start.includes(":") ? start : "00:00"
+  const ms = new Date(`${day}T${normalizedStart}`).getTime()
+  return Number.isFinite(ms) ? ms : 0
+}
+
+/**
+ * Label for the Quotations / Dashboard "Visit Status" column.
+ * If any visit is still pending, show Pending (not "No visits" / a later completed status).
+ */
+export const resolveQuotationVisitStatusLabel = (
+  visits: Array<{ status?: string; date?: string; time?: string }> | undefined,
+): string => {
+  const list = Array.isArray(visits) ? visits : []
+  if (list.length === 0) return "No visits"
+
+  const normalized = list.map((visit) => ({
+    status: normalizeVisitStatus(visit?.status),
+    date: visit?.date,
+    time: visit?.time,
+  }))
+
+  if (normalized.some((visit) => visit.status === "pending")) {
+    return getVisitStatusLabel("pending")
+  }
+
+  const latest = [...normalized].sort(
+    (a, b) => visitSortTimestamp(b.date, b.time) - visitSortTimestamp(a.date, a.time),
+  )[0]
+
+  return getVisitStatusLabel(latest?.status || "pending")
+}
+
+export const mapApiVisitForQuotationStatus = (visit: Record<string, unknown>) => {
+  const time =
+    resolveVisitTimeRange(visit) ||
+    String(visit.visitTime || visit.time || "").trim()
+  return {
+    id: String(visit.id || ""),
+    status: normalizeVisitStatus(
+      String(visit.status || visit.visitStatus || visit.visit_status || ""),
+    ),
+    date: String(visit.visitDate || visit.date || ""),
+    time,
+  }
+}
+
 export const buildVisitStatusSummary = (rows: AdminVisitReportRow[]) => {
   const summary = {
     total: rows.length,

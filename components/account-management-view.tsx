@@ -663,15 +663,15 @@ function pickCollectChairbordAmountFromPhase(phase: any): number | undefined {
 
 function accountsPaymentGridClass(showProfit: boolean, showActions = true) {
   return cn(
-    "grid w-full items-start gap-x-3.5 gap-y-2",
+    "grid w-full items-start gap-x-3 gap-y-1.5",
     "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3",
     showProfit
       ? showActions
-        ? "xl:grid-cols-[minmax(15rem,1.35fr)_minmax(6.75rem,0.7fr)_minmax(5.75rem,0.55fr)_minmax(5.75rem,0.55fr)_minmax(5.75rem,0.5fr)_minmax(6.5rem,0.65fr)_minmax(9rem,0.9fr)_minmax(6.75rem,0.65fr)_minmax(5.5rem,0.5fr)_minmax(5.5rem,0.5fr)_10.5rem]"
-        : "xl:grid-cols-[minmax(15rem,1.35fr)_minmax(6.75rem,0.7fr)_minmax(5.75rem,0.55fr)_minmax(5.75rem,0.55fr)_minmax(5.75rem,0.5fr)_minmax(6.5rem,0.65fr)_minmax(9rem,0.9fr)_minmax(6.75rem,0.65fr)_minmax(5.5rem,0.5fr)_minmax(5.5rem,0.5fr)]"
+        ? "xl:grid-cols-[minmax(14rem,1.3fr)_minmax(6.5rem,0.65fr)_minmax(5.5rem,0.5fr)_minmax(5.5rem,0.5fr)_minmax(5.5rem,0.45fr)_minmax(6.25rem,0.6fr)_minmax(8.5rem,0.85fr)_minmax(6.5rem,0.6fr)_minmax(5.25rem,0.45fr)_minmax(5.25rem,0.45fr)_9.75rem]"
+        : "xl:grid-cols-[minmax(14rem,1.3fr)_minmax(6.5rem,0.65fr)_minmax(5.5rem,0.5fr)_minmax(5.5rem,0.5fr)_minmax(5.5rem,0.45fr)_minmax(6.25rem,0.6fr)_minmax(8.5rem,0.85fr)_minmax(6.5rem,0.6fr)_minmax(5.25rem,0.45fr)_minmax(5.25rem,0.45fr)]"
       : showActions
-        ? "xl:grid-cols-[minmax(15.5rem,1.45fr)_minmax(7rem,0.7fr)_minmax(5.75rem,0.55fr)_minmax(5.75rem,0.55fr)_minmax(5.75rem,0.5fr)_minmax(6.75rem,0.65fr)_minmax(9rem,0.9fr)_minmax(7.25rem,0.75fr)_10.5rem]"
-        : "xl:grid-cols-[minmax(15.5rem,1.45fr)_minmax(7rem,0.7fr)_minmax(5.75rem,0.55fr)_minmax(5.75rem,0.55fr)_minmax(5.75rem,0.5fr)_minmax(6.75rem,0.65fr)_minmax(9rem,0.9fr)_minmax(7.25rem,0.75fr)]",
+        ? "xl:grid-cols-[minmax(14.5rem,1.4fr)_minmax(6.75rem,0.65fr)_minmax(5.5rem,0.5fr)_minmax(5.5rem,0.5fr)_minmax(5.5rem,0.45fr)_minmax(6.5rem,0.6fr)_minmax(8.5rem,0.85fr)_minmax(7rem,0.7fr)_9.75rem]"
+        : "xl:grid-cols-[minmax(14.5rem,1.4fr)_minmax(6.75rem,0.65fr)_minmax(5.5rem,0.5fr)_minmax(5.5rem,0.5fr)_minmax(5.5rem,0.45fr)_minmax(6.5rem,0.6fr)_minmax(8.5rem,0.85fr)_minmax(7rem,0.7fr)]",
   )
 }
 
@@ -6776,31 +6776,33 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                   onValueChange={(value) => setPaymentSectionTab(value as PaymentSectionTab)}
                   className="min-w-0 flex-1"
                 >
-                  <TabsList className={cn("h-auto w-full flex-wrap justify-start gap-1 rounded-xl border border-orange-200/60 bg-gradient-to-r from-amber-50/60 to-white p-1 [&_[data-slot=tabs-trigger][data-state=active]]:bg-white [&_[data-slot=tabs-trigger][data-state=active]]:text-orange-700 [&_[data-slot=tabs-trigger][data-state=active]]:shadow-sm", embedded && "shadow-sm")}>
+                  <TabsList className={cn("h-auto w-full flex-wrap justify-start gap-0.5 rounded-lg border border-orange-200/60 bg-gradient-to-r from-amber-50/60 to-white p-0.5 [&_[data-slot=tabs-trigger][data-state=active]]:bg-white [&_[data-slot=tabs-trigger][data-state=active]]:text-orange-700 [&_[data-slot=tabs-trigger][data-state=active]]:shadow-sm", embedded && "shadow-sm")}>
                     <TabsTrigger
                       value="active"
-                      className={cn("gap-1.5 px-3 text-xs", embedded ? "h-7 font-semibold" : "py-1.5")}
+                      className={cn("gap-1 px-2 text-[11px] sm:px-3 sm:text-xs", embedded ? "h-7 font-semibold" : "h-7 py-0")}
                     >
-                      Pending & Partial
-                      <Badge variant="secondary" className="h-5 min-w-5 px-1.5 text-[10px]">
+                      <span className="sm:hidden">Pending</span>
+                      <span className="hidden sm:inline">Pending & Partial</span>
+                      <Badge variant="secondary" className="h-4 min-w-4 px-1 text-[9px]">
                         {paymentSectionBuckets.activePayments.length}
-                                  </Badge>
+                      </Badge>
                     </TabsTrigger>
                     <TabsTrigger
                       value="overdue"
-                      className={cn("gap-1.5 px-3 text-xs", embedded ? "h-7 font-semibold" : "py-1.5")}
+                      className={cn("gap-1 px-2 text-[11px] sm:px-3 sm:text-xs", embedded ? "h-7 font-semibold" : "h-7 py-0")}
                     >
-                      Outstanding 30+ days
-                      <Badge variant="secondary" className="h-5 min-w-5 px-1.5 text-[10px]">
+                      <span className="sm:hidden">30+ days</span>
+                      <span className="hidden sm:inline">Outstanding 30+ days</span>
+                      <Badge variant="secondary" className="h-4 min-w-4 px-1 text-[9px]">
                         {paymentSectionBuckets.overduePayments.length}
-                                  </Badge>
+                      </Badge>
                     </TabsTrigger>
                     <TabsTrigger
                       value="completed"
-                      className={cn("gap-1.5 px-3 text-xs", embedded ? "h-7 font-semibold" : "py-1.5")}
+                      className={cn("gap-1 px-2 text-[11px] sm:px-3 sm:text-xs", embedded ? "h-7 font-semibold" : "h-7 py-0")}
                     >
                       Completed
-                      <Badge variant="secondary" className="h-5 min-w-5 px-1.5 text-[10px]">
+                      <Badge variant="secondary" className="h-4 min-w-4 px-1 text-[9px]">
                         {paymentSectionBuckets.completedPayments.length}
                       </Badge>
                     </TabsTrigger>
@@ -6811,7 +6813,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                       type="button"
                       variant="outline"
                       size="sm"
-                      className={cn("gap-1.5 w-full sm:w-auto border-violet-200 bg-gradient-to-r from-violet-50 to-fuchsia-50 text-violet-800 hover:from-violet-100 hover:to-fuchsia-100", embedded ? "h-8" : "h-9")}
+                      className={cn("gap-1.5 w-full sm:w-auto border-violet-200 bg-gradient-to-r from-violet-50 to-fuchsia-50 text-violet-800 hover:from-violet-100 hover:to-fuchsia-100", embedded ? "h-7" : "h-8")}
                       onClick={() => setPaymentFiltersOpen(true)}
                     >
                       <Filter className="w-3.5 h-3.5" />
@@ -6842,11 +6844,12 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                       type="button"
                       variant="outline"
                       size="sm"
-                      className={cn("gap-1.5 w-full sm:w-auto border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50 text-emerald-800 hover:from-emerald-100 hover:to-teal-100", embedded ? "h-8" : "h-9")}
+                      className={cn("gap-1.5 w-full sm:w-auto border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50 text-emerald-800 hover:from-emerald-100 hover:to-teal-100", embedded ? "h-7" : "h-8")}
                       onClick={openPaymentExcelPicker}
                     >
                       <Download className="w-3.5 h-3.5" />
-                      Download Excel
+                      <span className="sm:hidden">Excel</span>
+                      <span className="hidden sm:inline">Download Excel</span>
                     </Button>
                     {showAccountsSiteProfit ? (
                       hasAnyAccountsProfitUnlock ? (
@@ -6878,38 +6881,36 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                 {!isLoading && permissionScopedCustomerPayments.length > 0 && (
                   <div
                     className={cn(
-                      "grid gap-2",
+                      "grid gap-1.5",
                       showAccountsSiteProfit
                         ? "grid-cols-2 sm:grid-cols-3 xl:grid-cols-5"
                         : "grid-cols-2 sm:grid-cols-4",
                     )}
                   >
-                    <div className="min-w-0 rounded-2xl border border-amber-200/80 bg-gradient-to-br from-amber-50 via-white to-orange-50/80 px-2.5 py-2 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
-                      <div className="flex items-center gap-2">
-                        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 text-white shadow-md shadow-amber-300/50">
-                          <IndianRupee className="size-4" />
+                    <div className="min-w-0 rounded-xl border border-amber-200/80 bg-gradient-to-br from-amber-50 via-white to-orange-50/80 px-2 py-1.5 shadow-sm">
+                      <div className="flex items-center gap-1.5">
+                        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-orange-600 text-white shadow-sm">
+                          <IndianRupee className="size-3.5" />
                         </span>
                         <div className="min-w-0">
-                          <p className="text-[10px] font-semibold uppercase tracking-wide text-amber-800/80">Total Amount</p>
-                          <p className="whitespace-nowrap text-[15px] font-bold leading-none tabular-nums tracking-tight text-amber-950 sm:text-base">
+                          <p className="text-[9px] font-semibold uppercase tracking-wide text-amber-800/80">Total</p>
+                          <p className="truncate text-sm font-bold leading-none tabular-nums text-amber-950">
                             ₹{paymentDashboardStats.totalAmount.toLocaleString("en-IN")}
                           </p>
-                          <p className="mt-0.5 truncate text-[10px] text-amber-900/55">Subtotals · net of settlement</p>
                         </div>
                       </div>
                     </div>
 
-                    <div className="min-w-0 rounded-2xl border border-rose-200/80 bg-gradient-to-br from-rose-50 via-white to-orange-50/70 px-2.5 py-2 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
-                      <div className="flex items-center gap-2.5">
-                        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-rose-400 to-orange-500 text-white shadow-md shadow-rose-300/50">
-                          <Clock className="size-4" />
+                    <div className="min-w-0 rounded-xl border border-rose-200/80 bg-gradient-to-br from-rose-50 via-white to-orange-50/70 px-2 py-1.5 shadow-sm">
+                      <div className="flex items-center gap-1.5">
+                        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-rose-400 to-orange-500 text-white shadow-sm">
+                          <Clock className="size-3.5" />
                         </span>
                         <div className="min-w-0">
-                          <p className="text-[10px] font-semibold uppercase tracking-wide text-rose-800/80">Pending Amount</p>
-                          <p className="mt-1 whitespace-nowrap text-[15px] font-bold leading-none tabular-nums tracking-tight text-rose-950 sm:text-base">
+                          <p className="text-[9px] font-semibold uppercase tracking-wide text-rose-800/80">Pending</p>
+                          <p className="truncate text-sm font-bold leading-none tabular-nums text-rose-950">
                             ₹{paymentDashboardStats.pendingAmount.toLocaleString("en-IN")}
                           </p>
-                          <p className="mt-0.5 truncate text-[10px] text-rose-900/55">Still remaining to collect</p>
                         </div>
                       </div>
                     </div>
@@ -6925,85 +6926,70 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                         })
                       }}
                       className={cn(
-                        "min-w-0 rounded-2xl border bg-gradient-to-br px-2.5 py-2 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md",
+                        "min-w-0 rounded-xl border bg-gradient-to-br px-2 py-1.5 text-left shadow-sm transition-colors",
                         fileStatusFilter === "installation:completed"
                           ? "border-emerald-400 from-emerald-100 via-white to-teal-50 ring-2 ring-emerald-300/60"
                           : "border-emerald-200/80 from-emerald-50 via-white to-teal-50/70",
                       )}
                     >
-                      <div className="flex items-center gap-2.5">
-                        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-md shadow-emerald-300/50">
-                          <Wrench className="size-4" />
+                      <div className="flex items-center gap-1.5">
+                        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-sm">
+                          <Wrench className="size-3.5" />
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-800/80">
-                            Installation done
+                          <p className="text-[9px] font-semibold uppercase tracking-wide text-emerald-800/80">
+                            Install done
                           </p>
-                          <p className="mt-1 flex min-w-0 items-center gap-1.5">
-                            <span className="whitespace-nowrap text-[15px] font-bold leading-none tabular-nums tracking-tight text-emerald-950 sm:text-base">
-                              ₹{paymentDashboardStats.installationCompletedRemaining.toLocaleString("en-IN")}
-                            </span>
-                          </p>
-                          <p className="mt-0.5 truncate text-[10px] text-emerald-900/55">
-                            {paymentDashboardStats.installationCompletedCount.toLocaleString("en-IN")} customer
-                            {paymentDashboardStats.installationCompletedCount === 1 ? "" : "s"} ·{" "}
-                            {fileStatusFilter === "installation:completed" ? "filter on" : "tap to filter"}
+                          <p className="truncate text-sm font-bold leading-none tabular-nums text-emerald-950">
+                            ₹{paymentDashboardStats.installationCompletedRemaining.toLocaleString("en-IN")}
                           </p>
                         </div>
                       </div>
                     </button>
 
                     {showAccountsSiteProfit ? (
-                      <div className="min-w-0 rounded-2xl border border-violet-200/80 bg-gradient-to-br from-violet-50 via-white to-fuchsia-50/70 px-2.5 py-2 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
-                        <div className="flex items-center gap-2.5">
-                          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-400 to-fuchsia-600 text-white shadow-md shadow-violet-300/50">
-                            <TrendingUp className="size-4" />
+                      <div className="min-w-0 rounded-xl border border-violet-200/80 bg-gradient-to-br from-violet-50 via-white to-fuchsia-50/70 px-2 py-1.5 shadow-sm">
+                        <div className="flex items-center gap-1.5">
+                          <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-violet-400 to-fuchsia-600 text-white shadow-sm">
+                            <TrendingUp className="size-3.5" />
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="text-[10px] font-semibold uppercase tracking-wide text-violet-800/80">
-                              Total Profit
+                            <p className="text-[9px] font-semibold uppercase tracking-wide text-violet-800/80">
+                              Profit
                             </p>
-                            <div className="mt-1 flex min-w-0 items-center gap-2">
+                            <div className="flex min-w-0 items-center gap-1">
                               <AccountsProfitMoney
                                 unlocked={accountsProfitUnlocked}
                                 amount={paymentDashboardStats.totalProfit}
-                                size="base"
+                                size="sm"
                                 className={cn(
-                                  "min-w-0 truncate text-[15px] font-bold leading-none tracking-tight sm:text-base",
+                                  "min-w-0 truncate text-sm font-bold leading-none tracking-tight",
                                   paymentDashboardStats.totalProfit >= 0 ? "text-violet-950" : "text-red-700",
                                 )}
                               />
                               {accountsMoneyNeedsLock(paymentDashboardStats.totalProfit) ? (
                                 accountsProfitUnlocked ? (
-                                  <Unlock
-                                    className="size-3.5 shrink-0 text-emerald-600"
-                                    aria-label="Unlocked"
-                                  />
+                                  <Unlock className="size-3 shrink-0 text-emerald-600" aria-label="Unlocked" />
                                 ) : (
-                                  <Lock
-                                    className="size-3.5 shrink-0 text-violet-600"
-                                    aria-label="Locked"
-                                  />
+                                  <Lock className="size-3 shrink-0 text-violet-600" aria-label="Locked" />
                                 )
                               ) : null}
                             </div>
-                            <p className="mt-0.5 truncate text-[10px] text-violet-900/55">Subtotal − cost of site</p>
                           </div>
                         </div>
                       </div>
                     ) : null}
 
-                    <div className="min-w-0 rounded-2xl border border-sky-200/80 bg-gradient-to-br from-sky-50 via-white to-indigo-50/70 px-2.5 py-2 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
-                      <div className="flex items-center gap-2.5">
-                        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 text-white shadow-md shadow-sky-300/50">
-                          <Users className="size-4" />
+                    <div className="min-w-0 rounded-xl border border-sky-200/80 bg-gradient-to-br from-sky-50 via-white to-indigo-50/70 px-2 py-1.5 shadow-sm">
+                      <div className="flex items-center gap-1.5">
+                        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-sky-400 to-indigo-600 text-white shadow-sm">
+                          <Users className="size-3.5" />
                         </span>
                         <div className="min-w-0">
-                          <p className="text-[10px] font-semibold uppercase tracking-wide text-sky-800/80">Customers</p>
-                          <p className="mt-1 whitespace-nowrap text-[15px] font-bold leading-none tabular-nums tracking-tight text-sky-950 sm:text-base">
+                          <p className="text-[9px] font-semibold uppercase tracking-wide text-sky-800/80">Customers</p>
+                          <p className="text-sm font-bold leading-none tabular-nums text-sky-950">
                             {paymentDashboardStats.customerCount.toLocaleString("en-IN")}
                           </p>
-                          <p className="mt-0.5 truncate text-[10px] text-sky-900/55">Matching section & filters</p>
                         </div>
                       </div>
                     </div>
@@ -7039,19 +7025,19 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                     ) : (
                       <div
                         ref={paymentListScrollRef}
-                        className="native-scroll-list max-h-[min(70vh,820px)] overflow-y-auto overflow-x-hidden overscroll-contain rounded-xl border border-teal-200/70 bg-white shadow-sm [scrollbar-gutter:stable]"
+                        className="native-scroll-list max-h-[min(78vh,900px)] overflow-y-auto overflow-x-hidden overscroll-contain rounded-xl border border-teal-200/70 bg-white shadow-sm [scrollbar-gutter:stable]"
                       >
-                      <div className="overflow-x-auto overscroll-x-contain pb-1">
+                      <div className="overflow-x-auto overscroll-x-contain pb-1 max-xl:overflow-x-hidden">
                       <div
                         className={cn(
-                          "space-y-0 divide-y divide-teal-100/80",
+                          "space-y-0 divide-y divide-teal-100/80 max-xl:space-y-1.5 max-xl:divide-y-0 max-xl:p-1.5",
                           showAccountsSiteProfit
                             ? showAccountsActions
-                              ? "min-w-[92rem]"
-                              : "min-w-[80rem]"
+                              ? "xl:min-w-[92rem]"
+                              : "xl:min-w-[80rem]"
                             : showAccountsActions
-                              ? "min-w-[82rem]"
-                              : "min-w-[70rem]",
+                              ? "xl:min-w-[82rem]"
+                              : "xl:min-w-[70rem]",
                         )}
                       >
                       <div
@@ -7117,11 +7103,13 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                         )
                         const sentToOutside = Boolean(officeOutsideRow?.sentToOutsideAt)
 
+                        const { panel, panelKw } = getPaymentPanelInverterMeta(payment.quotation)
+
                         return (
                           <div
                             key={payment.quotationId}
                             className={cn(
-                              "group relative isolate border-l-[3px] bg-white px-3 py-2.5 pr-3 transition-colors hover:bg-teal-50 xl:pr-4",
+                              "group relative isolate border-l-[3px] bg-white transition-colors hover:bg-teal-50 max-xl:rounded-lg max-xl:border max-xl:border-teal-200/70 max-xl:border-l-[3px] max-xl:p-2 max-xl:shadow-sm xl:px-2.5 xl:py-1.5 xl:pr-3",
                               isCompletedPayment
                                 ? "border-l-emerald-500"
                                 : isPartialPayment
@@ -7131,9 +7119,177 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                                     : "border-l-teal-300",
                             )}
                           >
-                            <div className={accountsPaymentGridClass(showAccountsSiteProfit, showAccountsActions)}>
+                            {/* Compact card (< xl) */}
+                            <div className="space-y-1.5 xl:hidden">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <p className="truncate text-[13px] font-semibold leading-tight text-slate-900">
+                                    {payment.customerName}
+                                  </p>
+                                  <p className="truncate text-[10px] tabular-nums text-slate-500">
+                                    {payment.customerMobile || "No mobile"}
+                                    <span className="mx-1 text-slate-300">·</span>
+                                    <span className="truncate">{payment.dealerName || "Unassigned"}</span>
+                                  </p>
+                                </div>
+                                <span
+                                  className={cn(
+                                    "inline-flex h-5 shrink-0 items-center rounded-full border px-1.5 text-[10px] font-semibold",
+                                    effectiveStatus === "completed"
+                                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                      : effectiveStatus === "partial"
+                                        ? "border-amber-200 bg-amber-50 text-amber-800"
+                                        : "border-rose-200 bg-rose-50 text-rose-700",
+                                  )}
+                                >
+                                  {statusLabel}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-2 rounded-md border border-teal-100/80 bg-teal-50/40 px-2 py-1 text-[11px]">
+                                <span className="min-w-0 flex-1 truncate font-semibold tabular-nums text-slate-900">
+                                  ₹{getPaymentOriginalSubtotal(payment).toLocaleString("en-IN")}
+                                </span>
+                                <span
+                                  className={cn(
+                                    "min-w-0 flex-1 truncate font-semibold tabular-nums",
+                                    paidAmount <= 0 ? "text-rose-700" : "text-slate-800",
+                                  )}
+                                >
+                                  Paid ₹{paidAmount.toLocaleString("en-IN")}
+                                </span>
+                                <span
+                                  className={cn(
+                                    "min-w-0 flex-1 truncate text-right font-semibold tabular-nums",
+                                    remainingAmount <= 0 ? "text-emerald-700" : "text-amber-700",
+                                  )}
+                                >
+                                  Left ₹{Math.max(remainingAmount, 0).toLocaleString("en-IN")}
+                                </span>
+                              </div>
+
+                              <p className="truncate text-[10px] text-slate-500">
+                                {getPaymentTypeLabel(payment.paymentType || payment.paymentMode)}
+                                {(panel || panelKw) ? ` · ${[panel, panelKw].filter(Boolean).join(" ")}` : ""}
+                              </p>
+
+                              {showAccountsActions ? (
+                                <div className="flex items-center gap-1.5">
+                                  {isOfficeOutsidePayment(payment) ? (
+                                    sentToOutside ? (
+                                      <>
+                                        <Badge
+                                          variant="outline"
+                                          className="h-7 flex-1 justify-center truncate border-violet-400/80 bg-violet-50 px-1.5 text-[10px] text-violet-800"
+                                        >
+                                          Sent to outside
+                                        </Badge>
+                                        <Button
+                                          type="button"
+                                          variant="outline"
+                                          size="sm"
+                                          className="h-7 w-7 shrink-0 p-0 border-amber-800/40"
+                                          onClick={() => void handleRetrieveOfficeOutsideFromOutside(payment)}
+                                          disabled={
+                                            accountsReadOnly ||
+                                            !canWriteAccounts ||
+                                            retrievingOfficeOutsideId === payment.quotationId
+                                          }
+                                          title="Revert from Vendor Outside"
+                                        >
+                                          {retrievingOfficeOutsideId === payment.quotationId ? (
+                                            <Loader2 className="size-3.5 animate-spin" />
+                                          ) : (
+                                            <RotateCcw className="size-3.5" />
+                                          )}
+                                        </Button>
+                                      </>
+                                    ) : (
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-7 flex-1 px-2 text-[10px]"
+                                        onClick={() => void handleSendOfficeOutsideToOutside(payment)}
+                                        disabled={
+                                          accountsReadOnly ||
+                                          !canWriteAccounts ||
+                                          sendingOfficeOutsideToOutsideId === payment.quotationId
+                                        }
+                                      >
+                                        <Send className="mr-1 size-3" />
+                                        {sendingOfficeOutsideToOutsideId === payment.quotationId
+                                          ? "Sending…"
+                                          : "Outside"}
+                                      </Button>
+                                    )
+                                  ) : sentToInstaller ? (
+                                    <>
+                                      <Badge
+                                        variant="outline"
+                                        className="h-7 flex-1 justify-center truncate border-emerald-500 bg-emerald-50 px-1.5 text-[10px] text-emerald-700"
+                                      >
+                                        Sent to installer
+                                      </Badge>
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-7 w-7 shrink-0 p-0 border-amber-800/40"
+                                        onClick={() => void handleRetrieveFromInstallation(payment.quotation)}
+                                        disabled={
+                                          accountsReadOnly ||
+                                          !revertFromInstallation.enabled ||
+                                          retrievingInstallationId === payment.quotationId
+                                        }
+                                        title={
+                                          revertFromInstallation.hint ||
+                                          "Revert to Accounts (undo Send to Installer)"
+                                        }
+                                      >
+                                        {retrievingInstallationId === payment.quotationId ? (
+                                          <Loader2 className="size-3.5 animate-spin" />
+                                        ) : (
+                                          <RotateCcw className="size-3.5" />
+                                        )}
+                                      </Button>
+                                    </>
+                                  ) : (
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      className="h-7 flex-1 border-teal-300 px-2 text-[10px] text-teal-800"
+                                      onClick={() => void handleReleaseToInstaller(payment.quotation)}
+                                      disabled={accountsReadOnly || releasingInstallationId === payment.quotationId}
+                                    >
+                                      <Send className="mr-1 size-3" />
+                                      {releasingInstallationId === payment.quotationId
+                                        ? "Sending…"
+                                        : "Installer"}
+                                    </Button>
+                                  )}
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    className="h-7 flex-1 bg-teal-700 px-2 text-[11px] font-semibold text-white hover:bg-teal-800"
+                                    disabled={accountsReadOnly || !canWriteAccounts}
+                                    onClick={() => {
+                                      if (accountsReadOnly || !canWriteAccounts) return
+                                      setActivePaymentId(payment.quotationId)
+                                      seedOfficeInsideLedgerDrafts(payment)
+                                      setInstallmentDialogOpen(true)
+                                    }}
+                                  >
+                                    Manage
+                                  </Button>
+                                </div>
+                              ) : null}
+                            </div>
+
+                            <div className={cn(accountsPaymentGridClass(showAccountsSiteProfit, showAccountsActions), "hidden xl:grid")}>
                               <AccountsCol className={cn("col-span-2 sm:col-span-3 xl:col-span-1 overflow-hidden bg-white group-hover:bg-teal-50", ACCOUNTS_STICKY_CUSTOMER)}>
-                                <div className="relative z-[1] min-w-0 max-w-full space-y-1.5 overflow-hidden bg-inherit pr-2">
+                                <div className="relative z-[1] min-w-0 max-w-full space-y-1 overflow-hidden bg-inherit pr-2">
                                   <div className="min-w-0 overflow-hidden">
                                     <p className="truncate text-[13px] font-semibold leading-snug text-slate-900" title={payment.customerName}>
                                       {payment.customerName}
@@ -7145,21 +7301,18 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                                   </div>
                                   <div
                                     className={cn(
-                                      "flex max-w-full min-w-0 items-center gap-1.5 overflow-hidden rounded-lg border px-1.5 py-1",
+                                      "flex max-w-full min-w-0 items-center gap-1 overflow-hidden rounded-md border px-1.5 py-0.5",
                                       isOfficeOutsidePayment(payment)
                                         ? "border-violet-200/80 bg-violet-50/80"
                                         : "border-sky-200/80 bg-sky-50/70",
                                     )}
                                   >
                                     {isOfficeOutsidePayment(payment) ? (
-                                      <Truck className="size-3.5 shrink-0 text-violet-600" />
+                                      <Truck className="size-3 shrink-0 text-violet-600" />
                                     ) : (
-                                      <Building2 className="size-3.5 shrink-0 text-sky-600" />
+                                      <Building2 className="size-3 shrink-0 text-sky-600" />
                                     )}
                                     <div className="min-w-0 flex-1 overflow-hidden">
-                                      <p className="truncate text-[9px] font-semibold uppercase tracking-wide text-slate-500">
-                                        {isOfficeOutsidePayment(payment) ? "Outside vendor" : "Dealer office"}
-                                      </p>
                                       <p
                                         className="truncate text-[11px] font-medium leading-snug text-slate-800"
                                         title={payment.dealerName || "Unassigned"}
@@ -7515,13 +7668,13 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
 
                               {showAccountsActions ? (
                               <AccountsCol className={cn("col-span-2 sm:col-span-3 xl:col-span-1 flex min-w-0 overflow-hidden bg-white group-hover:bg-teal-50 xl:justify-end", ACCOUNTS_STICKY_ACTIONS)}>
-                                <div className="relative z-[1] flex w-full min-w-0 max-w-[9.5rem] flex-col items-stretch gap-1.5 bg-inherit sm:max-w-none">
+                                <div className="relative z-[1] flex w-full min-w-0 max-w-[9.5rem] flex-col items-stretch gap-1 bg-inherit sm:max-w-none">
                                   {isOfficeOutsidePayment(payment) ? (
                                     sentToOutside ? (
                                     <div className="flex items-center gap-1 min-w-0">
                                       <Badge
                                         variant="outline"
-                                        className="min-w-0 flex-1 justify-center text-[9px] px-1.5 h-6 border-violet-400/80 text-violet-800 bg-violet-50 whitespace-nowrap truncate"
+                                        className="min-w-0 flex-1 justify-center text-[9px] px-1.5 h-5 border-violet-400/80 text-violet-800 bg-violet-50 whitespace-nowrap truncate"
                                       >
                                         Sent to outside
                                       </Badge>
@@ -7576,7 +7729,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                                     <div className="flex items-center gap-1 min-w-0">
                                       <Badge
                                         variant="outline"
-                                        className="min-w-0 flex-1 justify-center text-[9px] px-1.5 h-6 border-emerald-500 text-emerald-700 whitespace-nowrap truncate"
+                                        className="min-w-0 flex-1 justify-center text-[9px] px-1.5 h-5 border-emerald-500 text-emerald-700 whitespace-nowrap truncate"
                                       >
                                         Sent to installer
                                       </Badge>
@@ -7584,7 +7737,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                                         type="button"
                                         variant="outline"
                                         size="sm"
-                                        className="h-6 w-6 p-0 shrink-0 border-amber-800/40 text-amber-950"
+                                        className="h-5 w-5 p-0 shrink-0 border-amber-800/40 text-amber-950"
                                         onClick={() => void handleRetrieveFromInstallation(payment.quotation)}
                                         disabled={
                                           accountsReadOnly ||
@@ -7613,7 +7766,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                                       type="button"
                                       variant="outline"
                                       size="sm"
-                                      className="h-6 w-full border-teal-300 px-1.5 text-[10px] font-medium leading-none text-teal-800 hover:bg-teal-50"
+                                      className="h-5 w-full border-teal-300 px-1.5 text-[10px] font-medium leading-none text-teal-800 hover:bg-teal-50"
                                       onClick={() => void handleReleaseToInstaller(payment.quotation)}
                                       disabled={accountsReadOnly || releasingInstallationId === payment.quotationId}
                                       title="Send this quotation to installer dashboard"
@@ -7629,7 +7782,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                                   <Button
                                     type="button"
                                     size="sm"
-                                    className="h-7 w-full shrink-0 bg-teal-700 px-2 text-[11px] font-semibold leading-none text-white hover:bg-teal-800"
+                                    className="h-6 w-full shrink-0 bg-teal-700 px-2 text-[11px] font-semibold leading-none text-white hover:bg-teal-800"
                                     disabled={accountsReadOnly || !canWriteAccounts}
                                     title={
                                       accountsReadOnly || !canWriteAccounts

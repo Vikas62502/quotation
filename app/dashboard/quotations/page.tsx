@@ -16,6 +16,7 @@ import { useDealerOfficePerson } from "@/lib/dealer-office-other-expenses"
 import type { Quotation } from "@/lib/quotation-context"
 import { QuotationDetailsDialog } from "@/components/quotation-details-dialog"
 import { VisitManagementDialog } from "@/components/visit-management-dialog"
+import { DocumentSubmissionDialog } from "@/components/document-submission-dialog"
 import { api, apiErrorToUserMessage, getAuthToken } from "@/lib/api"
 import { useQuotationDocumentFileUpload } from "@/hooks/use-quotation-document-file-upload"
 import { buildDocumentsMultipartFormData, firstPendingDocumentFileField } from "@/lib/quotation-documents-form"
@@ -38,6 +39,12 @@ import { CityMultiSelectFilter } from "@/components/city-multi-select-filter"
 import { matchesCityFilter } from "@/lib/service-cities"
 import { DealerPageHero } from "@/components/dealer-page-hero"
 import { DEALER_PANEL_TONES, DEALER_PORTAL_PAGE_BG } from "@/lib/dealer-portal-ui"
+import { cn } from "@/lib/utils"
+import {
+  extractVisitsFromApiResponse,
+  mapApiVisitForQuotationStatus,
+  resolveQuotationVisitStatusLabel,
+} from "@/lib/visit-report"
 
 const ADMIN_USERNAME = "admin"
 
@@ -288,44 +295,21 @@ export default function QuotationsPage() {
 
   const loadVisitsForQuotations = async (quotationList: Quotation[]) => {
     const visitsMap: Record<string, any[]> = {}
-    
+
     await Promise.all(
       quotationList.map(async (quotation) => {
         try {
           if (useApi) {
             const response = await api.visits.getByQuotation(quotation.id)
-            // Handle different response structures
-            let visitsList: any[] = []
-            if (Array.isArray(response)) {
-              visitsList = response
-            } else if (response?.visits && Array.isArray(response.visits)) {
-              visitsList = response.visits
-            } else if (response?.data?.visits && Array.isArray(response.data.visits)) {
-              visitsList = response.data.visits
-            }
-            
-            // Debug logging
-            if (visitsList.length > 0) {
-              console.log(`[Quotations] Loaded ${visitsList.length} visits for quotation ${quotation.id}:`, visitsList.map(v => ({ id: v.id, status: v.status })))
-            }
-            
-            visitsMap[quotation.id] = visitsList.map((v: any) => ({
-              id: v.id,
-              status: v.status || "pending",
-              date: v.visitDate || v.date,
-              time: v.visitTime || v.time,
-            }))
+            const visitsList = extractVisitsFromApiResponse(response)
+            visitsMap[quotation.id] = visitsList.map((v) => mapApiVisitForQuotationStatus(v))
           } else {
-            // Fallback to localStorage
             const stored = localStorage.getItem(`visits_${quotation.id}`)
             if (stored) {
               const visits = JSON.parse(stored)
-              visitsMap[quotation.id] = visits.map((v: any) => ({
-                id: v.id,
-                status: v.status || "pending",
-                date: v.date,
-                time: v.time,
-              }))
+              visitsMap[quotation.id] = (Array.isArray(visits) ? visits : []).map((v: any) =>
+                mapApiVisitForQuotationStatus(v),
+              )
             } else {
               visitsMap[quotation.id] = []
             }
@@ -334,9 +318,9 @@ export default function QuotationsPage() {
           console.error(`Error loading visits for quotation ${quotation.id}:`, error)
           visitsMap[quotation.id] = []
         }
-      })
+      }),
     )
-    
+
     setQuotationVisits(visitsMap)
   }
 
@@ -647,32 +631,78 @@ export default function QuotationsPage() {
     quotation: Quotation,
     history: Quotation[],
     group: { current: Quotation; history: Quotation[]; all: Quotation[] },
+    options?: { mobile?: boolean },
   ) => {
+    const mobile = Boolean(options?.mobile)
     const hasFileLogin =
       quotation.fileLoginStatus === "pending_for_login" ||
       quotation.fileLoginStatus === "already_login" ||
       quotation.fileLoginStatus === "login_now"
     const canEditLogin = dealerCanEditFileLogin(quotation)
+    const actionBtn = mobile
+      ? "size-9 rounded-xl text-zinc-600 hover:bg-orange-50 hover:text-orange-700 dark:text-zinc-300 dark:hover:bg-white dark:hover:text-zinc-950"
+      : "size-8 rounded-lg text-zinc-600 hover:bg-orange-50 hover:text-orange-700 dark:text-zinc-300 dark:hover:bg-white dark:hover:text-zinc-950"
     return (
-    <div className="flex items-center gap-1 justify-end">
+    <div className={cn("flex items-center gap-0.5", mobile ? "justify-between w-full" : "justify-end")}>
       <Button
         variant="ghost"
         size="icon"
-        disabled={openingReviseId === quotation.id}
-        onClick={() => void openCreateAnotherQuotation(quotation)}
-        title="Create another quotation for this customer"
+        className={actionBtn}
+        onClick={() => {
+          setSelectedQuotation(quotation)
+          setDialogOpen(true)
+        }}
+        title="View Details"
       >
-        <FilePlus2 className={`w-4 h-4 ${openingReviseId === quotation.id ? "animate-pulse" : ""}`} />
+        <Eye className="size-3.5" />
       </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className={actionBtn}
+        onClick={() => {
+          setVisitQuotation(quotation)
+          setVisitDialogOpen(true)
+        }}
+        title="Visit Management"
+      >
+        <Calendar className="size-3.5" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className={actionBtn}
+        onClick={() => {
+          openDocumentsDialogForQuotation(quotation)
+        }}
+        title="Document Submission"
+      >
+        <FileText className="size-3.5" />
+      </Button>
+      {!mobile ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          className={actionBtn}
+          disabled={openingReviseId === quotation.id}
+          onClick={() => void openCreateAnotherQuotation(quotation)}
+          title="Create another quotation for this customer"
+        >
+          <FilePlus2 className={`size-3.5 ${openingReviseId === quotation.id ? "animate-pulse" : ""}`} />
+        </Button>
+      ) : null}
       <Button
         variant="ghost"
         size="icon"
         className={
           !canEditLogin
-            ? "text-muted-foreground"
+            ? `${actionBtn} opacity-60`
             : hasFileLogin
-              ? "text-teal-700 hover:text-teal-800"
-              : undefined
+              ? cn(
+                  actionBtn,
+                  "text-teal-600 hover:bg-teal-50 hover:text-teal-800 dark:text-teal-300 dark:hover:bg-white dark:hover:text-zinc-950",
+                )
+              : actionBtn
         }
         onClick={() => openSendForLoginDialog(quotation)}
         title={
@@ -683,61 +713,42 @@ export default function QuotationsPage() {
               : "Send for login"
         }
       >
-        <LogIn className="w-4 h-4" />
+        <LogIn className="size-3.5" />
       </Button>
-      {history.length > 0 ? (
+      {!mobile && history.length > 0 ? (
         <Button
           variant="ghost"
           size="icon"
+          className={actionBtn}
           onClick={() => openQuotationHistory(group)}
           title={`History (${history.length} older version${history.length === 1 ? "" : "s"})`}
         >
-          <History className="w-4 h-4" />
+          <History className="size-3.5" />
         </Button>
       ) : null}
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={() => {
-          setVisitQuotation(quotation)
-          setVisitDialogOpen(true)
-        }}
-        title="Visit Management"
-      >
-        <Calendar className="w-4 h-4" />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={() => {
-          openDocumentsDialogForQuotation(quotation)
-        }}
-        title="Document Submission"
-      >
-        <FileText className="w-4 h-4" />
-      </Button>
-      {String(quotation.status || "").toLowerCase() === "approved" && dealerOffice ? (
+      {!mobile && String(quotation.status || "").toLowerCase() === "approved" && dealerOffice ? (
         <Button
           variant="ghost"
           size="icon"
-          className="text-amber-700 hover:text-amber-800"
+          className="size-8 rounded-lg text-amber-600 hover:bg-amber-50 hover:text-amber-800 dark:text-amber-300 dark:hover:bg-white dark:hover:text-zinc-950"
           onClick={() => setExpenseQuotation(quotation)}
           title="Personal expenses (Dealer Office — sent to Accounts → Other expense)"
         >
-          <Receipt className="w-4 h-4" />
+          <Receipt className="size-3.5" />
         </Button>
       ) : null}
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={() => {
-          setSelectedQuotation(quotation)
-          setDialogOpen(true)
-        }}
-        title="View Details"
-      >
-        <Eye className="w-4 h-4" />
-      </Button>
+      {mobile ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          className={actionBtn}
+          disabled={openingReviseId === quotation.id}
+          onClick={() => void openCreateAnotherQuotation(quotation)}
+          title="New / revise quotation"
+        >
+          <FilePlus2 className={`size-3.5 ${openingReviseId === quotation.id ? "animate-pulse" : ""}`} />
+        </Button>
+      ) : null}
     </div>
     )
   }
@@ -768,35 +779,8 @@ export default function QuotationsPage() {
     }
   }
 
-  const getVisitStatus = (quotation: Quotation): string => {
-    const visits = quotationVisits[quotation.id] || []
-    
-    if (visits.length === 0) {
-      return "No visits"
-    }
-    
-    // Get the latest visit status (most recent by date/time)
-    const sortedVisits = [...visits].sort((a, b) => {
-      try {
-        const dateA = new Date(`${a.date}T${a.time || "00:00"}`).getTime()
-        const dateB = new Date(`${b.date}T${b.time || "00:00"}`).getTime()
-        return dateB - dateA
-      } catch {
-        // If date parsing fails, compare by createdAt or id
-        return 0
-      }
-    })
-    
-    const latestVisit = sortedVisits[0]
-    if (!latestVisit) {
-      return "No visits"
-    }
-    
-    const status = latestVisit.status || "pending"
-    
-    // Capitalize first letter
-    return status.charAt(0).toUpperCase() + status.slice(1)
-  }
+  const getVisitStatus = (quotation: Quotation): string =>
+    resolveQuotationVisitStatusLabel(quotationVisits[quotation.id])
 
   const getVisitStatusBadgeColor = (status: string) => {
     switch (status.toLowerCase()) {
@@ -916,59 +900,61 @@ export default function QuotationsPage() {
           action={
             <Button
               onClick={() => router.push("/dashboard/new-quotation")}
-              className="w-full sm:w-auto font-semibold"
+              className="hidden font-semibold sm:inline-flex"
             >
               New Quotation
             </Button>
           }
         />
 
-        <Card className={DEALER_PANEL_TONES.sky}>
-          <CardHeader>
-            <div className="flex flex-col sm:flex-row gap-4">
+        <Card className={cn(DEALER_PANEL_TONES.sky, "gap-0 py-0 shadow-none")}>
+          <CardHeader className="space-y-0 p-2.5 sm:p-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:gap-3">
               <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground sm:left-3 sm:size-4" />
                 <Input
-                  placeholder="Search by name, mobile, or ID..."
+                  placeholder="Search name, mobile, ID…"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-9"
+                  className="h-9 pl-8 text-sm sm:h-10 sm:pl-9"
                 />
               </div>
-              <CityMultiSelectFilter
-                value={filterCities}
-                onChange={setFilterCities}
-                className="w-full sm:w-52"
-              />
-              <Select value={filterFileLogin} onValueChange={setFilterFileLogin}>
-                <SelectTrigger className="w-full sm:w-48">
-                  <SelectValue placeholder="Login status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All login status</SelectItem>
-                  <SelectItem value="unset">Not set</SelectItem>
-                  <SelectItem value="pending_for_login">Pending for login</SelectItem>
-                  <SelectItem value="login_now">Loggined</SelectItem>
-                  <SelectItem value="already_login">Already Login</SelectItem>
-                </SelectContent>
-              </Select>
-              <Select value={filterMonth} onValueChange={setFilterMonth}>
-                <SelectTrigger className="w-full sm:w-48">
-                  <SelectValue placeholder="Filter by month" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Time</SelectItem>
-                  <SelectItem value="current">Current Month</SelectItem>
-                  <SelectItem value="previous">Previous Month</SelectItem>
-                </SelectContent>
-              </Select>
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-row">
+                <CityMultiSelectFilter
+                  value={filterCities}
+                  onChange={setFilterCities}
+                  className="w-full sm:w-52"
+                />
+                <Select value={filterMonth} onValueChange={setFilterMonth}>
+                  <SelectTrigger className="h-9 w-full text-xs sm:h-10 sm:w-48 sm:text-sm">
+                    <SelectValue placeholder="Filter by month" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Time</SelectItem>
+                    <SelectItem value="current">Current Month</SelectItem>
+                    <SelectItem value="previous">Previous Month</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select value={filterFileLogin} onValueChange={setFilterFileLogin}>
+                  <SelectTrigger className="col-span-2 h-9 w-full text-xs sm:col-span-1 sm:h-10 sm:w-48 sm:text-sm">
+                    <SelectValue placeholder="Login status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All login status</SelectItem>
+                    <SelectItem value="unset">Not set</SelectItem>
+                    <SelectItem value="pending_for_login">Pending for login</SelectItem>
+                    <SelectItem value="login_now">Loggined</SelectItem>
+                    <SelectItem value="already_login">Already Login</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-2.5 pt-0 sm:p-4 sm:pt-0">
             {customerQuotationRows.length === 0 ? (
-              <div className="text-center py-12 text-muted-foreground">
-                <FileText className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                <p>No quotations found</p>
+              <div className="py-8 text-center text-muted-foreground sm:py-12">
+                <FileText className="mx-auto mb-3 size-9 opacity-50 sm:mb-4 sm:size-12" />
+                <p className="text-sm">No quotations found</p>
                 {searchTerm ||
                 filterMonth !== "all" ||
                 filterCities.length > 0 ||
@@ -992,48 +978,54 @@ export default function QuotationsPage() {
               </div>
             ) : (
               <>
-                <div className="space-y-3 md:hidden">
+                <div className="space-y-2 md:hidden">
                 {customerQuotationRows.map((group) => {
                   const quotation = group.current as Quotation
+                  const visitStatus = getVisitStatus(quotation)
+                  const amount = Math.abs(
+                    quotation.subtotal ?? quotation.totalAmount ?? quotation.finalAmount ?? 0,
+                  )
                   return (
-                  <div key={group.key} className={`rounded-lg border p-3 ${getStatusColor(quotation.status)}`}>
+                  <div
+                    key={group.key}
+                    className={cn(
+                      "rounded-xl border border-border/70 p-2.5 dark:border-white/[0.08]",
+                      getStatusColor(quotation.status),
+                    )}
+                  >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="text-[11px] font-mono text-muted-foreground break-all">{quotation.id}</p>
-                        <p className="text-sm font-semibold">
+                        <p className="truncate text-sm font-semibold dark:text-zinc-50">
                           {getCustomerDisplayName(quotation.customer)}
                         </p>
-                        <p className="text-xs text-muted-foreground">{quotation.customer?.mobile || ""}</p>
-                        {group.history.length > 0 ? (
-                          <Badge variant="outline" className="mt-1 text-[10px]">
-                            {group.history.length} older version{group.history.length === 1 ? "" : "s"}
-                          </Badge>
-                        ) : null}
+                        <p className="text-[11px] text-muted-foreground">
+                          {quotation.customer?.mobile || "—"}
+                          <span className="mx-1 text-border">·</span>
+                          <span className="font-mono">{quotation.id}</span>
+                        </p>
                       </div>
-                      <QuotationStatusChip status={quotation.status} className={`text-[10px] ${getStatusBadgeColor(quotation.status)}`} />
+                      <p className="shrink-0 text-sm font-semibold tabular-nums dark:text-zinc-50">
+                        ₹{amount.toLocaleString()}
+                      </p>
                     </div>
-                    <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
-                      <p className="text-muted-foreground">System: <span className="text-foreground">{getSystemSize(quotation)}</span></p>
-                      <p className="text-muted-foreground text-right">₹{Math.abs(quotation.subtotal ?? quotation.totalAmount ?? quotation.finalAmount ?? 0).toLocaleString()}</p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                      <Badge variant="outline" className="h-5 px-1.5 text-[10px] dark:border-white/15">
+                        {getSystemSize(quotation)}
+                      </Badge>
+                      <QuotationStatusChip
+                        status={quotation.status}
+                        className={`h-5 text-[10px] ${getStatusBadgeColor(quotation.status)}`}
+                      />
+                      <Badge className={`h-5 text-[10px] ${getVisitStatusBadgeColor(visitStatus)}`}>
+                        {visitStatus}
+                      </Badge>
+                      {group.history.length > 0 ? (
+                        <Badge variant="outline" className="h-5 px-1.5 text-[10px] dark:border-white/15">
+                          {group.history.length} older
+                        </Badge>
+                      ) : null}
                     </div>
-                    <div className="mt-2 flex items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1">
-                        <Badge className={`text-[10px] ${getVisitStatusBadgeColor(getVisitStatus(quotation))}`}>
-                          {getVisitStatus(quotation)}
-                        </Badge>
-                        <Badge
-                          variant="outline"
-                          className={`text-[10px] ${
-                            quotation.fileLoginStatus === "pending_for_login"
-                              ? "border-amber-300 text-amber-900 bg-amber-50"
-                              : quotation.fileLoginStatus
-                                ? "border-teal-300 text-teal-800 bg-teal-50"
-                                : "text-muted-foreground"
-                          }`}
-                        >
-                          {getJourneyFileLoginLabel(quotation)}
-                        </Badge>
-                      </div>
+                    <div className="mt-2 border-t border-border/60 pt-1.5 dark:border-white/[0.06]">
                       {renderQuotationActions(
                         quotation,
                         group.history as Quotation[],
@@ -1042,6 +1034,7 @@ export default function QuotationsPage() {
                           history: group.history as Quotation[],
                           all: group.all as Quotation[],
                         },
+                        { mobile: true },
                       )}
                     </div>
                   </div>
@@ -1413,802 +1406,285 @@ export default function QuotationsPage() {
         onOpenChange={handleVisitDialogClose}
       />
 
-      {/* Document Submission Dialog */}
-      <Dialog
+      <DocumentSubmissionDialog
         open={documentsDialogOpen}
         onOpenChange={(open) => {
           setDocumentsDialogOpen(open)
-          if (!open) {
-            setDocumentsQuotation(null)
+          if (!open) setDocumentsQuotation(null)
+        }}
+        customerName={documentsQuotation ? getCustomerDisplayName(documentsQuotation.customer) : ""}
+        customerMobile={documentsQuotation?.customer?.mobile || ""}
+        quotationId={documentsQuotation?.id || ""}
+        form={documentsQuotation ? getDocumentsForm(documentsQuotation.id) : {}}
+        uploadingField={uploadingField}
+        isSubmitting={isSubmittingDocuments}
+        zipDownloading={documentsZipDownloading}
+        onUpdate={(updates) => {
+          if (!documentsQuotation) return
+          updateDocumentsForm(documentsQuotation.id, updates)
+        }}
+        onFileSelected={(field, file) => {
+          if (!documentsQuotation) return
+          void onDocumentFileSelected(documentsQuotation.id, field as any, file)
+        }}
+        onPreview={openDocumentPreview}
+        onDownloadZip={async () => {
+          if (!documentsQuotation) return
+          setDocumentsZipDownloading(true)
+          try {
+            const customerName = getCustomerDisplayName(documentsQuotation.customer) || "Customer"
+            const safeName = customerName.replace(/\s+/g, "-")
+            const fileName = `${safeName}-${documentsQuotation.id}.zip`
+            try {
+              const blob = await api.quotations.downloadDocumentsZip(documentsQuotation.id)
+              const url = window.URL.createObjectURL(blob)
+              const link = document.createElement("a")
+              link.href = url
+              link.download = fileName
+              document.body.appendChild(link)
+              link.click()
+              link.remove()
+              window.URL.revokeObjectURL(url)
+              toast({
+                title: "Download ready",
+                description: "ZIP downloaded from backend.",
+              })
+              return
+            } catch (backendError) {
+              console.warn("Backend ZIP failed, falling back to client ZIP:", backendError)
+            }
+
+            const form = getDocumentsForm(documentsQuotation.id)
+            const result = await downloadQuotationDocumentsZip({
+              customerName,
+              quotationId: documentsQuotation.id,
+              form,
+            })
+            if (!result.ok) {
+              toast({
+                title: "Download failed",
+                description: result.message,
+                variant: "destructive",
+              })
+            } else {
+              toast({
+                title: "Download ready",
+                description: "ZIP includes uploaded files and document-details.txt.",
+              })
+            }
+          } finally {
+            setDocumentsZipDownloading(false)
           }
         }}
-      >
-        <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Document Submission</DialogTitle>
-            <DialogDescription>
-              Upload customer documents and payment details for this quotation.
-            </DialogDescription>
-          </DialogHeader>
-          {documentsQuotation && (
-            <div className="space-y-6">
-              <div className="rounded-lg border border-border/60 bg-muted/20 px-4 py-3">
-                <p className="text-sm font-semibold">
-                  {getCustomerDisplayName(documentsQuotation.customer)}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {documentsQuotation.customer?.mobile || ""} • {documentsQuotation.id}
-                </p>
-              </div>
+        onSubmit={() => {
+          if (!documentsQuotation) return
+          const form = getDocumentsForm(documentsQuotation.id)
+          const isCompliant = Boolean(form.isCompliantSenior)
+          const aadharPattern = /^\d{12}$/
+          const panPattern = /^[A-Z]{5}\d{4}[A-Z]{1}$/
+          const phonePattern = /^\d{10}$/
 
-              {(() => {
-                const form = getDocumentsForm(documentsQuotation.id)
-                const isCompliant = Boolean(form.isCompliantSenior)
+          if (form.aadharNumber && !aadharPattern.test(form.aadharNumber)) {
+            toast({
+              title: "Invalid Aadhar",
+              description: "Aadhar number must be 12 digits.",
+              variant: "destructive",
+            })
+            return
+          }
 
-                return (
-                  <>
-                    <div className="rounded-lg border border-border/60 bg-muted/10 p-4 space-y-3">
-                      <div className="flex items-start gap-3">
-                        <input
-                          id="compliant-senior"
-                          type="checkbox"
-                          checked={isCompliant}
-                          onChange={(e) =>
-                            updateDocumentsForm(documentsQuotation.id, { isCompliantSenior: e.target.checked })
-                          }
-                          className="h-4 w-4 mt-1"
-                        />
-                        <div>
-                          <Label htmlFor="compliant-senior" className="text-sm font-medium">
-                            Compliant (age &gt; 60)
-                          </Label>
-                          <p className="text-xs text-muted-foreground">
-                            When checked, compliant contact number, Aadhar front/back images, PAN image, and bank passbook image are required.
-                          </p>
-                        </div>
-                      </div>
-                    </div>
+          if (form.panNumber && !panPattern.test(form.panNumber.toUpperCase())) {
+            toast({
+              title: "Invalid PAN",
+              description: "PAN must be in format ABCDE1234F.",
+              variant: "destructive",
+            })
+            return
+          }
 
-                    <div className="rounded-lg border border-border/60 bg-background p-4 space-y-4">
-                      <p className="text-sm font-semibold">Aadhar Details</p>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                          <Label>Aadhar Number</Label>
-                          <Input
-                            value={form.aadharNumber}
-                            onChange={(e) => updateDocumentsForm(documentsQuotation.id, { aadharNumber: e.target.value })}
-                            placeholder="Enter Aadhar number"
-                          />
-                        </div>
-                        <div>
-                          <Label>Phone Number *</Label>
-                          <Input
-                            value={form.contactPhone}
-                            onChange={(e) => updateDocumentsForm(documentsQuotation.id, { contactPhone: e.target.value })}
-                            placeholder="Enter phone number"
-                          />
-                        </div>
-                        <div>
-                          <Label>Aadhar Front Image *</Label>
-                          <Input
-                            type="file"
-                            accept="image/*,.heic,.heif"
-                            disabled={!!uploadingField}
-                            onChange={(e) =>
-                              void onDocumentFileSelected(
-                                documentsQuotation.id,
-                                "aadharFront",
-                                e.target.files?.[0] ?? null,
-                              )
-                            }
-                          />
-                          {form.aadharFront ? (
-                            <Button type="button" variant="link" className="h-auto p-0 mt-1 text-xs" onClick={() => openDocumentPreview(form.aadharFront)}>
-                              View uploaded file
-                            </Button>
-                          ) : null}
-                        </div>
-                        <div>
-                          <Label>Aadhar Back Image *</Label>
-                          <Input
-                            type="file"
-                            accept="image/*,.heic,.heif"
-                            disabled={!!uploadingField}
-                            onChange={(e) =>
-                              void onDocumentFileSelected(
-                                documentsQuotation.id,
-                                "aadharBack",
-                                e.target.files?.[0] ?? null,
-                              )
-                            }
-                          />
-                          {form.aadharBack ? (
-                            <Button type="button" variant="link" className="h-auto p-0 mt-1 text-xs" onClick={() => openDocumentPreview(form.aadharBack)}>
-                              View uploaded file
-                            </Button>
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
+          if (!form.contactPhone) {
+            toast({
+              title: "Phone number is required",
+              description: "Please enter a phone number.",
+              variant: "destructive",
+            })
+            return
+          }
 
-                    {isCompliant && (
-                      <div className="rounded-lg border border-amber-200 bg-amber-50/40 p-4 md:p-5 space-y-4">
-                        <div className="space-y-1">
-                          <p className="text-sm font-semibold text-amber-900">Compliant Details (Mandatory)</p>
-                          <p className="text-xs text-amber-800/80">
-                            Only the fields marked with * are required to submit.
-                          </p>
-                        </div>
+          if (!phonePattern.test(form.contactPhone)) {
+            toast({
+              title: "Invalid phone number",
+              description: "Phone number must be 10 digits.",
+              variant: "destructive",
+            })
+            return
+          }
 
-                        <div className="rounded-md border border-amber-200/80 bg-background p-4 space-y-4">
-                          <p className="text-xs font-semibold uppercase tracking-wide text-amber-900">Compliant Aadhar</p>
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
-                              <Label className="text-sm font-medium">Compliant Aadhar No</Label>
-                              <Input
-                                value={form.compliantAadharNumber}
-                                onChange={(e) =>
-                                  updateDocumentsForm(documentsQuotation.id, { compliantAadharNumber: e.target.value })
-                                }
-                                placeholder="Enter compliant Aadhar number"
-                              />
-                            </div>
-                            <div>
-                              <Label className="text-sm font-medium">Compliant Contact No *</Label>
-                              <Input
-                                value={form.compliantContactPhone}
-                                onChange={(e) =>
-                                  updateDocumentsForm(documentsQuotation.id, { compliantContactPhone: e.target.value })
-                                }
-                                placeholder="Enter compliant contact number"
-                              />
-                            </div>
-                            <div>
-                              <Label className="text-sm font-medium">Compliant Aadhar Front Image *</Label>
-                              <Input
-                                type="file"
-                                accept="image/*,.heic,.heif"
-                                disabled={!!uploadingField}
-                                onChange={(e) =>
-                                  void onDocumentFileSelected(
-                                    documentsQuotation.id,
-                                    "compliantAadharFront",
-                                    e.target.files?.[0] ?? null,
-                                  )
-                                }
-                              />
-                              {form.compliantAadharFront ? (
-                                <Button type="button" variant="link" className="h-auto p-0 mt-1 text-xs" onClick={() => openDocumentPreview(form.compliantAadharFront)}>
-                                  View uploaded file
-                                </Button>
-                              ) : null}
-                            </div>
-                            <div>
-                              <Label className="text-sm font-medium">Compliant Aadhar Back Image *</Label>
-                              <Input
-                                type="file"
-                                accept="image/*,.heic,.heif"
-                                disabled={!!uploadingField}
-                                onChange={(e) =>
-                                  void onDocumentFileSelected(
-                                    documentsQuotation.id,
-                                    "compliantAadharBack",
-                                    e.target.files?.[0] ?? null,
-                                  )
-                                }
-                              />
-                              {form.compliantAadharBack ? (
-                                <Button type="button" variant="link" className="h-auto p-0 mt-1 text-xs" onClick={() => openDocumentPreview(form.compliantAadharBack)}>
-                                  View uploaded file
-                                </Button>
-                              ) : null}
-                            </div>
-                          </div>
-                        </div>
+          if (!form.electricityKno) {
+            toast({
+              title: "Electricity Bill KNO is required",
+              description: "Please enter Electricity Bill KNO.",
+              variant: "destructive",
+            })
+            return
+          }
 
-                        <div className="rounded-md border border-amber-200/80 bg-background p-4 space-y-4">
-                          <p className="text-xs font-semibold uppercase tracking-wide text-amber-900">Compliant PAN</p>
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
-                              <Label className="text-sm font-medium">Compliant PAN Number</Label>
-                              <Input
-                                value={form.compliantPanNumber}
-                                onChange={(e) =>
-                                  updateDocumentsForm(documentsQuotation.id, { compliantPanNumber: e.target.value.toUpperCase() })
-                                }
-                                placeholder="Enter compliant PAN number"
-                              />
-                            </div>
-                            <div>
-                              <Label className="text-sm font-medium">Compliant PAN Image *</Label>
-                              <Input
-                                type="file"
-                                accept="image/*,.heic,.heif"
-                                disabled={!!uploadingField}
-                                onChange={(e) =>
-                                  void onDocumentFileSelected(
-                                    documentsQuotation.id,
-                                    "compliantPanImage",
-                                    e.target.files?.[0] ?? null,
-                                  )
-                                }
-                              />
-                              {form.compliantPanImage ? (
-                                <Button type="button" variant="link" className="h-auto p-0 mt-1 text-xs" onClick={() => openDocumentPreview(form.compliantPanImage)}>
-                                  View uploaded file
-                                </Button>
-                              ) : null}
-                            </div>
-                          </div>
-                        </div>
+          if (!form.contactEmail) {
+            toast({
+              title: "Email ID is required",
+              description: "Please enter an email address.",
+              variant: "destructive",
+            })
+            return
+          }
 
-                        <div className="rounded-md border border-amber-200/80 bg-background p-4 space-y-4">
-                          <p className="text-xs font-semibold uppercase tracking-wide text-amber-900">Compliant Bank</p>
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
-                              <Label className="text-sm font-medium">Compliant Account No</Label>
-                              <Input
-                                value={form.compliantBankAccountNumber}
-                                onChange={(e) =>
-                                  updateDocumentsForm(documentsQuotation.id, { compliantBankAccountNumber: e.target.value })
-                                }
-                                placeholder="Enter compliant bank account number"
-                              />
-                            </div>
-                            <div>
-                              <Label className="text-sm font-medium">Compliant IFSC Code</Label>
-                              <Input
-                                value={form.compliantBankIfsc}
-                                onChange={(e) =>
-                                  updateDocumentsForm(documentsQuotation.id, { compliantBankIfsc: e.target.value.toUpperCase() })
-                                }
-                                placeholder="Enter compliant IFSC code"
-                              />
-                            </div>
-                            <div>
-                              <Label className="text-sm font-medium">Compliant Bank Name</Label>
-                              <Input
-                                value={form.compliantBankName}
-                                onChange={(e) =>
-                                  updateDocumentsForm(documentsQuotation.id, { compliantBankName: e.target.value })
-                                }
-                                placeholder="Enter compliant bank name"
-                              />
-                            </div>
-                            <div>
-                              <Label className="text-sm font-medium">Compliant Branch</Label>
-                              <Input
-                                value={form.compliantBankBranch}
-                                onChange={(e) =>
-                                  updateDocumentsForm(documentsQuotation.id, { compliantBankBranch: e.target.value })
-                                }
-                                placeholder="Enter compliant branch name"
-                              />
-                            </div>
-                            <div className="md:col-span-2">
-                              <Label className="text-sm font-medium">Compliant Bank Passbook Image *</Label>
-                              <Input
-                                type="file"
-                                accept="image/*,.heic,.heif"
-                                disabled={!!uploadingField}
-                                onChange={(e) =>
-                                  void onDocumentFileSelected(
-                                    documentsQuotation.id,
-                                    "compliantBankPassbookImage",
-                                    e.target.files?.[0] ?? null,
-                                  )
-                                }
-                              />
-                              {form.compliantBankPassbookImage ? (
-                                <Button type="button" variant="link" className="h-auto p-0 mt-1 text-xs" onClick={() => openDocumentPreview(form.compliantBankPassbookImage)}>
-                                  View uploaded file
-                                </Button>
-                              ) : null}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    )}
+          const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+          if (!emailPattern.test(form.contactEmail)) {
+            toast({
+              title: "Invalid email",
+              description: "Please enter a valid email address.",
+              variant: "destructive",
+            })
+            return
+          }
 
-                    <div className="rounded-lg border border-border/60 bg-background p-4 space-y-4">
-                      <p className="text-sm font-semibold">PAN Details</p>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                          <Label>PAN Number</Label>
-                          <Input
-                            value={form.panNumber}
-                            onChange={(e) => updateDocumentsForm(documentsQuotation.id, { panNumber: e.target.value })}
-                            placeholder="Enter PAN number"
-                          />
-                        </div>
-                        <div>
-                          <Label>PAN Image *</Label>
-                          <Input
-                            type="file"
-                            accept="image/*,.heic,.heif"
-                            disabled={!!uploadingField}
-                            onChange={(e) =>
-                              void onDocumentFileSelected(
-                                documentsQuotation.id,
-                                "panImage",
-                                e.target.files?.[0] ?? null,
-                              )
-                            }
-                          />
-                          {form.panImage ? (
-                            <Button type="button" variant="link" className="h-auto p-0 mt-1 text-xs" onClick={() => openDocumentPreview(form.panImage)}>
-                              View uploaded file
-                            </Button>
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
+          const missingBaseImages =
+            !form.aadharFront ||
+            !form.aadharBack ||
+            !form.panImage ||
+            !form.electricityBillImage ||
+            !form.bankPassbookImage
+          if (missingBaseImages) {
+            toast({
+              title: "Required images missing",
+              description:
+                "Please upload Aadhar front/back, PAN image, Electricity Bill image, and Bank Passbook image.",
+              variant: "destructive",
+            })
+            return
+          }
 
-                    <div className="rounded-lg border border-border/60 bg-background p-4 space-y-4">
-                      <p className="text-sm font-semibold">Electricity Bill</p>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                          <Label>Electricity Bill KNO *</Label>
-                          <Input
-                            value={form.electricityKno}
-                            onChange={(e) =>
-                              updateDocumentsForm(documentsQuotation.id, { electricityKno: e.target.value })
-                            }
-                            placeholder="Enter KNO"
-                          />
-                        </div>
-                        <div>
-                          <Label>Electricity Bill PDF *</Label>
-                          <Input
-                            type="file"
-                            accept="application/pdf,.pdf"
-                            disabled={!!uploadingField}
-                            onChange={(e) =>
-                              void onDocumentFileSelected(
-                                documentsQuotation.id,
-                                "electricityBillImage",
-                                e.target.files?.[0] ?? null,
-                              )
-                            }
-                          />
-                          {form.electricityBillImage ? (
-                            <Button type="button" variant="link" className="h-auto p-0 mt-1 text-xs" onClick={() => openDocumentPreview(form.electricityBillImage)}>
-                              View uploaded file
-                            </Button>
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
+          if (isCompliant) {
+            if (form.compliantAadharNumber && !aadharPattern.test(form.compliantAadharNumber)) {
+              toast({
+                title: "Invalid compliant Aadhar",
+                description: "Aadhar number must be 12 digits.",
+                variant: "destructive",
+              })
+              return
+            }
 
-                    <div className="rounded-lg border border-border/60 bg-background p-4 space-y-4">
-                      <p className="text-sm font-semibold">Bank Details</p>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                          <Label>Bank Account Number</Label>
-                          <Input
-                            value={form.bankAccountNumber}
-                            onChange={(e) =>
-                              updateDocumentsForm(documentsQuotation.id, { bankAccountNumber: e.target.value })
-                            }
-                            placeholder="Enter account number"
-                          />
-                        </div>
-                        <div>
-                          <Label>IFSC Code</Label>
-                          <Input
-                            value={form.bankIfsc}
-                            onChange={(e) => updateDocumentsForm(documentsQuotation.id, { bankIfsc: e.target.value })}
-                            placeholder="Enter IFSC code"
-                          />
-                        </div>
-                        <div>
-                          <Label>Bank Name</Label>
-                          <Input
-                            value={form.bankName}
-                            onChange={(e) => updateDocumentsForm(documentsQuotation.id, { bankName: e.target.value })}
-                            placeholder="Enter bank name"
-                          />
-                        </div>
-                        <div>
-                          <Label>Branch</Label>
-                          <Input
-                            value={form.bankBranch}
-                            onChange={(e) => updateDocumentsForm(documentsQuotation.id, { bankBranch: e.target.value })}
-                            placeholder="Enter branch name"
-                          />
-                        </div>
-                        <div className="md:col-span-2">
-                          <Label>Bank Passbook Image *</Label>
-                          <Input
-                            type="file"
-                            accept="image/*,.heic,.heif"
-                            disabled={!!uploadingField}
-                            onChange={(e) =>
-                              void onDocumentFileSelected(
-                                documentsQuotation.id,
-                                "bankPassbookImage",
-                                e.target.files?.[0] ?? null,
-                              )
-                            }
-                          />
-                          {form.bankPassbookImage ? (
-                            <Button type="button" variant="link" className="h-auto p-0 mt-1 text-xs" onClick={() => openDocumentPreview(form.bankPassbookImage)}>
-                              View uploaded file
-                            </Button>
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
+            if (!form.compliantContactPhone) {
+              toast({
+                title: "Compliant contact number is required",
+                description: "Please enter compliant contact number.",
+                variant: "destructive",
+              })
+              return
+            }
 
-                    <div className="rounded-lg border border-border/60 bg-background p-4 space-y-4">
-                      <p className="text-sm font-semibold">Contact Details</p>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                          <Label>Email ID *</Label>
-                          <Input
-                            type="email"
-                            value={form.contactEmail}
-                            onChange={(e) => updateDocumentsForm(documentsQuotation.id, { contactEmail: e.target.value })}
-                            placeholder="Enter email"
-                          />
-                        </div>
-                      </div>
-                    </div>
+            if (!phonePattern.test(form.compliantContactPhone)) {
+              toast({
+                title: "Invalid compliant phone",
+                description: "Phone number must be 10 digits.",
+                variant: "destructive",
+              })
+              return
+            }
 
-                    <div className="rounded-lg border border-border/60 bg-background p-4 space-y-4">
-                      <p className="text-sm font-semibold">Additional Documents</p>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                          <Label>Geotag Roof Photo</Label>
-                          <Input
-                            type="file"
-                            accept="image/*,.heic,.heif"
-                            disabled={!!uploadingField}
-                            onChange={(e) =>
-                              void onDocumentFileSelected(
-                                documentsQuotation.id,
-                                "geotagRoofPhoto",
-                                e.target.files?.[0] ?? null,
-                              )
-                            }
-                          />
-                          {form.geotagRoofPhoto ? (
-                            <Button type="button" variant="link" className="h-auto p-0 mt-1 text-xs" onClick={() => openDocumentPreview(form.geotagRoofPhoto)}>
-                              View uploaded file
-                            </Button>
-                          ) : null}
-                        </div>
-                        <div>
-                          <Label>Customer Photo with House</Label>
-                          <Input
-                            type="file"
-                            accept="image/*,.heic,.heif"
-                            disabled={!!uploadingField}
-                            onChange={(e) =>
-                              void onDocumentFileSelected(
-                                documentsQuotation.id,
-                                "customerWithHousePhoto",
-                                e.target.files?.[0] ?? null,
-                              )
-                            }
-                          />
-                          {form.customerWithHousePhoto ? (
-                            <Button type="button" variant="link" className="h-auto p-0 mt-1 text-xs" onClick={() => openDocumentPreview(form.customerWithHousePhoto)}>
-                              View uploaded file
-                            </Button>
-                          ) : null}
-                        </div>
-                        <div className="md:col-span-2">
-                          <Label>Property Documents (PDF)</Label>
-                          <Input
-                            type="file"
-                            accept="application/pdf,.pdf"
-                            disabled={!!uploadingField}
-                            onChange={(e) =>
-                              void onDocumentFileSelected(
-                                documentsQuotation.id,
-                                "propertyDocumentPdf",
-                                e.target.files?.[0] ?? null,
-                              )
-                            }
-                          />
-                          {form.propertyDocumentPdf ? (
-                            <Button type="button" variant="link" className="h-auto p-0 mt-1 text-xs" onClick={() => openDocumentPreview(form.propertyDocumentPdf)}>
-                              View uploaded file
-                            </Button>
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
-                  </>
-                )
-              })()}
+            if (form.compliantPanNumber && !panPattern.test(form.compliantPanNumber.toUpperCase())) {
+              toast({
+                title: "Invalid compliant PAN",
+                description: "PAN must be in format ABCDE1234F.",
+                variant: "destructive",
+              })
+              return
+            }
 
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setDocumentsDialogOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={!documentsQuotation || documentsZipDownloading}
-                  onClick={async () => {
-                    if (!documentsQuotation) return
-                    setDocumentsZipDownloading(true)
-                    try {
-                      const customerName = getCustomerDisplayName(documentsQuotation.customer) || "Customer"
-                      const safeName = customerName.replace(/\s+/g, "-")
-                      const fileName = `${safeName}-${documentsQuotation.id}.zip`
-                      try {
-                        const blob = await api.quotations.downloadDocumentsZip(documentsQuotation.id)
-                        const url = window.URL.createObjectURL(blob)
-                        const link = document.createElement("a")
-                        link.href = url
-                        link.download = fileName
-                        document.body.appendChild(link)
-                        link.click()
-                        link.remove()
-                        window.URL.revokeObjectURL(url)
-                        toast({
-                          title: "Download ready",
-                          description: "ZIP downloaded from backend.",
-                        })
-                        return
-                      } catch (backendError) {
-                        console.warn("Backend ZIP failed, falling back to client ZIP:", backendError)
-                      }
+            if (!form.compliantAadharFront) {
+              toast({
+                title: "Compliant Aadhar front image is required",
+                description: "Please upload compliant Aadhar front image.",
+                variant: "destructive",
+              })
+              return
+            }
 
-                      const form = getDocumentsForm(documentsQuotation.id)
-                      const result = await downloadQuotationDocumentsZip({
-                        customerName,
-                        quotationId: documentsQuotation.id,
-                        form,
-                      })
-                      if (!result.ok) {
-                        toast({
-                          title: "Download failed",
-                          description: result.message,
-                          variant: "destructive",
-                        })
-                      } else {
-                        toast({
-                          title: "Download ready",
-                          description: "ZIP includes uploaded files and document-details.txt.",
-                        })
-                      }
-                    } finally {
-                      setDocumentsZipDownloading(false)
-                    }
-                  }}
-                >
-                  <Download className="w-4 h-4 mr-2 shrink-0" />
-                  {documentsZipDownloading ? "Preparing…" : "Download ZIP"}
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() => {
-                    if (!documentsQuotation) return
-                    const form = getDocumentsForm(documentsQuotation.id)
-                    const isCompliant = Boolean(form.isCompliantSenior)
-                    const aadharPattern = /^\d{12}$/
-                    const panPattern = /^[A-Z]{5}\d{4}[A-Z]{1}$/
-                    const phonePattern = /^\d{10}$/
+            if (!form.compliantAadharBack) {
+              toast({
+                title: "Compliant Aadhar back image is required",
+                description: "Please upload compliant Aadhar back image.",
+                variant: "destructive",
+              })
+              return
+            }
 
-                    if (form.aadharNumber && !aadharPattern.test(form.aadharNumber)) {
-                      toast({
-                        title: "Invalid Aadhar",
-                        description: "Aadhar number must be 12 digits.",
-                        variant: "destructive",
-                      })
-                      return
-                    }
+            if (!form.compliantPanImage) {
+              toast({
+                title: "Compliant PAN image is required",
+                description: "Please upload compliant PAN image.",
+                variant: "destructive",
+              })
+              return
+            }
 
-                    if (form.panNumber && !panPattern.test(form.panNumber.toUpperCase())) {
-                      toast({
-                        title: "Invalid PAN",
-                        description: "PAN must be in format ABCDE1234F.",
-                        variant: "destructive",
-                      })
-                      return
-                    }
+            if (!form.compliantBankPassbookImage) {
+              toast({
+                title: "Compliant Bank Passbook image is required",
+                description: "Please upload compliant Bank Passbook image.",
+                variant: "destructive",
+              })
+              return
+            }
+          }
 
-                    if (!form.contactPhone) {
-                      toast({
-                        title: "Phone number is required",
-                        description: "Please enter a phone number.",
-                        variant: "destructive",
-                      })
-                      return
-                    }
+          if (useApi) {
+            const pendingFile = firstPendingDocumentFileField(form)
+            if (pendingFile) {
+              toast({
+                title: "Files still uploading",
+                description: "Wait for each file to finish uploading before submitting.",
+                variant: "destructive",
+              })
+              return
+            }
+          }
 
-                    if (!phonePattern.test(form.contactPhone)) {
-                      toast({
-                        title: "Invalid phone number",
-                        description: "Phone number must be 10 digits.",
-                        variant: "destructive",
-                      })
-                      return
-                    }
-
-                    if (!form.electricityKno) {
-                      toast({
-                        title: "Electricity Bill KNO is required",
-                        description: "Please enter Electricity Bill KNO.",
-                        variant: "destructive",
-                      })
-                      return
-                    }
-
-                    if (!form.contactEmail) {
-                      toast({
-                        title: "Email ID is required",
-                        description: "Please enter an email address.",
-                        variant: "destructive",
-                      })
-                      return
-                    }
-
-                    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-                    if (!emailPattern.test(form.contactEmail)) {
-                      toast({
-                        title: "Invalid email",
-                        description: "Please enter a valid email address.",
-                        variant: "destructive",
-                      })
-                      return
-                    }
-
-                    const missingBaseImages =
-                      !form.aadharFront ||
-                      !form.aadharBack ||
-                      !form.panImage ||
-                      !form.electricityBillImage ||
-                      !form.bankPassbookImage
-                    if (missingBaseImages) {
-                      toast({
-                        title: "Required images missing",
-                        description:
-                          "Please upload Aadhar front/back, PAN image, Electricity Bill image, and Bank Passbook image.",
-                        variant: "destructive",
-                      })
-                      return
-                    }
-
-                    if (isCompliant) {
-                      if (form.compliantAadharNumber && !aadharPattern.test(form.compliantAadharNumber)) {
-                        toast({
-                          title: "Invalid compliant Aadhar",
-                          description: "Aadhar number must be 12 digits.",
-                          variant: "destructive",
-                        })
-                        return
-                      }
-
-                      if (!form.compliantContactPhone) {
-                        toast({
-                          title: "Compliant contact number is required",
-                          description: "Please enter compliant contact number.",
-                          variant: "destructive",
-                        })
-                        return
-                      }
-
-                      if (!phonePattern.test(form.compliantContactPhone)) {
-                        toast({
-                          title: "Invalid compliant phone",
-                          description: "Phone number must be 10 digits.",
-                          variant: "destructive",
-                        })
-                        return
-                      }
-
-                      if (form.compliantPanNumber && !panPattern.test(form.compliantPanNumber.toUpperCase())) {
-                        toast({
-                          title: "Invalid compliant PAN",
-                          description: "PAN must be in format ABCDE1234F.",
-                          variant: "destructive",
-                        })
-                        return
-                      }
-
-                      if (!form.compliantAadharFront) {
-                        toast({
-                          title: "Compliant Aadhar front image is required",
-                          description: "Please upload compliant Aadhar front image.",
-                          variant: "destructive",
-                        })
-                        return
-                      }
-
-                      if (!form.compliantAadharBack) {
-                        toast({
-                          title: "Compliant Aadhar back image is required",
-                          description: "Please upload compliant Aadhar back image.",
-                          variant: "destructive",
-                        })
-                        return
-                      }
-
-                      if (!form.compliantPanImage) {
-                        toast({
-                          title: "Compliant PAN image is required",
-                          description: "Please upload compliant PAN image.",
-                          variant: "destructive",
-                        })
-                        return
-                      }
-
-                      if (!form.compliantBankPassbookImage) {
-                        toast({
-                          title: "Compliant Bank Passbook image is required",
-                          description: "Please upload compliant Bank Passbook image.",
-                          variant: "destructive",
-                        })
-                        return
-                      }
-                    }
-
-                    if (useApi) {
-                      const pendingFile = firstPendingDocumentFileField(form)
-                      if (pendingFile) {
-                        toast({
-                          title: "Files still uploading",
-                          description: "Wait for each file to finish uploading before submitting.",
-                          variant: "destructive",
-                        })
-                        return
-                      }
-                    }
-
-                    setIsSubmittingDocuments(true)
-                    const formData = buildDocumentsMultipartFormData(form)
-                    api.quotations
-                      .updateDocuments(documentsQuotation.id, formData)
-                      .then(async () => {
-                        try {
-                          const fullQuotation = await api.quotations.getById(documentsQuotation.id)
-                          const mergedQuotation = { ...documentsQuotation, ...fullQuotation } as Quotation
-                          setDocumentsQuotation(mergedQuotation)
-                          setDocumentsFormById((prev) => ({
-                            ...prev,
-                            [documentsQuotation.id]: {
-                              ...seedDocumentsFormFromQuotation(mergedQuotation),
-                              ...(prev[documentsQuotation.id] || {}),
-                            },
-                          }))
-                        } catch (refreshError) {
-                          console.warn("Could not refresh documents after submit:", refreshError)
-                        }
-                        toast({
-                          title: "Document details saved",
-                          description: useApi
-                            ? "Details saved to the server."
-                            : "Documents saved.",
-                        })
-                        setDocumentsDialogOpen(false)
-                      })
-                      .catch((error: unknown) => {
-                        toast({
-                          title: "Save failed",
-                          description: apiErrorToUserMessage(error),
-                          variant: "destructive",
-                        })
-                      })
-                      .finally(() => setIsSubmittingDocuments(false))
-                  }}
-                  disabled={isSubmittingDocuments || !!uploadingField}
-                >
-                  {isSubmittingDocuments ? "Submitting..." : "Submit"}
-                </Button>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+          setIsSubmittingDocuments(true)
+          const formData = buildDocumentsMultipartFormData(form)
+          api.quotations
+            .updateDocuments(documentsQuotation.id, formData)
+            .then(async () => {
+              try {
+                const fullQuotation = await api.quotations.getById(documentsQuotation.id)
+                const mergedQuotation = { ...documentsQuotation, ...fullQuotation } as Quotation
+                setDocumentsQuotation(mergedQuotation)
+                setDocumentsFormById((prev) => ({
+                  ...prev,
+                  [documentsQuotation.id]: {
+                    ...seedDocumentsFormFromQuotation(mergedQuotation),
+                    ...(prev[documentsQuotation.id] || {}),
+                  },
+                }))
+              } catch (refreshError) {
+                console.warn("Could not refresh documents after submit:", refreshError)
+              }
+              toast({
+                title: "Document details saved",
+                description: useApi ? "Details saved to the server." : "Documents saved.",
+              })
+              setDocumentsDialogOpen(false)
+            })
+            .catch((error: unknown) => {
+              toast({
+                title: "Save failed",
+                description: apiErrorToUserMessage(error),
+                variant: "destructive",
+              })
+            })
+            .finally(() => setIsSubmittingDocuments(false))
+        }}
+      />
 
       {expenseQuotation ? (
         <SiteAdditionExpenseSubmitDialog

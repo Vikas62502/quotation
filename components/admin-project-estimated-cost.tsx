@@ -898,111 +898,107 @@ export function AdminProjectEstimatedCost() {
   }
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-1.5">
       <div className="overflow-hidden rounded-xl border border-teal-200/80 bg-white shadow-sm">
-        <div className="h-1.5 w-full bg-gradient-to-r from-teal-400 via-emerald-400 to-cyan-400" />
-        <div className="flex flex-col gap-2.5 p-3 sm:px-4">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-start gap-2.5">
-              <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-sm">
-                <Calculator className="size-4" />
-              </span>
-              <div className="min-w-0">
-                <h2 className="text-base font-semibold tracking-tight text-teal-950 sm:text-lg">
-                  Project Estimated Cost
-                </h2>
-                <p className="mt-0.5 text-[11px] leading-snug text-teal-900/65">
-                  Load a system set · GST 5% panel/inverter · 18% structure/cable/meter/accessories
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Select
-                value={selectedSetId || undefined}
-                onValueChange={(value) => applyEstimatedCostSet(value as EstimatedCostSetId)}
-              >
-                <SelectTrigger className="h-8 w-[10.5rem] bg-white text-xs">
-                  <SelectValue placeholder="System set…" />
-                </SelectTrigger>
-                <SelectContent>
-                  {PROJECT_ESTIMATED_COST_SET_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.id} value={opt.id}>
-                      {opt.label}
-                      <span className="ml-1 text-[10px] text-muted-foreground">({opt.orderRef})</span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button
-                type="button"
-                size="sm"
-                className="h-8 px-2.5 text-[11px]"
-                disabled={!selectedSetId}
-                onClick={() => {
-                  if (selectedSetId) applyEstimatedCostSet(selectedSetId)
-                }}
-              >
-                Load set
-              </Button>
-              <Button type="button" variant="outline" size="sm" className="h-8 gap-1 px-2 text-[11px]" onClick={reloadPricing}>
-                <RefreshCw className="size-3.5" />
-                Refresh
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-8 gap-1 px-2 text-[11px]"
-                onClick={downloadPdf}
-                disabled={flatLines.length === 0}
-              >
-                <Download className="size-3.5" />
-                PDF
-              </Button>
-            </div>
-          </div>
-          {selectedSetId ? (
-            <p className="text-[10px] text-muted-foreground">
-              Loaded {PROJECT_ESTIMATED_COST_SET_OPTIONS.find((o) => o.id === selectedSetId)?.orderRef} ·{" "}
-              {estimatedCostSetRowCount(selectedSetId)} rows · Add row for extras
+        <div className="h-1 w-full bg-gradient-to-r from-teal-400 via-emerald-400 to-cyan-400" />
+        <div className="flex flex-wrap items-center gap-2 border-b border-teal-100/80 bg-gradient-to-r from-teal-50/50 via-white to-emerald-50/30 px-2.5 py-1.5">
+          <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-sm">
+            <Calculator className="size-3.5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[13px] font-semibold leading-tight tracking-tight text-teal-950">
+              Project Estimated Cost
+            </h2>
+            <p className="text-[10px] leading-tight text-teal-900/60">
+              {selectedSetId
+                ? `${PROJECT_ESTIMATED_COST_SET_OPTIONS.find((o) => o.id === selectedSetId)?.orderRef} · ${estimatedCostSetRowCount(selectedSetId)} rows · GST 5%/18%`
+                : "Load a set or build BOM · GST 5% panel/inverter · 18% rest"}
             </p>
-          ) : (
-            <p className="text-[10px] text-muted-foreground">Or build the BOM with Add row only.</p>
-          )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1 shrink-0">
+            <Select
+              value={selectedSetId || undefined}
+              onValueChange={(value) => applyEstimatedCostSet(value as EstimatedCostSetId)}
+            >
+              <SelectTrigger className="h-7 w-[9.5rem] border-teal-200/70 bg-white px-2 text-[11px] shadow-none">
+                <SelectValue placeholder="System set…" />
+              </SelectTrigger>
+              <SelectContent>
+                {PROJECT_ESTIMATED_COST_SET_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.id} value={opt.id}>
+                    {opt.label}
+                    <span className="ml-1 text-[10px] text-muted-foreground">({opt.orderRef})</span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              type="button"
+              size="sm"
+              className="h-7 bg-gradient-to-r from-orange-500 to-amber-500 px-2.5 text-[11px] font-semibold text-white shadow-sm hover:from-orange-600 hover:to-amber-600"
+              disabled={!selectedSetId}
+              onClick={() => {
+                if (selectedSetId) applyEstimatedCostSet(selectedSetId)
+              }}
+            >
+              Load set
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1 border-teal-200/80 px-2 text-[10px] font-semibold text-teal-900 hover:bg-teal-50"
+              onClick={reloadPricing}
+            >
+              <RefreshCw className="size-3" />
+              Refresh
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1 border-teal-200/80 px-2 text-[10px] font-semibold text-teal-900 hover:bg-teal-50"
+              onClick={downloadPdf}
+              disabled={flatLines.length === 0}
+            >
+              <Download className="size-3" />
+              PDF
+            </Button>
+          </div>
         </div>
       </div>
 
       <div
-        className="space-y-4"
+        className="space-y-1.5"
         onPointerDownCapture={() => {
           userEditedRows.current = true
         }}
       >
-      <div className="rounded-xl border border-emerald-100 bg-white px-3 shadow-sm sm:px-4">
+      <div className="overflow-hidden rounded-xl border border-teal-200/70 bg-white px-2 shadow-sm sm:px-2.5">
         <Accordion type="multiple" value={openSections} onValueChange={setOpenSections}>
           {/* Panel */}
           <AccordionItem value="panel">
-            <AccordionTrigger className="text-emerald-950 hover:no-underline">
+            <AccordionTrigger className="py-2 text-[13px] font-semibold text-teal-950 hover:no-underline">
               Panel
-              <span className="ml-2 text-xs font-normal text-muted-foreground">
+              <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">
                 · {panelRows.length} row{panelRows.length === 1 ? "" : "s"} ·{" "}
                 {inr(sectionTotal("Panel"))}
               </span>
             </AccordionTrigger>
-            <AccordionContent>
-              <div className="space-y-3">
+            <AccordionContent className="pb-2">
+              <div className="space-y-1.5">
                 {panelRows.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No rows. Click Add row.</p>
+                  <p className="text-[11px] text-muted-foreground">No rows — Add row.</p>
                 ) : (
                   panelRows.map((row) => (
                     <div
                       key={row.id}
-                      className="rounded-lg border border-border/60 bg-muted/20 p-2.5"
+                      className="rounded-lg border border-teal-100/80 bg-gradient-to-b from-white to-teal-50/30 p-1.5"
                     >
-                      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-7">
+                      <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-7">
                         <Field label="Product">
                           <Input
-                            className="h-9"
+                            className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none"
                             value={row.product}
                             onChange={(e) =>
                               setPanelRows((prev) =>
@@ -1059,7 +1055,7 @@ export function AdminProjectEstimatedCost() {
                               )
                             }}
                           >
-                            <SelectTrigger className="h-9">
+                            <SelectTrigger className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -1093,7 +1089,7 @@ export function AdminProjectEstimatedCost() {
                               )
                             }}
                           >
-                            <SelectTrigger className="h-9">
+                            <SelectTrigger className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -1109,7 +1105,7 @@ export function AdminProjectEstimatedCost() {
               <Input
                 type="number"
                 min={0}
-                            className="h-9"
+                            className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none"
                             value={row.watt || ""}
                             onChange={(e) => {
                               const watt = Number(e.target.value) || 0
@@ -1128,7 +1124,7 @@ export function AdminProjectEstimatedCost() {
                             type="number"
                             min={0}
                             step="0.01"
-                            className="h-9 bg-muted/30"
+                            className="h-7 border-teal-200/70 bg-muted/40 px-2 text-[11px] shadow-none"
                             value={row.perWatt || ""}
                             onChange={(e) => {
                               const perWatt = Number(e.target.value) || 0
@@ -1142,7 +1138,7 @@ export function AdminProjectEstimatedCost() {
               <Input
                 type="number"
                 min={1}
-                            className="h-9"
+                            className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none"
                             value={row.qty || ""}
                             onChange={(e) => {
                               const qty = Number(e.target.value) || 0
@@ -1152,21 +1148,21 @@ export function AdminProjectEstimatedCost() {
                             }}
                           />
                         </Field>
-                        <div className="flex items-end justify-between gap-2">
-                          <p className="pb-2 text-xs font-medium text-teal-800">
+                        <div className="flex items-center justify-between gap-1">
+                          <p className="text-[11px] font-semibold tabular-nums text-teal-800">
                             {inr(panelAmount(row))}
                           </p>
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="h-9 w-9 text-red-600 hover:bg-red-50"
+                            className="h-7 w-7 text-rose-500 hover:bg-rose-50 hover:text-rose-700"
                             onClick={() =>
                               setPanelRows((prev) => prev.filter((r) => r.id !== row.id))
                             }
                             title="Delete row"
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="size-3.5" />
                           </Button>
             </div>
                       </div>
@@ -1174,8 +1170,8 @@ export function AdminProjectEstimatedCost() {
                   ))
                 )}
                 <div className="flex justify-end">
-                  <Button type="button" size="sm" variant="secondary" onClick={addPanelRow}>
-                    <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
+                  <Button type="button" size="sm" variant="outline" className="h-7 gap-1 border-teal-200/80 bg-teal-50/80 px-2 text-[10px] font-semibold text-teal-900 hover:bg-teal-100" onClick={addPanelRow}>
+                    <PackagePlus className="size-3" />
                     Add row
                   </Button>
                 </div>
@@ -1185,27 +1181,27 @@ export function AdminProjectEstimatedCost() {
 
           {/* Inverter */}
           <AccordionItem value="inverter">
-            <AccordionTrigger className="text-emerald-950 hover:no-underline">
+            <AccordionTrigger className="py-2 text-[13px] font-semibold text-teal-950 hover:no-underline">
               Inverter
-              <span className="ml-2 text-xs font-normal text-muted-foreground">
+              <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">
                 · {inverterRows.length} row{inverterRows.length === 1 ? "" : "s"} ·{" "}
                 {inr(sectionTotal("Inverter"))}
               </span>
             </AccordionTrigger>
-            <AccordionContent>
-              <div className="space-y-3">
+            <AccordionContent className="pb-2">
+              <div className="space-y-1.5">
                 {inverterRows.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No rows. Click Add row.</p>
+                  <p className="text-[11px] text-muted-foreground">No rows — Add row.</p>
                 ) : (
                   inverterRows.map((row) => (
                     <div
                       key={row.id}
-                      className="rounded-lg border border-border/60 bg-muted/20 p-2.5"
+                      className="rounded-lg border border-teal-100/80 bg-gradient-to-b from-white to-teal-50/30 p-1.5"
                     >
-                      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+                      <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
                         <Field label="Product">
                           <Input
-                            className="h-9"
+                            className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none"
                             value={row.product}
                             onChange={(e) =>
                               setInverterRows((prev) =>
@@ -1246,7 +1242,7 @@ export function AdminProjectEstimatedCost() {
                 type="number"
                 min={0}
                             step="0.1"
-                            className="h-9"
+                            className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none"
                             value={row.kw || ""}
                             onChange={(e) => {
                               const kw = Number(e.target.value) || 0
@@ -1291,7 +1287,7 @@ export function AdminProjectEstimatedCost() {
                               )
                             }
                           >
-                            <SelectTrigger className="h-9">
+                            <SelectTrigger className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -1325,7 +1321,7 @@ export function AdminProjectEstimatedCost() {
                               )
                             }
                           >
-                            <SelectTrigger className="h-9">
+                            <SelectTrigger className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -1342,7 +1338,7 @@ export function AdminProjectEstimatedCost() {
                 type="number"
                 min={0}
                             step="0.01"
-                            className="h-9 bg-muted/30"
+                            className="h-7 border-teal-200/70 bg-muted/40 px-2 text-[11px] shadow-none"
                             value={row.price || ""}
                             onChange={(e) => {
                               const price = Number(e.target.value) || 0
@@ -1352,20 +1348,20 @@ export function AdminProjectEstimatedCost() {
                             }}
                           />
                         </Field>
-                        <div className="flex items-end justify-between gap-2">
-                          <p className="pb-2 text-xs font-medium text-teal-800">
+                        <div className="flex items-center justify-between gap-1">
+                          <p className="text-[11px] font-semibold tabular-nums text-teal-800">
                             {inr(inverterAmount(row))}
                           </p>
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="h-9 w-9 text-red-600 hover:bg-red-50"
+                            className="h-7 w-7 text-rose-500 hover:bg-rose-50 hover:text-rose-700"
                             onClick={() =>
                               setInverterRows((prev) => prev.filter((r) => r.id !== row.id))
                             }
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="size-3.5" />
                           </Button>
             </div>
                       </div>
@@ -1373,8 +1369,8 @@ export function AdminProjectEstimatedCost() {
                   ))
                 )}
                 <div className="flex justify-end">
-                  <Button type="button" size="sm" variant="secondary" onClick={addInverterRow}>
-                    <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
+                  <Button type="button" size="sm" variant="outline" className="h-7 gap-1 border-teal-200/80 bg-teal-50/80 px-2 text-[10px] font-semibold text-teal-900 hover:bg-teal-100" onClick={addInverterRow}>
+                    <PackagePlus className="size-3" />
                     Add row
                   </Button>
                 </div>
@@ -1384,17 +1380,17 @@ export function AdminProjectEstimatedCost() {
 
           {/* Structure */}
           <AccordionItem value="structure">
-            <AccordionTrigger className="text-emerald-950 hover:no-underline">
+            <AccordionTrigger className="py-2 text-[13px] font-semibold text-teal-950 hover:no-underline">
               Structure
-              <span className="ml-2 text-xs font-normal text-muted-foreground">
+              <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">
                 · {structureRows.length} row{structureRows.length === 1 ? "" : "s"} ·{" "}
                 {inr(sectionTotal("Structure"))}
               </span>
             </AccordionTrigger>
-            <AccordionContent>
-              <div className="space-y-3">
+            <AccordionContent className="pb-2">
+              <div className="space-y-1.5">
                 {structureRows.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No rows. Click Add row.</p>
+                  <p className="text-[11px] text-muted-foreground">No rows — Add row.</p>
                 ) : (
                   structureRows.map((row) => {
                     const products = structureProductsFor()
@@ -1405,9 +1401,9 @@ export function AdminProjectEstimatedCost() {
                     return (
                       <div
                         key={row.id}
-                        className="rounded-lg border border-border/60 bg-muted/20 p-2.5"
+                        className="rounded-lg border border-teal-100/80 bg-gradient-to-b from-white to-teal-50/30 p-1.5"
                       >
-                        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+                        <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
                           <Field label="Product">
                             {productOptions.length > 0 ? (
                               <Select
@@ -1436,7 +1432,7 @@ export function AdminProjectEstimatedCost() {
                                   )
                                 }}
                               >
-                                <SelectTrigger className="h-9">
+                                <SelectTrigger className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none">
                                   <SelectValue placeholder="Product" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -1449,7 +1445,7 @@ export function AdminProjectEstimatedCost() {
                               </Select>
                             ) : (
                               <Input
-                                className="h-9"
+                                className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none"
                                 value={row.product}
                                 onChange={(e) =>
                                   setStructureRows((prev) =>
@@ -1476,7 +1472,7 @@ export function AdminProjectEstimatedCost() {
                                 )
                               }
                             >
-                              <SelectTrigger className="h-9">
+                              <SelectTrigger className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none">
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
@@ -1495,7 +1491,7 @@ export function AdminProjectEstimatedCost() {
                 type="number"
                 min={0}
                                   step="0.1"
-                                  className="h-9 bg-muted/30"
+                                  className="h-7 border-teal-200/70 bg-muted/40 px-2 text-[11px] shadow-none"
                                   value={row.weightKg || ""}
                                   onChange={(e) =>
                                     setStructureRows((prev) =>
@@ -1516,7 +1512,7 @@ export function AdminProjectEstimatedCost() {
                 type="number"
                 min={0}
                                   step="0.01"
-                                  className="h-9 bg-muted/30"
+                                  className="h-7 border-teal-200/70 bg-muted/40 px-2 text-[11px] shadow-none"
                                   value={row.perKgPrice || ""}
                                   onChange={(e) =>
                                     setStructureRows((prev) =>
@@ -1539,7 +1535,7 @@ export function AdminProjectEstimatedCost() {
                                 type="number"
                                 min={0}
                                 step="0.01"
-                                className="h-9 bg-muted/30"
+                                className="h-7 border-teal-200/70 bg-muted/40 px-2 text-[11px] shadow-none"
                                 value={row.perPiecePrice || ""}
                                 onChange={(e) =>
                                   setStructureRows((prev) =>
@@ -1560,7 +1556,7 @@ export function AdminProjectEstimatedCost() {
                             <Input
                               type="number"
                               min={1}
-                              className="h-9"
+                              className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none"
                               value={row.qty || ""}
                               onChange={(e) =>
                                 setStructureRows((prev) =>
@@ -1573,22 +1569,22 @@ export function AdminProjectEstimatedCost() {
                               }
                             />
                           </Field>
-                          <div className="flex items-end justify-between gap-2">
-                            <p className="pb-2 text-xs font-medium text-teal-800">
+                          <div className="flex items-center justify-between gap-1">
+                            <p className="text-[11px] font-semibold tabular-nums text-teal-800">
                               {inr(structureAmount(row))}
                             </p>
                             <Button
                               type="button"
                               variant="ghost"
                               size="icon"
-                              className="h-9 w-9 text-red-600 hover:bg-red-50"
+                              className="h-7 w-7 text-rose-500 hover:bg-rose-50 hover:text-rose-700"
                               onClick={() =>
                                 setStructureRows((prev) =>
                                   prev.filter((r) => r.id !== row.id),
                                 )
                               }
                             >
-                              <Trash2 className="h-4 w-4" />
+                              <Trash2 className="size-3.5" />
                             </Button>
             </div>
           </div>
@@ -1597,8 +1593,8 @@ export function AdminProjectEstimatedCost() {
                   })
                 )}
                 <div className="flex justify-end">
-                  <Button type="button" size="sm" variant="secondary" onClick={addStructureRow}>
-                    <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
+                  <Button type="button" size="sm" variant="outline" className="h-7 gap-1 border-teal-200/80 bg-teal-50/80 px-2 text-[10px] font-semibold text-teal-900 hover:bg-teal-100" onClick={addStructureRow}>
+                    <PackagePlus className="size-3" />
                     Add row
                   </Button>
                 </div>
@@ -1608,27 +1604,27 @@ export function AdminProjectEstimatedCost() {
 
           {/* Cable */}
           <AccordionItem value="cable">
-            <AccordionTrigger className="text-emerald-950 hover:no-underline">
+            <AccordionTrigger className="py-2 text-[13px] font-semibold text-teal-950 hover:no-underline">
               Cable
-              <span className="ml-2 text-xs font-normal text-muted-foreground">
+              <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">
                 · {cableRows.length} row{cableRows.length === 1 ? "" : "s"} ·{" "}
                 {inr(sectionTotal("Cable"))}
               </span>
             </AccordionTrigger>
-            <AccordionContent>
-              <div className="space-y-3">
+            <AccordionContent className="pb-2">
+              <div className="space-y-1.5">
                 {cableRows.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No rows. Click Add row.</p>
+                  <p className="text-[11px] text-muted-foreground">No rows — Add row.</p>
                 ) : (
                   cableRows.map((row) => (
                     <div
                       key={row.id}
-                      className="rounded-lg border border-border/60 bg-muted/20 p-2.5"
+                      className="rounded-lg border border-teal-100/80 bg-gradient-to-b from-white to-teal-50/30 p-1.5"
                     >
-                      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                      <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-5">
                         <Field label="Product">
                           <Input
-                            className="h-9"
+                            className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none"
                             value={row.product}
                             onChange={(e) =>
                               setCableRows((prev) =>
@@ -1666,7 +1662,7 @@ export function AdminProjectEstimatedCost() {
                             type="number"
                             min={0}
                             step="0.1"
-                            className="h-9"
+                            className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none"
                             value={row.mmThickness || ""}
                             onChange={(e) => {
                               const mmThickness = Number(e.target.value) || 0
@@ -1690,7 +1686,7 @@ export function AdminProjectEstimatedCost() {
                             type="number"
                             min={0}
                             step="0.01"
-                            className="h-9 bg-muted/30"
+                            className="h-7 border-teal-200/70 bg-muted/40 px-2 text-[11px] shadow-none"
                             value={row.perMeterPrice || ""}
                             onChange={(e) =>
                               setCableRows((prev) =>
@@ -1710,7 +1706,7 @@ export function AdminProjectEstimatedCost() {
                           <Input
                             type="number"
                             min={0}
-                            className="h-9"
+                            className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none"
                             value={row.meters || ""}
                             onChange={(e) =>
                               setCableRows((prev) =>
@@ -1723,20 +1719,20 @@ export function AdminProjectEstimatedCost() {
                             }
                           />
                         </Field>
-                        <div className="flex items-end justify-between gap-2">
-                          <p className="pb-2 text-xs font-medium text-teal-800">
+                        <div className="flex items-center justify-between gap-1">
+                          <p className="text-[11px] font-semibold tabular-nums text-teal-800">
                             {inr(cableAmount(row))}
                           </p>
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="h-9 w-9 text-red-600 hover:bg-red-50"
+                            className="h-7 w-7 text-rose-500 hover:bg-rose-50 hover:text-rose-700"
                             onClick={() =>
                               setCableRows((prev) => prev.filter((r) => r.id !== row.id))
                             }
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="size-3.5" />
                           </Button>
           </div>
                       </div>
@@ -1744,8 +1740,8 @@ export function AdminProjectEstimatedCost() {
                   ))
                 )}
                 <div className="flex justify-end">
-                  <Button type="button" size="sm" variant="secondary" onClick={addCableRow}>
-                    <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
+                  <Button type="button" size="sm" variant="outline" className="h-7 gap-1 border-teal-200/80 bg-teal-50/80 px-2 text-[10px] font-semibold text-teal-900 hover:bg-teal-100" onClick={addCableRow}>
+                    <PackagePlus className="size-3" />
                     Add row
                   </Button>
                 </div>
@@ -1755,27 +1751,27 @@ export function AdminProjectEstimatedCost() {
 
           {/* Meter */}
           <AccordionItem value="meter">
-            <AccordionTrigger className="text-emerald-950 hover:no-underline">
+            <AccordionTrigger className="py-2 text-[13px] font-semibold text-teal-950 hover:no-underline">
               Meter
-              <span className="ml-2 text-xs font-normal text-muted-foreground">
+              <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">
                 · {meterRows.length} row{meterRows.length === 1 ? "" : "s"} ·{" "}
                 {inr(sectionTotal("Meter"))}
               </span>
             </AccordionTrigger>
-            <AccordionContent>
-              <div className="space-y-3">
+            <AccordionContent className="pb-2">
+              <div className="space-y-1.5">
                 {meterRows.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No rows. Click Add row.</p>
+                  <p className="text-[11px] text-muted-foreground">No rows — Add row.</p>
                 ) : (
                   meterRows.map((row) => (
                     <div
                       key={row.id}
-                      className="rounded-lg border border-border/60 bg-muted/20 p-2.5"
+                      className="rounded-lg border border-teal-100/80 bg-gradient-to-b from-white to-teal-50/30 p-1.5"
                     >
-                      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                      <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-5">
                         <Field label="Product">
                           <Input
-                            className="h-9"
+                            className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none"
                             value={row.product}
                             onChange={(e) =>
                               setMeterRows((prev) =>
@@ -1823,7 +1819,7 @@ export function AdminProjectEstimatedCost() {
                               )
                             }
                           >
-                            <SelectTrigger className="h-9">
+                            <SelectTrigger className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -1840,7 +1836,7 @@ export function AdminProjectEstimatedCost() {
                             type="number"
                             min={0}
                             step="0.01"
-                            className="h-9 bg-muted/30"
+                            className="h-7 border-teal-200/70 bg-muted/40 px-2 text-[11px] shadow-none"
                             value={row.price || ""}
                             onChange={(e) =>
                               setMeterRows((prev) =>
@@ -1857,7 +1853,7 @@ export function AdminProjectEstimatedCost() {
                           <Input
                             type="number"
                             min={1}
-                            className="h-9"
+                            className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none"
                             value={row.qty || ""}
                             onChange={(e) =>
                               setMeterRows((prev) =>
@@ -1870,20 +1866,20 @@ export function AdminProjectEstimatedCost() {
                             }
                           />
                         </Field>
-                        <div className="flex items-end justify-between gap-2">
-                          <p className="pb-2 text-xs font-medium text-teal-800">
+                        <div className="flex items-center justify-between gap-1">
+                          <p className="text-[11px] font-semibold tabular-nums text-teal-800">
                             {inr(meterAmount(row))}
                           </p>
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="h-9 w-9 text-red-600 hover:bg-red-50"
+                            className="h-7 w-7 text-rose-500 hover:bg-rose-50 hover:text-rose-700"
                             onClick={() =>
                               setMeterRows((prev) => prev.filter((r) => r.id !== row.id))
                             }
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="size-3.5" />
                           </Button>
           </div>
                       </div>
@@ -1891,8 +1887,8 @@ export function AdminProjectEstimatedCost() {
                   ))
                 )}
                 <div className="flex justify-end">
-                  <Button type="button" size="sm" variant="secondary" onClick={addMeterRow}>
-                    <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
+                  <Button type="button" size="sm" variant="outline" className="h-7 gap-1 border-teal-200/80 bg-teal-50/80 px-2 text-[10px] font-semibold text-teal-900 hover:bg-teal-100" onClick={addMeterRow}>
+                    <PackagePlus className="size-3" />
                     Add row
                   </Button>
                 </div>
@@ -1902,17 +1898,17 @@ export function AdminProjectEstimatedCost() {
 
           {/* Accessories */}
           <AccordionItem value="accessories">
-            <AccordionTrigger className="text-emerald-950 hover:no-underline">
+            <AccordionTrigger className="py-2 text-[13px] font-semibold text-teal-950 hover:no-underline">
               Accessories
-              <span className="ml-2 text-xs font-normal text-muted-foreground">
+              <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">
                 · {accessoryRows.length} row{accessoryRows.length === 1 ? "" : "s"} ·{" "}
                 {inr(sectionTotal("Accessories"))}
               </span>
             </AccordionTrigger>
-            <AccordionContent>
-              <div className="space-y-3">
+            <AccordionContent className="pb-2">
+              <div className="space-y-1.5">
                 {accessoryRows.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No rows. Click Add row.</p>
+                  <p className="text-[11px] text-muted-foreground">No rows — Add row.</p>
                 ) : (
                   accessoryRows.map((row) => {
                     const products = accessoryProductsFor()
@@ -1923,9 +1919,9 @@ export function AdminProjectEstimatedCost() {
                     return (
                       <div
                         key={row.id}
-                        className="rounded-lg border border-border/60 bg-muted/20 p-2.5"
+                        className="rounded-lg border border-teal-100/80 bg-gradient-to-b from-white to-teal-50/30 p-1.5"
                       >
-                        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                        <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
                           <Field label="Product">
                             {productOptions.length > 0 ? (
                               <Select
@@ -1946,7 +1942,7 @@ export function AdminProjectEstimatedCost() {
                                   )
                                 }}
                               >
-                                <SelectTrigger className="h-9">
+                                <SelectTrigger className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none">
                                   <SelectValue placeholder="Product" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -1959,7 +1955,7 @@ export function AdminProjectEstimatedCost() {
                               </Select>
                             ) : (
                               <Input
-                                className="h-9"
+                                className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none"
                                 value={row.product}
                                 onChange={(e) =>
                                   setAccessoryRows((prev) =>
@@ -1978,7 +1974,7 @@ export function AdminProjectEstimatedCost() {
                               type="number"
                               min={0}
                               step="0.01"
-                              className="h-9 bg-muted/30"
+                              className="h-7 border-teal-200/70 bg-muted/40 px-2 text-[11px] shadow-none"
                               value={row.price || ""}
                               onChange={(e) =>
                                 setAccessoryRows((prev) =>
@@ -1995,7 +1991,7 @@ export function AdminProjectEstimatedCost() {
                             <Input
                               type="number"
                               min={1}
-                              className="h-9"
+                              className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none"
                               value={row.qty || ""}
                               onChange={(e) =>
                                 setAccessoryRows((prev) =>
@@ -2008,22 +2004,22 @@ export function AdminProjectEstimatedCost() {
                               }
                             />
                           </Field>
-                          <div className="flex items-end justify-between gap-2">
-                            <p className="pb-2 text-xs font-medium text-teal-800">
+                          <div className="flex items-center justify-between gap-1">
+                            <p className="text-[11px] font-semibold tabular-nums text-teal-800">
                               {inr(accessoryAmount(row))}
                             </p>
                             <Button
                               type="button"
                               variant="ghost"
                               size="icon"
-                              className="h-9 w-9 text-red-600 hover:bg-red-50"
+                              className="h-7 w-7 text-rose-500 hover:bg-rose-50 hover:text-rose-700"
                               onClick={() =>
                                 setAccessoryRows((prev) =>
                                   prev.filter((r) => r.id !== row.id),
                                 )
                               }
                             >
-                              <Trash2 className="h-4 w-4" />
+                              <Trash2 className="size-3.5" />
                             </Button>
           </div>
                         </div>
@@ -2032,8 +2028,8 @@ export function AdminProjectEstimatedCost() {
                   })
       )}
                 <div className="flex justify-end">
-                  <Button type="button" size="sm" variant="secondary" onClick={addAccessoryRow}>
-                    <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
+                  <Button type="button" size="sm" variant="outline" className="h-7 gap-1 border-teal-200/80 bg-teal-50/80 px-2 text-[10px] font-semibold text-teal-900 hover:bg-teal-100" onClick={addAccessoryRow}>
+                    <PackagePlus className="size-3" />
                     Add row
                   </Button>
     </div>
@@ -2043,27 +2039,27 @@ export function AdminProjectEstimatedCost() {
 
           {/* Other */}
           <AccordionItem value="other">
-            <AccordionTrigger className="text-emerald-950 hover:no-underline">
+            <AccordionTrigger className="py-2 text-[13px] font-semibold text-teal-950 hover:no-underline">
               Other
-              <span className="ml-2 text-xs font-normal text-muted-foreground">
+              <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">
                 · {otherRows.length} row{otherRows.length === 1 ? "" : "s"} ·{" "}
                 {inr(sectionTotal("Other"))}
               </span>
             </AccordionTrigger>
-            <AccordionContent>
-              <div className="space-y-3">
+            <AccordionContent className="pb-2">
+              <div className="space-y-1.5">
                 {otherRows.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No rows. Click Add row.</p>
+                  <p className="text-[11px] text-muted-foreground">No rows — Add row.</p>
                 ) : (
                   otherRows.map((row) => (
                     <div
                       key={row.id}
-                      className="rounded-lg border border-border/60 bg-muted/20 p-2.5"
+                      className="rounded-lg border border-teal-100/80 bg-gradient-to-b from-white to-teal-50/30 p-1.5"
                     >
-                      <div className="grid gap-2 sm:grid-cols-[1fr_6rem_9rem_auto]">
+                      <div className="grid gap-1.5 sm:grid-cols-[1fr_6rem_9rem_auto]">
                         <Field label="Product">
                           <Input
-                            className="h-9"
+                            className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none"
                             value={row.product}
                             onChange={(e) =>
                               setOtherRows((prev) =>
@@ -2079,7 +2075,7 @@ export function AdminProjectEstimatedCost() {
                           <Input
                             type="number"
                             min={1}
-                            className="h-9"
+                            className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none"
                             value={row.qty || ""}
                             onChange={(e) =>
                               setOtherRows((prev) =>
@@ -2097,7 +2093,7 @@ export function AdminProjectEstimatedCost() {
                             type="number"
                             min={0}
                             step="0.01"
-                            className="h-9"
+                            className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none"
                             value={row.price || ""}
                             onChange={(e) =>
                               setOtherRows((prev) =>
@@ -2110,20 +2106,20 @@ export function AdminProjectEstimatedCost() {
                             }
                           />
                         </Field>
-                        <div className="flex items-end justify-between gap-2">
-                          <p className="pb-2 text-xs font-medium text-teal-800">
+                        <div className="flex items-center justify-between gap-1">
+                          <p className="text-[11px] font-semibold tabular-nums text-teal-800">
                             {inr(otherAmount(row))}
                           </p>
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="h-9 w-9 text-red-600 hover:bg-red-50"
+                            className="h-7 w-7 text-rose-500 hover:bg-rose-50 hover:text-rose-700"
                             onClick={() =>
                               setOtherRows((prev) => prev.filter((r) => r.id !== row.id))
                             }
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="size-3.5" />
                           </Button>
           </div>
                       </div>
@@ -2131,8 +2127,8 @@ export function AdminProjectEstimatedCost() {
                   ))
                 )}
                 <div className="flex justify-end">
-                  <Button type="button" size="sm" variant="secondary" onClick={addOtherRow}>
-                    <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
+                  <Button type="button" size="sm" variant="outline" className="h-7 gap-1 border-teal-200/80 bg-teal-50/80 px-2 text-[10px] font-semibold text-teal-900 hover:bg-teal-100" onClick={addOtherRow}>
+                    <PackagePlus className="size-3" />
                     Add row
                   </Button>
                 </div>
@@ -2142,37 +2138,39 @@ export function AdminProjectEstimatedCost() {
         </Accordion>
       </div>
 
-      <aside className="rounded-xl border border-teal-100 bg-white p-4 shadow-sm sm:p-5">
-        <p className="mb-1 text-sm font-semibold text-teal-950">Summary</p>
-        <p className="mb-4 text-[11px] leading-snug text-muted-foreground">
-          Panel / Inverter 5% · rest 18% · Other 0%
-        </p>
-        <div className="grid gap-3 border-t border-teal-100 pt-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-          <div className="flex items-center justify-between gap-3 sm:block sm:space-y-0.5">
+      <aside className="overflow-hidden rounded-xl border border-teal-200/80 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-teal-100/80 bg-gradient-to-r from-teal-50/50 via-white to-emerald-50/30 px-2.5 py-1.5">
+          <div>
+            <p className="text-[12px] font-semibold leading-tight text-teal-950">Summary</p>
+            <p className="text-[10px] leading-tight text-muted-foreground">
+              Panel / Inverter 5% · rest 18% · Other 0%
+            </p>
+          </div>
+          <div className="rounded-lg bg-teal-50/90 px-2.5 py-1 text-right">
+            <p className="text-[9px] font-bold uppercase tracking-wide text-teal-800/70">Final</p>
+            <p className="text-sm font-bold tabular-nums text-teal-950">{inr(grandTotal)}</p>
+          </div>
+        </div>
+        <div className="grid gap-1.5 p-2 text-[11px] sm:grid-cols-2 lg:grid-cols-5">
+          <div className="flex items-center justify-between gap-2 rounded-md border border-teal-100/70 bg-teal-50/20 px-2 py-1.5">
             <span className="text-muted-foreground">Subtotal</span>
-            <span className="block font-medium tabular-nums sm:text-base">{inr(subtotal)}</span>
+            <span className="font-semibold tabular-nums text-teal-950">{inr(subtotal)}</span>
           </div>
-          <div className="flex items-center justify-between gap-3 sm:block sm:space-y-0.5">
+          <div className="flex items-center justify-between gap-2 rounded-md border border-teal-100/70 bg-teal-50/20 px-2 py-1.5">
             <span className="text-muted-foreground">GST 5%</span>
-            <span className="block font-medium tabular-nums sm:text-base">{inr(gst5)}</span>
+            <span className="font-semibold tabular-nums text-teal-950">{inr(gst5)}</span>
           </div>
-          <div className="flex items-center justify-between gap-3 sm:block sm:space-y-0.5">
+          <div className="flex items-center justify-between gap-2 rounded-md border border-teal-100/70 bg-teal-50/20 px-2 py-1.5">
             <span className="text-muted-foreground">GST 18%</span>
-            <span className="block font-medium tabular-nums sm:text-base">{inr(gst18)}</span>
+            <span className="font-semibold tabular-nums text-teal-950">{inr(gst18)}</span>
           </div>
-          <div className="flex items-center justify-between gap-3 sm:block sm:space-y-0.5">
-            <span className="text-muted-foreground">Other (no GST)</span>
-            <span className="block font-medium tabular-nums sm:text-base">{inr(otherExempt)}</span>
+          <div className="flex items-center justify-between gap-2 rounded-md border border-teal-100/70 bg-teal-50/20 px-2 py-1.5">
+            <span className="text-muted-foreground">Other</span>
+            <span className="font-semibold tabular-nums text-teal-950">{inr(otherExempt)}</span>
           </div>
-          <div className="flex items-center justify-between gap-3 sm:block sm:space-y-0.5">
-            <span className="text-muted-foreground">Total GST</span>
-            <span className="block font-medium tabular-nums sm:text-base">{inr(gstAmount)}</span>
-          </div>
-          <div className="flex items-center justify-between gap-3 rounded-lg bg-teal-50/80 px-3 py-2 sm:col-span-2 lg:col-span-1">
-            <span className="font-semibold text-teal-950">Final amount</span>
-            <span className="text-lg font-bold tabular-nums text-teal-900">
-              {inr(grandTotal)}
-            </span>
+          <div className="flex items-center justify-between gap-2 rounded-md border border-teal-200/80 bg-teal-50/60 px-2 py-1.5 sm:col-span-2 lg:col-span-1">
+            <span className="font-semibold text-teal-950">Total GST</span>
+            <span className="font-bold tabular-nums text-teal-950">{inr(gstAmount)}</span>
           </div>
         </div>
       </aside>
@@ -2183,8 +2181,10 @@ export function AdminProjectEstimatedCost() {
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-1">
-      <Label className="text-[11px] text-muted-foreground">{label}</Label>
+    <div className="space-y-0.5">
+      <Label className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground/80">
+        {label}
+      </Label>
       {children}
     </div>
   )
@@ -2202,9 +2202,9 @@ function BrandSelect({
   const items =
     value && !options.some((name) => name === value) ? [value, ...options] : options
   if (items.length === 0) {
-  return (
+    return (
       <Input
-        className="h-9"
+        className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder="Brand"
@@ -2213,16 +2213,16 @@ function BrandSelect({
   }
   return (
     <Select value={value || undefined} onValueChange={onChange}>
-      <SelectTrigger className="h-9">
+      <SelectTrigger className="h-7 border-teal-200/70 bg-white px-2 text-[11px] shadow-none">
         <SelectValue placeholder="Select brand" />
-        </SelectTrigger>
+      </SelectTrigger>
       <SelectContent>
         {items.map((name) => (
           <SelectItem key={name} value={name}>
             {name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }

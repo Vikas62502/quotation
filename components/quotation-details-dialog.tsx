@@ -915,28 +915,61 @@ export function QuotationDetailsDialog({
 
       {/* Dialog for viewing quotation details */}
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-6xl max-h-[90vh] overflow-y-auto p-4 sm:p-6">
-          <DialogHeader>
-            <DialogTitle className="text-lg sm:text-xl">Quotation Details - {displayQuotation.id}</DialogTitle>
-            <DialogDescription className="text-sm">
-              View quotation details and download PDF
-            </DialogDescription>
+        <DialogContent className="flex max-h-[92vh] max-w-6xl flex-col gap-0 overflow-hidden p-0 sm:max-w-6xl">
+          <DialogHeader className="shrink-0 space-y-3 border-b border-border/80 px-4 py-3.5 pr-12 text-left sm:px-6 dark:border-white/10">
+            <div>
+              <DialogTitle className="text-base font-semibold tracking-tight sm:text-lg dark:text-zinc-50">
+                Quotation Details
+                <span className="ml-2 font-mono text-sm font-medium text-orange-600 dark:text-orange-400">
+                  {displayQuotation.id}
+                </span>
+              </DialogTitle>
+              <DialogDescription className="mt-1 text-xs sm:text-sm">
+                Review customer, system, pricing — then download PDF
+              </DialogDescription>
+            </div>
+            {!isLoadingDetails ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {roundedSystemSizeLabel ? (
+                  <Badge
+                    variant="outline"
+                    className="border-sky-500/30 bg-sky-500/10 text-[11px] font-semibold text-sky-700 dark:border-sky-400/25 dark:bg-sky-400/10 dark:text-sky-300"
+                  >
+                    {roundedSystemSizeLabel}
+                  </Badge>
+                ) : null}
+                <Badge
+                  variant="outline"
+                  className="border-orange-500/30 bg-orange-500/10 text-[11px] font-semibold tabular-nums text-orange-700 dark:border-orange-400/25 dark:bg-orange-400/10 dark:text-orange-300"
+                >
+                  ₹{Math.abs(finalAmount || 0).toLocaleString()}
+                </Badge>
+                <Badge
+                  variant="outline"
+                  className="border-border text-[11px] font-semibold uppercase text-foreground dark:border-white/15 dark:text-zinc-200"
+                >
+                  {quotation.status || "Pending"}
+                </Badge>
+              </div>
+            ) : null}
           </DialogHeader>
 
           {isLoadingDetails ? (
-            <div className="flex items-center justify-center py-12">
+            <div className="flex items-center justify-center px-4 py-16">
               <p className="text-muted-foreground">Loading quotation details...</p>
             </div>
           ) : (
-            <div className="space-y-3 sm:space-y-4">
+            <>
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-3 sm:space-y-3.5 sm:px-6 sm:py-4">
               {/* Customer Info */}
-              <Card className="border-primary/20">
-              <CardHeader className="bg-primary/5 p-3 sm:p-6">
-                <CardTitle className="text-base sm:text-lg flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <User className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />
-                    Customer Information
-                  </div>
+              <Card className="gap-0 overflow-hidden border-border/80 py-0 shadow-none dark:border-white/[0.08]">
+              <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 border-b border-border/60 bg-muted/40 px-3 py-2.5 sm:px-4 dark:border-white/[0.06] dark:bg-white/[0.03]">
+                <CardTitle className="flex items-center gap-2 text-sm font-semibold dark:text-zinc-50">
+                  <span className="flex size-7 items-center justify-center rounded-lg bg-orange-500/15 text-orange-600 dark:bg-orange-400/15 dark:text-orange-400">
+                    <User className="size-3.5" />
+                  </span>
+                  Customer Information
+                </CardTitle>
                   <Button
                     variant="outline"
                     size="sm"
@@ -946,64 +979,59 @@ export function QuotationDetailsDialog({
                       if (fileLoginLocksDealerEdits) return
                       setCustomerEditDialogOpen(true)
                     }}
-                    className="h-8"
+                    className="h-7 gap-1 px-2.5 text-[11px] dark:border-white/15 dark:bg-transparent dark:hover:bg-white dark:hover:text-zinc-950"
                   >
-                    <Edit className="w-3 h-3 mr-1" />
+                    <Edit className="size-3" />
                     Edit
                   </Button>
-                </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-2 sm:space-y-3 pt-3 sm:pt-4 p-3 sm:p-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="flex items-start gap-3">
-                      <User className="w-4 h-4 text-muted-foreground mt-0.5 flex-shrink-0" />
-                      <div>
-                        <p className="text-xs text-muted-foreground mb-1">Full Name</p>
-                        <p className="text-sm font-semibold">
-                          {safeFullName}
-                        </p>
+              <CardContent className="p-3 sm:p-4">
+                <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
+                    <div className="flex items-start gap-2.5 rounded-lg bg-muted/30 p-2.5 dark:bg-white/[0.03]">
+                      <User className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                      <div className="min-w-0">
+                        <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Full Name</p>
+                        <p className="text-sm font-semibold dark:text-zinc-50">{safeFullName}</p>
                       </div>
                     </div>
-                    <div className="flex items-start gap-3">
-                      <Phone className="w-4 h-4 text-muted-foreground mt-0.5 flex-shrink-0" />
-                      <div>
-                        <p className="text-xs text-muted-foreground mb-1">Phone Number</p>
+                    <div className="flex items-start gap-2.5 rounded-lg bg-muted/30 p-2.5 dark:bg-white/[0.03]">
+                      <Phone className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                      <div className="min-w-0">
+                        <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Phone Number</p>
                         <a
                           href={`tel:${customer?.mobile || ""}`}
-                          className="text-sm font-semibold text-primary hover:underline"
+                          className="text-sm font-semibold text-orange-600 hover:underline dark:text-orange-400"
                           title="Click to call"
                         >
                           {customer?.mobile || ""}
                         </a>
                       </div>
                     </div>
-                    <div className="flex items-start gap-3">
-                      <Mail className="w-4 h-4 text-muted-foreground mt-0.5 flex-shrink-0" />
-                      <div>
-                        <p className="text-xs text-muted-foreground mb-1">Email Address</p>
+                    <div className="flex items-start gap-2.5 rounded-lg bg-muted/30 p-2.5 dark:bg-white/[0.03]">
+                      <Mail className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                      <div className="min-w-0">
+                        <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Email Address</p>
                         {safeEmail ? (
                           <a
                             href={`mailto:${safeEmail}`}
-                            className="text-sm font-semibold text-primary hover:underline"
+                            className="break-all text-sm font-semibold text-orange-600 hover:underline dark:text-orange-400"
                             title="Click to send email"
                           >
                             {safeEmail}
                           </a>
                         ) : (
-                          <p className="text-sm font-semibold text-muted-foreground">-</p>
+                          <p className="text-sm font-semibold text-muted-foreground">—</p>
                         )}
                       </div>
                     </div>
-                    <div className="flex items-start gap-3">
-                      <Home className="w-4 h-4 text-muted-foreground mt-0.5 flex-shrink-0" />
-                      <div className="flex-1">
-                        <p className="text-xs text-muted-foreground mb-1">Complete Address</p>
-                        <p className="text-sm font-medium">
-                          {customer.address?.street || ""}
-                          <br />
-                          {customer.address?.city || ""}, {customer.address?.state || ""}
-                          <br />
-                          PIN: {customer.address?.pincode || ""}
+                    <div className="flex items-start gap-2.5 rounded-lg bg-muted/30 p-2.5 dark:bg-white/[0.03] md:row-span-1">
+                      <Home className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                      <div className="min-w-0 flex-1">
+                        <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Complete Address</p>
+                        <p className="text-sm font-medium leading-snug dark:text-zinc-100">
+                          {[customer.address?.street, [customer.address?.city, customer.address?.state].filter(Boolean).join(", "), customer.address?.pincode ? `PIN: ${customer.address.pincode}` : ""]
+                            .filter(Boolean)
+                            .join(" · ") || "—"}
                         </p>
                       </div>
                     </div>
@@ -1013,19 +1041,20 @@ export function QuotationDetailsDialog({
 
 
             {/* System Configuration */}
-            <Card>
-              <CardHeader className="bg-muted/50">
-                <CardTitle className="text-lg flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <FileText className="w-5 h-5 text-primary" />
-                    System Configuration
-                  </div>
-                  <div className="flex items-center gap-2">
+            <Card className="gap-0 overflow-hidden border-border/80 py-0 shadow-none dark:border-white/[0.08]">
+              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 border-b border-border/60 bg-muted/40 px-3 py-2.5 sm:px-4 dark:border-white/[0.06] dark:bg-white/[0.03]">
+                <CardTitle className="flex items-center gap-2 text-sm font-semibold dark:text-zinc-50">
+                  <span className="flex size-7 items-center justify-center rounded-lg bg-sky-500/15 text-sky-600 dark:bg-sky-400/15 dark:text-sky-400">
+                    <FileText className="size-3.5" />
+                  </span>
+                  System Configuration
+                </CardTitle>
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {canRevertSystem ? (
                       <Button
                         variant="outline"
                         size="sm"
-                        className="h-8"
+                        className="h-7 gap-1 px-2.5 text-[11px] dark:border-white/15 dark:bg-transparent dark:hover:bg-white dark:hover:text-zinc-950"
                         disabled={isRevertingSystem || fileLoginLocksDealerEdits}
                         title={editLockedTitle}
                         onClick={async () => {
@@ -1129,7 +1158,7 @@ export function QuotationDetailsDialog({
                           }
                         }}
                       >
-                        <Undo2 className="w-3 h-3 mr-1" />
+                        <Undo2 className="size-3" />
                         {isRevertingSystem
                           ? "Reverting…"
                           : previousSystemLabel
@@ -1146,19 +1175,18 @@ export function QuotationDetailsDialog({
                         if (fileLoginLocksDealerEdits) return
                         setSystemConfigEditDialogOpen(true)
                       }}
-                      className="h-8"
+                      className="h-7 gap-1 px-2.5 text-[11px] dark:border-white/15 dark:bg-transparent dark:hover:bg-white dark:hover:text-zinc-950"
                     >
-                      <Edit className="w-3 h-3 mr-1" />
+                      <Edit className="size-3" />
                       Edit
                     </Button>
                   </div>
-                </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-3 pt-4">
+              <CardContent className="space-y-2.5 p-3 text-sm sm:p-4">
                 <>
-                  <div>
-                    <span className="font-semibold">System Type: </span>
-                    <span className="uppercase">{products.systemType}</span>
+                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-lg bg-muted/30 px-2.5 py-2 dark:bg-white/[0.03]">
+                    <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">System Type</span>
+                    <span className="font-semibold uppercase dark:text-zinc-50">{products.systemType}</span>
                   </div>
                     {products.systemType === "both" ? (
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
@@ -1233,42 +1261,42 @@ export function QuotationDetailsDialog({
                         </div>
                       </div>
                     ) : products.systemType !== "customize" ? (
-                      <div>
-                        <span className="font-semibold">Panels: </span>
-                        {getPdfPanelSpecLine(products)}
+                      <div className="rounded-lg bg-muted/30 px-2.5 py-2 dark:bg-white/[0.03]">
+                        <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Panels</span>
+                        <p className="mt-0.5 font-medium leading-snug dark:text-zinc-100">{getPdfPanelSpecLine(products)}</p>
                       </div>
                     ) : (
                       products.customPanels?.map((panel, index) => (
-                        <div key={index}>
-                          <span className="font-semibold">Panel {index + 1}: </span>
-                          {panel.brand} {panel.size} × {panel.quantity}
+                        <div key={index} className="rounded-lg bg-muted/30 px-2.5 py-2 dark:bg-white/[0.03]">
+                          <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Panel {index + 1}</span>
+                          <p className="mt-0.5 font-medium dark:text-zinc-100">{panel.brand} {panel.size} × {panel.quantity}</p>
                         </div>
                       ))
                     )}
                     {products.systemType !== "both" && (
-                      <>
-                        <div>
-                          <span className="font-semibold">Inverter: </span>
-                          {getPdfInverterLine(products)}
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <div className="rounded-lg bg-muted/30 px-2.5 py-2 dark:bg-white/[0.03]">
+                          <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Inverter</span>
+                          <p className="mt-0.5 font-medium dark:text-zinc-100">{getPdfInverterLine(products)}</p>
                         </div>
                         {products.structureType && (
-                          <div>
-                            <span className="font-semibold">Structure: </span>
-                            {products.structureType} ({products.structureSize})
+                          <div className="rounded-lg bg-muted/30 px-2.5 py-2 dark:bg-white/[0.03]">
+                            <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Structure</span>
+                            <p className="mt-0.5 font-medium dark:text-zinc-100">{products.structureType} ({products.structureSize})</p>
                           </div>
                         )}
                         {products.meterBrand && (
-                          <div>
-                            <span className="font-semibold">Meter: </span>
-                            {products.meterBrand}
+                          <div className="rounded-lg bg-muted/30 px-2.5 py-2 dark:bg-white/[0.03]">
+                            <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Meter</span>
+                            <p className="mt-0.5 font-medium dark:text-zinc-100">{products.meterBrand}</p>
                           </div>
                         )}
-                      </>
+                      </div>
                     )}
                     {isLithiumBatteryIncluded(products) && (
-                      <div>
-                        <span className="font-semibold">Lithium Battery: </span>
-                        {lithiumBatteryCapacityLabel(products) || "Included"}
+                      <div className="rounded-lg bg-muted/30 px-2.5 py-2 dark:bg-white/[0.03]">
+                        <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Lithium Battery</span>
+                        <p className="mt-0.5 font-medium dark:text-zinc-100">{lithiumBatteryCapacityLabel(products) || "Included"}</p>
                       </div>
                     )}
                 </>
@@ -1276,13 +1304,14 @@ export function QuotationDetailsDialog({
             </Card>
 
             {/* Pricing Summary */}
-            <Card>
-              <CardHeader className="bg-muted/50">
-                <CardTitle className="text-lg flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <IndianRupee className="w-5 h-5 text-primary" />
-                    Pricing Summary
-                  </div>
+            <Card className="gap-0 overflow-hidden border-border/80 py-0 shadow-none dark:border-white/[0.08]">
+              <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 border-b border-border/60 bg-muted/40 px-3 py-2.5 sm:px-4 dark:border-white/[0.06] dark:bg-white/[0.03]">
+                <CardTitle className="flex items-center gap-2 text-sm font-semibold dark:text-zinc-50">
+                  <span className="flex size-7 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-400">
+                    <IndianRupee className="size-3.5" />
+                  </span>
+                  Pricing Summary
+                </CardTitle>
                   {!isEditingPricing && (
                     <Button
                       variant="outline"
@@ -1293,15 +1322,14 @@ export function QuotationDetailsDialog({
                         if (fileLoginLocksDealerEdits) return
                         setIsEditingPricing(true)
                       }}
-                      className="h-8"
+                      className="h-7 gap-1 px-2.5 text-[11px] dark:border-white/15 dark:bg-transparent dark:hover:bg-white dark:hover:text-zinc-950"
                     >
-                      <Edit className="w-3 h-3 mr-1" />
+                      <Edit className="size-3" />
                       Edit
                     </Button>
                   )}
-                </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-3 pt-4">
+              <CardContent className="space-y-3 p-3 sm:p-4">
                 {isEditingPricing ? (
                   <div className="space-y-4">
                     <div className="space-y-2">
@@ -1573,101 +1601,107 @@ export function QuotationDetailsDialog({
                     </div>
                   </div>
                 ) : (
-                  <>
-                    <div className="flex justify-between">
-                      <span>Subtotal:</span>
-                      <span>₹{subtotal.toLocaleString()}</span>
+                  <div className="space-y-1.5 text-sm">
+                    <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/30 px-2.5 py-2 dark:bg-white/[0.03]">
+                      <span className="text-muted-foreground">Subtotal</span>
+                      <span className="font-semibold tabular-nums dark:text-zinc-50">₹{subtotal.toLocaleString()}</span>
                     </div>
                     {/* NON-DCR systems should not display subsidies */}
                     {products.systemType !== "non-dcr" && (products.stateSubsidy ?? 0) > 0 && (
-                      <div className="flex justify-between text-green-600">
-                        <span>State Subsidy:</span>
-                        <span>-₹{(products.stateSubsidy ?? 0).toLocaleString()}</span>
+                      <div className="flex items-center justify-between gap-3 rounded-lg bg-emerald-500/5 px-2.5 py-2 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300">
+                        <span>State Subsidy</span>
+                        <span className="font-semibold tabular-nums">-₹{(products.stateSubsidy ?? 0).toLocaleString()}</span>
                       </div>
                     )}
                     {/* NON-DCR systems should not display subsidies */}
                     {products.systemType !== "non-dcr" && products.centralSubsidy && products.centralSubsidy > 0 && (
-                      <div className="flex justify-between text-green-600">
-                        <span>Central Subsidy:</span>
-                        <span>-₹{products.centralSubsidy.toLocaleString()}</span>
+                      <div className="flex items-center justify-between gap-3 rounded-lg bg-emerald-500/5 px-2.5 py-2 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300">
+                        <span>Central Subsidy</span>
+                        <span className="font-semibold tabular-nums">-₹{products.centralSubsidy.toLocaleString()}</span>
                       </div>
                     )}
-                    <div className="border-t pt-2 mt-2">
-                          <div className="flex items-center gap-2">
-                        <span>Discount:</span>
-                        <span
-                          className={discountAmount > 0 ? "text-orange-600 font-semibold" : "text-muted-foreground"}
-                        >
-                              {discountAmount > 0 ? `₹${discountAmount.toLocaleString()}` : "₹0"}
-                            </span>
-                      </div>
+                    <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/30 px-2.5 py-2 dark:bg-white/[0.03]">
+                      <span className="text-muted-foreground">Discount</span>
+                      <span
+                        className={
+                          discountAmount > 0
+                            ? "font-semibold tabular-nums text-orange-600 dark:text-orange-400"
+                            : "tabular-nums text-muted-foreground"
+                        }
+                      >
+                        {discountAmount > 0 ? `₹${discountAmount.toLocaleString()}` : "₹0"}
+                      </span>
                     </div>
-                    <div className="flex justify-between font-bold text-lg border-t pt-2 mt-2">
-                      <span>Final Amount:</span>
-                      <span>₹{finalAmount.toLocaleString()}</span>
+                    <div className="mt-1 flex items-center justify-between gap-3 rounded-lg border border-orange-500/25 bg-orange-500/10 px-3 py-2.5 dark:border-orange-400/20 dark:bg-orange-400/10">
+                      <span className="font-semibold dark:text-zinc-50">Final Amount</span>
+                      <span className="text-base font-bold tabular-nums text-orange-700 dark:text-orange-300">
+                        ₹{finalAmount.toLocaleString()}
+                      </span>
                     </div>
-                  </>
+                  </div>
                 )}
               </CardContent>
             </Card>
 
 
             {/* Quotation Info */}
-            <Card className="border-primary/20">
-              <CardHeader className="bg-primary/5">
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <Calendar className="w-5 h-5 text-primary" />
+            <Card className="gap-0 overflow-hidden border-border/80 py-0 shadow-none dark:border-white/[0.08]">
+              <CardHeader className="flex flex-row items-center gap-2 space-y-0 border-b border-border/60 bg-muted/40 px-3 py-2.5 sm:px-4 dark:border-white/[0.06] dark:bg-white/[0.03]">
+                <CardTitle className="flex items-center gap-2 text-sm font-semibold dark:text-zinc-50">
+                  <span className="flex size-7 items-center justify-center rounded-lg bg-violet-500/15 text-violet-600 dark:bg-violet-400/15 dark:text-violet-400">
+                    <Calendar className="size-3.5" />
+                  </span>
                   Quotation Information
                 </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-3 pt-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="flex items-start gap-3">
-                    <FileText className="w-4 h-4 text-muted-foreground mt-0.5 flex-shrink-0" />
+              <CardContent className="p-3 sm:p-4">
+                <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 md:gap-3">
+                  <div className="flex items-start gap-2.5 rounded-lg bg-muted/30 p-2.5 dark:bg-white/[0.03]">
+                    <FileText className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                     <div>
-                      <p className="text-xs text-muted-foreground mb-1">Quotation ID</p>
-                      <p className="text-sm font-mono font-semibold">{displayQuotation.id}</p>
+                      <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Quotation ID</p>
+                      <p className="font-mono text-sm font-semibold dark:text-zinc-50">{displayQuotation.id}</p>
                     </div>
                   </div>
-                  <div className="flex items-start gap-3">
-                    <Calendar className="w-4 h-4 text-muted-foreground mt-0.5 flex-shrink-0" />
+                  <div className="flex items-start gap-2.5 rounded-lg bg-muted/30 p-2.5 dark:bg-white/[0.03]">
+                    <Calendar className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                     <div>
-                      <p className="text-xs text-muted-foreground mb-1">Last Updated</p>
-                      <p className="text-sm font-semibold">{formatDate(quotationDate)}</p>
+                      <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Last Updated</p>
+                      <p className="text-sm font-semibold dark:text-zinc-50">{formatDate(quotationDate)}</p>
                     </div>
                   </div>
-                  <div className="flex items-start gap-3">
-                    <Calendar className="w-4 h-4 text-muted-foreground mt-0.5 flex-shrink-0" />
+                  <div className="flex items-start gap-2.5 rounded-lg bg-muted/30 p-2.5 dark:bg-white/[0.03]">
+                    <Calendar className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                     <div>
-                      <p className="text-xs text-muted-foreground mb-1">Valid Until</p>
-                      <p className="text-sm font-semibold text-primary">{formatDate(validityDate)}</p>
+                      <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Valid Until</p>
+                      <p className="text-sm font-semibold text-orange-600 dark:text-orange-400">{formatDate(validityDate)}</p>
                     </div>
                   </div>
-                  <div className="flex items-start gap-3">
-                    <FileText className="w-4 h-4 text-muted-foreground mt-0.5 flex-shrink-0" />
+                  <div className="flex items-start gap-2.5 rounded-lg bg-muted/30 p-2.5 dark:bg-white/[0.03]">
+                    <FileText className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                     <div>
-                      <p className="text-xs text-muted-foreground mb-1">Status</p>
-                      <p className="text-sm font-semibold uppercase">{quotation.status || "Pending"}</p>
+                      <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Status</p>
+                      <p className="text-sm font-semibold uppercase dark:text-zinc-50">{quotation.status || "Pending"}</p>
                     </div>
                   </div>
                   {String(displayQuotation.status || "").toLowerCase() === "approved" &&
                     displayQuotation.paymentMode && (
-                      <div className="flex items-start gap-3 md:col-span-2">
-                        <CreditCard className="w-4 h-4 text-muted-foreground mt-0.5 flex-shrink-0" />
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
+                      <div className="flex items-start gap-2.5 rounded-lg bg-muted/30 p-2.5 md:col-span-2 dark:bg-white/[0.03]">
+                        <CreditCard className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                        <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
                           <div>
-                            <p className="text-xs text-muted-foreground mb-1">Approved payment type</p>
-                            <p className="text-sm font-semibold capitalize">{displayQuotation.paymentMode}</p>
+                            <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Approved payment type</p>
+                            <p className="text-sm font-semibold capitalize dark:text-zinc-50">{displayQuotation.paymentMode}</p>
                           </div>
                           {["loan", "mix"].includes(String(displayQuotation.paymentMode).toLowerCase()) && (
                             <>
                               <div>
-                                <p className="text-xs text-muted-foreground mb-1">Customer bank</p>
-                                <p className="text-sm font-medium">{displayQuotation.bankName || "—"}</p>
+                                <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Customer bank</p>
+                                <p className="text-sm font-medium dark:text-zinc-100">{displayQuotation.bankName || "—"}</p>
                               </div>
                               <div>
-                                <p className="text-xs text-muted-foreground mb-1">IFSC</p>
-                                <p className="text-sm font-mono font-medium">{displayQuotation.bankIfsc || "—"}</p>
+                                <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">IFSC</p>
+                                <p className="font-mono text-sm font-medium dark:text-zinc-100">{displayQuotation.bankIfsc || "—"}</p>
                               </div>
                             </>
                           )}
@@ -1680,36 +1714,39 @@ export function QuotationDetailsDialog({
 
             {/* Visits Section - Only for Dealers */}
             {isDealer && (
-              <Card className="border-primary/20">
-                <CardHeader className="bg-primary/5 p-3 sm:p-6">
-                  <CardTitle className="text-base sm:text-lg flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Calendar className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />
-                      Scheduled Visits
-                    </div>
+              <Card className="gap-0 overflow-hidden border-border/80 py-0 shadow-none dark:border-white/[0.08]">
+                <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 border-b border-border/60 bg-muted/40 px-3 py-2.5 sm:px-4 dark:border-white/[0.06] dark:bg-white/[0.03]">
+                  <CardTitle className="flex items-center gap-2 text-sm font-semibold dark:text-zinc-50">
+                    <span className="flex size-7 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:bg-amber-400/15 dark:text-amber-400">
+                      <Calendar className="size-3.5" />
+                    </span>
+                    Scheduled Visits
+                  </CardTitle>
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={() => setVisitDialogOpen(true)}
-                      className="h-8"
+                      className="h-7 gap-1 px-2.5 text-[11px] dark:border-white/15 dark:bg-transparent dark:hover:bg-white dark:hover:text-zinc-950"
                     >
-                      <Calendar className="w-3 h-3 mr-1" />
+                      <Calendar className="size-3" />
                       Manage Visits
                     </Button>
-                  </CardTitle>
                 </CardHeader>
-                <CardContent className="pt-3 sm:pt-4 p-3 sm:p-6">
+                <CardContent className="p-3 sm:p-4">
                   {isLoadingVisits ? (
                     <p className="text-sm text-muted-foreground">Loading visits...</p>
                   ) : visits.length > 0 ? (
-                    <div className="space-y-3">
+                    <div className="space-y-2">
                       {visits.map((visit: any) => (
-                        <div key={visit.id} className="border rounded-lg p-3">
+                        <div
+                          key={visit.id}
+                          className="rounded-lg border border-border/70 bg-muted/20 p-2.5 dark:border-white/[0.08] dark:bg-white/[0.03]"
+                        >
                           <div className="flex items-start justify-between">
-                            <div className="flex-1">
-                              <div className="flex items-center gap-2 mb-2">
-                                <Calendar className="w-4 h-4 text-muted-foreground" />
-                                <span className="text-sm font-semibold">
+                            <div className="min-w-0 flex-1">
+                              <div className="mb-1.5 flex flex-wrap items-center gap-2">
+                                <Calendar className="size-3.5 text-muted-foreground" />
+                                <span className="text-sm font-semibold dark:text-zinc-50">
                                   {new Date(visit.visitDate).toLocaleDateString("en-IN", {
                                     day: "2-digit",
                                     month: "short",
@@ -1721,15 +1758,15 @@ export function QuotationDetailsDialog({
                                 </span>
                               </div>
                               {visit.location && (
-                                <div className="flex items-start gap-2 mb-2">
-                                  <MapPin className="w-4 h-4 text-muted-foreground mt-0.5" />
-                                  <span className="text-sm">{visit.location}</span>
+                                <div className="mb-1.5 flex items-start gap-2">
+                                  <MapPin className="mt-0.5 size-3.5 text-muted-foreground" />
+                                  <span className="text-sm dark:text-zinc-200">{visit.location}</span>
                                 </div>
                               )}
                               {visit.visitors && visit.visitors.length > 0 && (
                                 <div className="flex items-start gap-2">
-                                  <Users className="w-4 h-4 text-muted-foreground mt-0.5" />
-                                  <div className="text-sm">
+                                  <Users className="mt-0.5 size-3.5 text-muted-foreground" />
+                                  <div className="text-sm dark:text-zinc-200">
                                     <span className="font-medium">Visitors: </span>
                                     {visit.visitors.map((v: any, idx: number) => (
                                       <span key={idx}>
@@ -1745,21 +1782,22 @@ export function QuotationDetailsDialog({
                         </div>
                       ))}
                       {visits.length >= 3 && (
-                        <p className="text-xs text-muted-foreground text-center pt-2">
-                          Showing first 3 visits. Click "Manage Visits" to see all.
+                        <p className="pt-1 text-center text-xs text-muted-foreground">
+                          Showing first 3 visits. Click &quot;Manage Visits&quot; to see all.
                         </p>
                       )}
                     </div>
                   ) : (
-                    <div className="text-center py-4">
-                      <Calendar className="w-8 h-8 mx-auto mb-2 text-muted-foreground opacity-50" />
-                      <p className="text-sm text-muted-foreground mb-2">No visits scheduled yet</p>
+                    <div className="rounded-lg border border-dashed border-border/80 py-5 text-center dark:border-white/15">
+                      <Calendar className="mx-auto mb-2 size-7 text-muted-foreground opacity-50" />
+                      <p className="mb-2 text-sm text-muted-foreground">No visits scheduled yet</p>
                       <Button
                         variant="outline"
                         size="sm"
                         onClick={() => setVisitDialogOpen(true)}
+                        className="h-7 gap-1 text-[11px] dark:border-white/15 dark:hover:bg-white dark:hover:text-zinc-950"
                       >
-                        <Calendar className="w-3 h-3 mr-1" />
+                        <Calendar className="size-3" />
                         Schedule Visit
                       </Button>
                     </div>
@@ -1768,25 +1806,27 @@ export function QuotationDetailsDialog({
               </Card>
             )}
 
-            <Card className="border-muted">
-              <CardHeader className="py-3 px-4 sm:px-6">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <MapPin className="w-4 h-4 text-primary shrink-0" />
+            <Card className="gap-0 overflow-hidden border-border/80 py-0 shadow-none dark:border-white/[0.08]">
+              <CardHeader className="flex flex-row items-center gap-2 space-y-0 border-b border-border/60 bg-muted/40 px-3 py-2.5 sm:px-4 dark:border-white/[0.06] dark:bg-white/[0.03]">
+                <CardTitle className="flex items-center gap-2 text-sm font-semibold dark:text-zinc-50">
+                  <span className="flex size-7 items-center justify-center rounded-lg bg-rose-500/15 text-rose-600 dark:bg-rose-400/15 dark:text-rose-400">
+                    <MapPin className="size-3.5 shrink-0" />
+                  </span>
                   Office locations
                 </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-2 text-sm pt-0 px-4 sm:px-6 pb-4">
-                <p className="text-muted-foreground leading-relaxed">
-                  <span className="font-semibold text-foreground">Jaipur (Head Office): </span>
+              <CardContent className="space-y-2 p-3 text-sm sm:p-4">
+                <p className="leading-relaxed text-muted-foreground">
+                  <span className="font-semibold text-foreground dark:text-zinc-100">Jaipur (Head Office): </span>
                   {companyInfo.address}
                 </p>
                 {companyInfo.branches.map((b) => (
-                  <p key={b.label} className="text-muted-foreground leading-relaxed">
-                    <span className="font-semibold text-foreground">{b.label}: </span>
+                  <p key={b.label} className="leading-relaxed text-muted-foreground">
+                    <span className="font-semibold text-foreground dark:text-zinc-100">{b.label}: </span>
                     {b.address}
                   </p>
                 ))}
-                <p className="text-xs text-muted-foreground pt-1">
+                <p className="pt-1 text-xs text-muted-foreground">
                   <span className="font-medium">Phone: </span>
                   {companyInfo.phone}
                   {" · "}
@@ -1795,26 +1835,29 @@ export function QuotationDetailsDialog({
                 </p>
               </CardContent>
             </Card>
+            </div>
 
-            <div className="flex flex-col sm:flex-row justify-end gap-2 mt-4">
-            <Button 
-              variant="outline" 
-              onClick={() => onOpenChange(false)} 
-              disabled={isGeneratingPDF}
-              className="w-full sm:w-auto order-2 sm:order-1"
-            >
-              Close
-            </Button>
-            <Button 
-              onClick={generatePDF} 
-              disabled={isGeneratingPDF}
-              className="w-full sm:w-auto order-1 sm:order-2"
-            >
-              <Download className="w-4 h-4 mr-2" />
-              {isGeneratingPDF ? "Generating PDF..." : "Download PDF"}
-            </Button>
+            <div className="shrink-0 border-t border-border/80 bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:px-6 dark:border-white/10 dark:bg-[#0f0f0f]/95">
+              <div className="flex flex-col-reverse justify-end gap-2 sm:flex-row">
+                <Button
+                  variant="outline"
+                  onClick={() => onOpenChange(false)}
+                  disabled={isGeneratingPDF}
+                  className="w-full sm:w-auto dark:border-white/15 dark:hover:bg-white dark:hover:text-zinc-950"
+                >
+                  Close
+                </Button>
+                <Button
+                  onClick={generatePDF}
+                  disabled={isGeneratingPDF}
+                  className="w-full bg-gradient-to-r from-orange-500 to-amber-500 text-white hover:from-orange-600 hover:to-amber-600 sm:w-auto"
+                >
+                  <Download className="mr-2 size-4" />
+                  {isGeneratingPDF ? "Generating PDF..." : "Download PDF"}
+                </Button>
+              </div>
             </div>
-            </div>
+            </>
           )}
         </DialogContent>
       </Dialog>
@@ -1836,89 +1879,112 @@ export function QuotationDetailsDialog({
 
       {/* Customer Edit Dialog - Full Form with Browse/Select */}
       <Dialog open={customerEditDialogOpen} onOpenChange={setCustomerEditDialogOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Edit Customer Information</DialogTitle>
-            <DialogDescription>Update customer details with browse and select options</DialogDescription>
+        <DialogContent
+          overlayClassName="z-[110]"
+          className="z-[120] flex max-h-[90vh] max-w-2xl flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
+        >
+          <DialogHeader className="shrink-0 space-y-1 border-b border-border/80 px-4 py-3.5 pr-12 text-left sm:px-5 dark:border-white/10">
+            <DialogTitle className="text-base font-semibold dark:text-zinc-50 sm:text-lg">
+              Edit Customer Information
+            </DialogTitle>
+            <DialogDescription className="text-xs sm:text-sm">
+              Update name, contact, and address for this quotation
+            </DialogDescription>
           </DialogHeader>
-          {customer && (
-            <CustomerDetailsForm
-              initialData={customer}
-              onSubmit={async (updatedCustomer: Customer) => {
-                setIsSavingCustomer(true)
-                try {
-                  const normalizedCustomer: Customer = {
-                    ...updatedCustomer,
-                    firstName: (updatedCustomer.firstName || "").trim(),
-                    // Backend currently validates non-empty strings for these fields.
-                    lastName: (updatedCustomer.lastName || "").trim(),
-                    email: (updatedCustomer.email || "").trim() || "na@chairbord.com",
-                    mobile: (updatedCustomer.mobile || "").trim(),
-                    address: {
-                      street: (updatedCustomer.address?.street || "").trim(),
-                      city: (updatedCustomer.address?.city || "").trim(),
-                      state: (updatedCustomer.address?.state || "").trim(),
-                      pincode: (updatedCustomer.address?.pincode || "").trim(),
-                    },
-                  }
-                  // Get customer ID from quotation
-                  const customerId = (displayQuotation as any).customerId || (displayQuotation.customer as any)?.id || (customer as any)?.id
-                  
-                  if (useApi && customerId) {
-                    // Update via API
-                    await api.customers.update(customerId, normalizedCustomer)
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 sm:px-5 sm:py-3.5">
+            {customer && (
+              <CustomerDetailsForm
+                variant="modal"
+                isSaving={isSavingCustomer}
+                submitLabel="Save Changes"
+                initialData={customer}
+                onSubmit={async (updatedCustomer: Customer) => {
+                  setIsSavingCustomer(true)
+                  try {
+                    const normalizedCustomer: Customer = {
+                      ...updatedCustomer,
+                      firstName: (updatedCustomer.firstName || "").trim(),
+                      // Backend currently validates non-empty strings for these fields.
+                      lastName: (updatedCustomer.lastName || "").trim(),
+                      email: (updatedCustomer.email || "").trim() || "na@chairbord.com",
+                      mobile: (updatedCustomer.mobile || "").trim(),
+                      address: {
+                        street: (updatedCustomer.address?.street || "").trim(),
+                        city: (updatedCustomer.address?.city || "").trim(),
+                        state: (updatedCustomer.address?.state || "").trim(),
+                        pincode: (updatedCustomer.address?.pincode || "").trim(),
+                      },
+                    }
+                    // Get customer ID from quotation
+                    const customerId = (displayQuotation as any).customerId || (displayQuotation.customer as any)?.id || (customer as any)?.id
                     
-                    // Update local state
-                    setFullQuotation({
-                      ...displayQuotation,
-                      customer: normalizedCustomer,
-                      ...mergeQuotationTimestampsFromApi(displayQuotation),
-                    })
+                    if (useApi && customerId) {
+                      // Update via API
+                      await api.customers.update(customerId, normalizedCustomer)
+                      
+                      // Update local state
+                      setFullQuotation({
+                        ...displayQuotation,
+                        customer: normalizedCustomer,
+                        ...mergeQuotationTimestampsFromApi(displayQuotation),
+                      })
+                      
+                      toast({
+                        title: "Success",
+                        description: "Customer information updated successfully!",
+                      })
+                    } else {
+                      // Fallback to local state update
+                      setFullQuotation({
+                        ...displayQuotation,
+                        customer: normalizedCustomer,
+                        ...mergeQuotationTimestampsFromApi(displayQuotation),
+                      })
+                      
+                      toast({
+                        title: "Success",
+                        description: "Customer information updated successfully!",
+                      })
+                    }
                     
+                    setCustomerEditDialogOpen(false)
+                  } catch (error) {
+                    console.error("Error updating customer:", error)
                     toast({
-                      title: "Success",
-                      description: "Customer information updated successfully!",
+                      title: "Error",
+                      description: error instanceof Error ? error.message : "Failed to update customer information",
+                      variant: "destructive",
                     })
-                  } else {
-                    // Fallback to local state update
-                    setFullQuotation({
-                      ...displayQuotation,
-                      customer: normalizedCustomer,
-                      ...mergeQuotationTimestampsFromApi(displayQuotation),
-                    })
-                    
-                    toast({
-                      title: "Success",
-                      description: "Customer information updated successfully!",
-                    })
+                  } finally {
+                    setIsSavingCustomer(false)
                   }
-                  
-                  setCustomerEditDialogOpen(false)
-                } catch (error) {
-                  console.error("Error updating customer:", error)
-                  toast({
-                    title: "Error",
-                    description: error instanceof Error ? error.message : "Failed to update customer information",
-                    variant: "destructive",
-                  })
-                } finally {
-                  setIsSavingCustomer(false)
-                }
-              }}
-            />
-          )}
+                }}
+              />
+            )}
+          </div>
         </DialogContent>
       </Dialog>
 
       {/* System Configuration Edit Dialog - Full Form with Browse/Select */}
       <Dialog open={systemConfigEditDialogOpen} onOpenChange={setSystemConfigEditDialogOpen}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Edit System Configuration</DialogTitle>
-            <DialogDescription>Update system configuration with browse and select options for products</DialogDescription>
+        <DialogContent
+          overlayClassName="z-[110]"
+          className="z-[120] flex max-h-[90vh] max-w-4xl flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl"
+        >
+          <DialogHeader className="shrink-0 space-y-1 border-b border-border/80 px-4 py-3.5 pr-12 text-left sm:px-5 dark:border-white/10">
+            <DialogTitle className="text-base font-semibold dark:text-zinc-50 sm:text-lg">
+              Edit System Configuration
+            </DialogTitle>
+            <DialogDescription className="text-xs sm:text-sm">
+              Update panels, inverter, and related products for this quotation
+            </DialogDescription>
           </DialogHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 sm:px-5 sm:py-3.5">
           {products && (
             <ProductSelectionForm
+              variant="modal"
+              isSaving={isSavingSystemConfig}
+              submitLabel="Save Configuration"
               initialData={products}
               quotationId={displayQuotation.id}
               onBack={() => setSystemConfigEditDialogOpen(false)}
@@ -2109,6 +2175,7 @@ export function QuotationDetailsDialog({
               }}
             />
           )}
+          </div>
         </DialogContent>
       </Dialog>
     </>

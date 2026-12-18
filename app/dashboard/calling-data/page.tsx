@@ -69,7 +69,36 @@ import { downloadPricingPdf, PRICING_PDF_SCOPE_OPTIONS, type PricingPdfScope } f
 import { downloadCsvFile } from "@/lib/excel-column-export"
 import { PricingSheetViewDialog } from "@/components/pricing-sheet-view-dialog"
 import { usePricingTables } from "@/lib/use-pricing-tables"
-import { PhoneCall, Pencil, Check, X, Loader2, Download, ChevronDown, Eye, Sheet, Sparkles, PhoneOff, PhoneIncoming, CalendarDays, User, Phone, MapPin, Hash, StickyNote, Copy, Inbox, ArrowLeftRight, UserPlus, Plus } from "lucide-react"
+import {
+  PhoneCall,
+  Pencil,
+  Check,
+  X,
+  Loader2,
+  Download,
+  ChevronDown,
+  Eye,
+  Sheet,
+  Sparkles,
+  PhoneOff,
+  PhoneIncoming,
+  CalendarDays,
+  User,
+  Phone,
+  MapPin,
+  Hash,
+  StickyNote,
+  Copy,
+  Inbox,
+  ArrowLeftRight,
+  UserPlus,
+  Plus,
+  PhoneMissed,
+  UserX,
+  HeartHandshake,
+  Clock3,
+  type LucideIcon,
+} from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import {
@@ -81,6 +110,17 @@ import {
   isSocialMediaCallingLead,
   type SocialFormAnswer,
 } from "@/lib/google-sheets-social-leads"
+import {
+  bumpStoredFollowUpStage,
+  cacheDealerFollowUps,
+  followUpLastMessage,
+  followUpStageLabel,
+  isFollowUpToday,
+  isSocialFollowUpLead,
+  resolveFollowUpStage,
+  toCachedFollowUp,
+  rememberQuotationCallingLeadId,
+} from "@/lib/calling-follow-up"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -118,6 +158,7 @@ type CallingLead = {
   sheetSourceId?: string
   platform?: string
   campaignName?: string
+  followUpStage?: number
   adName?: string
   /** Meta sheet `lead_status` (e.g. CREATED) — distinct from workflow `status`. */
   sheetLeadStatus?: string
@@ -424,7 +465,7 @@ function CurrentLeadField({
   children: ReactNode
 }) {
   return (
-    <div className={cn("rounded-lg border px-3 py-2 min-w-0", className)}>
+    <div className={cn("rounded-xl border px-3 py-2 min-w-0", className)}>
       <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground flex items-center gap-1">
         {icon}
         {label}
@@ -434,22 +475,76 @@ function CurrentLeadField({
   )
 }
 
+const ANALYTICS_STAT_TONES = {
+  orange: {
+    shell: "border-orange-500/25 bg-orange-500/10 dark:border-orange-400/25 dark:bg-orange-400/10",
+    icon: "bg-orange-500/15 text-orange-600 dark:bg-orange-400/15 dark:text-orange-300",
+    value: "text-orange-950 dark:text-orange-100",
+  },
+  slate: {
+    shell: "border-zinc-500/25 bg-zinc-500/10 dark:border-white/12 dark:bg-white/[0.05]",
+    icon: "bg-zinc-500/15 text-zinc-600 dark:bg-white/10 dark:text-zinc-300",
+    value: "text-zinc-950 dark:text-zinc-50",
+  },
+  emerald: {
+    shell: "border-emerald-500/25 bg-emerald-500/10 dark:border-emerald-400/25 dark:bg-emerald-400/10",
+    icon: "bg-emerald-500/15 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300",
+    value: "text-emerald-950 dark:text-emerald-100",
+  },
+  rose: {
+    shell: "border-rose-500/25 bg-rose-500/10 dark:border-rose-400/25 dark:bg-rose-400/10",
+    icon: "bg-rose-500/15 text-rose-600 dark:bg-rose-400/15 dark:text-rose-300",
+    value: "text-rose-950 dark:text-rose-100",
+  },
+  sky: {
+    shell: "border-sky-500/25 bg-sky-500/10 dark:border-sky-400/25 dark:bg-sky-400/10",
+    icon: "bg-sky-500/15 text-sky-600 dark:bg-sky-400/15 dark:text-sky-300",
+    value: "text-sky-950 dark:text-sky-100",
+  },
+} as const
+
 function AnalyticsStat({
   label,
   value,
   hint,
+  icon: Icon,
+  tone = "orange",
   className,
 }: {
   label: string
   value: number
   hint?: string
+  icon?: LucideIcon
+  tone?: keyof typeof ANALYTICS_STAT_TONES
   className?: string
 }) {
+  const colors = ANALYTICS_STAT_TONES[tone]
   return (
-    <div className={cn("rounded-lg border px-3 py-2 min-h-[4.25rem]", className)}>
-      <p className="text-[11px] text-muted-foreground leading-tight">{label}</p>
-      <p className="mt-0.5 text-xl font-semibold tabular-nums tracking-tight">{value}</p>
-      {hint ? <p className="mt-0.5 text-[10px] text-muted-foreground leading-tight">{hint}</p> : null}
+    <div
+      className={cn(
+        "rounded-xl border px-2.5 py-1.5 dark:shadow-none",
+        colors.shell,
+        className,
+      )}
+    >
+      <div className="flex items-center justify-between gap-1.5">
+        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground leading-tight dark:text-zinc-400">
+          {label}
+        </p>
+        {Icon ? (
+          <span className={cn("flex size-5 shrink-0 items-center justify-center rounded-md", colors.icon)}>
+            <Icon className="size-3" />
+          </span>
+        ) : null}
+      </div>
+      <div className="mt-0.5 flex items-end justify-between gap-2">
+        <p className={cn("text-base font-semibold tabular-nums tracking-tight sm:text-lg", colors.value)}>
+          {value}
+        </p>
+        {hint ? (
+          <p className="pb-0.5 text-[10px] leading-tight text-muted-foreground dark:text-zinc-500">{hint}</p>
+        ) : null}
+      </div>
     </div>
   )
 }
@@ -775,6 +870,7 @@ function mergeScheduledLeadRows(existing: CallingLead, incoming: CallingLead): C
     uploadFileName: incoming.uploadFileName || existing.uploadFileName,
     platform: incoming.platform || existing.platform,
     campaignName: incoming.campaignName || existing.campaignName,
+    followUpStage: incoming.followUpStage || existing.followUpStage,
     sheetLeadStatus: incoming.sheetLeadStatus || existing.sheetLeadStatus,
     externalId: incoming.externalId || existing.externalId,
     status:
@@ -1000,6 +1096,8 @@ export default function CallingDataPage() {
   const [downloadingPricingPdf, setDownloadingPricingPdf] = useState(false)
   const [pricingViewScope, setPricingViewScope] = useState<PricingPdfScope | null>(null)
   const [leads, setLeads] = useState<CallingLead[]>([])
+  const leadsRef = useRef<CallingLead[]>([])
+  leadsRef.current = leads
   const [scheduledLeads, setScheduledLeads] = useState<CallingLead[]>([])
   const [recentActions, setRecentActions] = useState<ActionLogItem[]>([])
   const [dialledActions, setDialledActions] = useState<ActionLogItem[]>([])
@@ -1075,7 +1173,7 @@ export default function CallingDataPage() {
   const [flowPageSize, setFlowPageSize] = useState(10)
   const [editableLeadDetails, setEditableLeadDetails] = useState<EditableLeadDetails | null>(null)
   const [isEditingLead, setIsEditingLead] = useState(false)
-  const [flowTab, setFlowTab] = useState<"current_lead" | "scheduled" | "dialled" | "connected" | "not_connected">("current_lead")
+  const [flowTab, setFlowTab] = useState<"current_lead" | "today" | "scheduled" | "dialled" | "connected" | "not_connected">("current_lead")
   const [analyticsRange, setAnalyticsRange] = useState<
     "daily" | "weekly" | "monthly" | "last_month" | "custom" | "all"
   >("daily")
@@ -1105,6 +1203,7 @@ export default function CallingDataPage() {
     address: "",
     customerNote: "",
     leadSource: "",
+    campaignName: "",
   })
   const isLeadSubmitting = (leadId?: string) => !!(leadId && submittingLeadMap[leadId])
 
@@ -1170,6 +1269,7 @@ export default function CallingDataPage() {
       address: "",
       customerNote: "",
       leadSource: "",
+      campaignName: "",
     })
   }
 
@@ -1231,6 +1331,7 @@ export default function CallingDataPage() {
             address: customLeadForm.address.trim() || undefined,
             customerNote: customLeadForm.customerNote.trim() || undefined,
             leadSource,
+            campaignName: customLeadForm.campaignName.trim() || undefined,
           })) as Record<string, unknown>
           const nestedData =
             response?.data && typeof response.data === "object" && !Array.isArray(response.data)
@@ -1267,6 +1368,7 @@ export default function CallingDataPage() {
           address: customLeadForm.address.trim() || "",
           customerNote: customLeadForm.customerNote.trim() || "",
           leadSource,
+          campaignName: customLeadForm.campaignName.trim() || undefined,
           assignedDealerId: currentDealerId,
           assignedDealerName:
             `${callingUser?.firstName || dealer?.firstName || ""} ${callingUser?.lastName || dealer?.lastName || ""}`.trim() ||
@@ -1484,6 +1586,11 @@ export default function CallingDataPage() {
       sheetSourceId: String(source?.sheetSourceId || source?.sheet_source_id || "").trim() || undefined,
       platform: String(source?.platform || "").trim() || undefined,
       campaignName: String(source?.campaignName || source?.campaign_name || "").trim() || undefined,
+      followUpStage: (() => {
+        const raw = source?.followUpStage ?? source?.follow_up_stage
+        const n = Math.round(Number(raw))
+        return Number.isFinite(n) && n >= 1 ? Math.min(7, n) : undefined
+      })(),
       adName: String(source?.adName || source?.ad_name || "").trim() || undefined,
       sheetLeadStatus: (() => {
         const explicit = String(
@@ -2055,8 +2162,12 @@ export default function CallingDataPage() {
     params.set("prefillCity", lead.city || "")
     params.set("prefillState", lead.state || "")
     params.set("prefillLeadId", lead.id)
+    rememberQuotationCallingLeadId(lead.id)
     params.set("returnTo", "/dashboard/calling-data")
     if (lead.kNumber?.trim()) params.set("prefillKNumber", lead.kNumber.trim())
+    if (lead.leadSource?.trim()) params.set("prefillLeadSource", lead.leadSource.trim())
+    if (lead.campaignName?.trim()) params.set("prefillCampaign", lead.campaignName.trim())
+    if (isSocialFollowUpLead(lead) && !lead.leadSource) params.set("prefillLeadSource", "social_media")
     if (customerNote.trim()) params.set("prefillCustomerNote", customerNote.trim())
     if (callRemarkText.trim()) params.set("prefillCallRemark", callRemarkText.trim())
     const combinedRemarks = [customerNote.trim(), callRemarkText.trim()].filter(Boolean).join("\n\n")
@@ -2535,6 +2646,11 @@ export default function CallingDataPage() {
     } catch (error) {
       const message =
         error instanceof ApiError ? error.details?.[0]?.message || error.message : "Could not load calling queue from backend."
+      const keepExistingQueue = leadsRef.current.length > 0 || !!pinnedCurrentLeadRef.current
+      if (keepExistingQueue) {
+        console.warn("[calling-data] Queue refresh failed; keeping the current lead.", message)
+        return
+      }
       setLeads([])
       setScheduledLeads([])
       if (currentDealerId) {
@@ -2907,6 +3023,32 @@ export default function CallingDataPage() {
 
   const scheduledCount = useMemo(() => derivedScheduledLeads.length, [derivedScheduledLeads])
 
+  const todayFollowUps = useMemo(
+    () =>
+      derivedScheduledLeads.filter(
+        (lead) =>
+          callingLeadVisibleToDealer(lead, callingVisibilityCtx) &&
+          (isFollowUpToday(lead.nextFollowUpAt) ||
+            (lead.nextFollowUpAt ? new Date(lead.nextFollowUpAt).getTime() <= Date.now() : false)),
+      ),
+    [derivedScheduledLeads, callingVisibilityCtx],
+  )
+  const todaySocialFollowUps = useMemo(
+    () => todayFollowUps.filter((lead) => isSocialFollowUpLead(lead)),
+    [todayFollowUps],
+  )
+  const todayCallingFollowUps = useMemo(
+    () => todayFollowUps.filter((lead) => !isSocialFollowUpLead(lead)),
+    [todayFollowUps],
+  )
+
+  useEffect(() => {
+    const cached = derivedScheduledLeads
+      .map((lead) => toCachedFollowUp(lead))
+      .filter((row): row is NonNullable<typeof row> => Boolean(row))
+    cacheDealerFollowUps(cached)
+  }, [derivedScheduledLeads])
+
   const interestedActions = useMemo(
     () =>
       recentActions.filter((item) => {
@@ -3011,16 +3153,23 @@ export default function CallingDataPage() {
     return getSocialLeadStatusDisplay(callingLeadToSocialDisplayRow(currentLead))
   }, [currentLead, isSocialMediaCurrentLead])
 
-  const socialLeadCardClass = useMemo(() => {
-    if (!socialLeadStatusDisplay) {
-      return "border-orange-200/70 bg-gradient-to-b from-white to-orange-50/30 shadow-sm"
-    }
-    return getSocialLeadCardSurfaceClass(socialLeadStatusDisplay)
-  }, [socialLeadStatusDisplay])
+  const currentLeadIsFollowUp = Boolean(currentLead && isFollowUpCallingLead(currentLead))
 
-  const currentLeadFieldSurface = isSocialMediaCurrentLead
-    ? "border-sky-200/80 bg-white/90"
-    : "border-orange-200/70 bg-white/90"
+  const socialLeadCardClass = useMemo(() => {
+    if (currentLeadIsFollowUp) {
+      return "border-violet-200/80 bg-gradient-to-b from-white to-violet-50/45 shadow-sm border-l-4 border-l-violet-500"
+    }
+    if (!socialLeadStatusDisplay) {
+      return "border-orange-200/70 bg-gradient-to-b from-white to-orange-50/40 shadow-sm border-l-4 border-l-orange-500"
+    }
+    return cn(getSocialLeadCardSurfaceClass(socialLeadStatusDisplay), "border-l-4 border-l-sky-500")
+  }, [currentLeadIsFollowUp, socialLeadStatusDisplay])
+
+  const currentLeadFieldSurface = currentLeadIsFollowUp
+    ? "border-violet-200/80 bg-white/90"
+    : isSocialMediaCurrentLead
+      ? "border-sky-200/80 bg-white/90"
+      : "border-orange-200/70 bg-white/90"
 
   useEffect(() => {
     if (pinnedCurrentLeadRef.current) return
@@ -3169,9 +3318,14 @@ export default function CallingDataPage() {
     }
   }
 
+  const orderedFilteredScheduledLeads = useMemo(() => {
+    const social = filteredScheduledLeads.filter((lead) => isSocialFollowUpLead(lead))
+    const calling = filteredScheduledLeads.filter((lead) => !isSocialFollowUpLead(lead))
+    return [...social, ...calling]
+  }, [filteredScheduledLeads])
   const pagedScheduled = useMemo(
-    () => paginateItems(filteredScheduledLeads, scheduledPage, flowPageSize),
-    [filteredScheduledLeads, scheduledPage, flowPageSize],
+    () => paginateItems(orderedFilteredScheduledLeads, scheduledPage, flowPageSize),
+    [orderedFilteredScheduledLeads, scheduledPage, flowPageSize],
   )
   const pagedDialled = useMemo(
     () => paginateItems(filteredFlowDialledActions, dialledPage, flowPageSize),
@@ -3438,6 +3592,10 @@ export default function CallingDataPage() {
     response?: any,
   ) => {
     persistSubmittedCallRemark(leadId, apiPayload)
+    if (apiPayload.action === "follow_up" || apiPayload.action === "rescheduled") {
+      const submitted = leadsRef.current.find((lead) => lead.id === leadId)
+      bumpStoredFollowUpStage(submitted?.mobile)
+    }
     saveCallingLeadSession(leadId, {
       callRemark: apiPayload.callRemark,
       customerNote: editableLeadDetails?.customerNote ?? currentLead?.customerNote,
@@ -3995,36 +4153,38 @@ export default function CallingDataPage() {
   return (
     <div className={DEALER_PORTAL_PAGE_BG}>
       <DashboardNav />
-      <main className="container mx-auto space-y-3 px-3 py-3 sm:px-4 sm:py-4">
+      <main className="container mx-auto space-y-2.5 px-3 py-2.5 sm:space-y-3 sm:px-4 sm:py-3">
         <DealerPageHero
           tone="rose"
           icon={Phone}
+          className="mb-0"
           title="Calling Data"
-          description="Social Media and calling data together. One lead at a time — submit the outcome before the next lead appears."
+          description="One lead at a time — submit the outcome before the next appears."
         />
 
-        <Card className="border-orange-200/70 bg-gradient-to-b from-white to-orange-50/20 shadow-sm">
-          <CardHeader className="pb-2">
+        <Card className="gap-0 overflow-hidden border-rose-200/70 py-0 shadow-none dark:border-white/[0.08] dark:bg-[#141414]">
+          <div className="h-1 w-full bg-gradient-to-r from-rose-400 via-orange-400 to-amber-300 dark:from-rose-500/70 dark:via-orange-500/40 dark:to-transparent" />
+          <CardHeader className="space-y-0 px-3 py-2.5 sm:px-3.5">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0 flex items-center gap-2">
-                <div className="w-7 h-7 rounded-full flex items-center justify-center border shrink-0 bg-orange-100 border-orange-200">
-                  <PhoneCall className="w-3.5 h-3.5 text-orange-700" />
-        </div>
+              <div className="flex min-w-0 items-center gap-2">
+                <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-rose-500/15 text-rose-600 dark:bg-rose-400/15 dark:text-rose-300">
+                  <PhoneCall className="size-3.5" />
+                </div>
                 <div className="min-w-0">
-                  <CardTitle className="text-sm sm:text-base">Dealer Call Analytics</CardTitle>
-                  <p className="text-[11px] text-muted-foreground">
-                    Social Media and calling data together. Same counts as Admin → Calling Reports.
+                  <CardTitle className="text-sm font-semibold dark:text-zinc-50">Dealer Call Analytics</CardTitle>
+                  <p className="text-[11px] text-muted-foreground dark:text-zinc-400">
+                    Same counts as Admin → Calling Reports
                   </p>
                 </div>
               </div>
-              <div className="flex flex-col sm:flex-row gap-2 shrink-0 w-full sm:w-auto">
+              <div className="flex w-full shrink-0 flex-col gap-1.5 sm:w-auto sm:flex-row">
                 <Select
                   value={analyticsRange}
                   onValueChange={(value: "daily" | "weekly" | "monthly" | "last_month" | "custom" | "all") =>
                     setAnalyticsRange(value)
                   }
                 >
-                  <SelectTrigger className="h-8 w-full sm:w-36">
+                  <SelectTrigger className="h-8 w-full dark:border-white/10 dark:bg-[#1a1a1a] sm:w-36">
                     <SelectValue placeholder="Select range" />
                   </SelectTrigger>
                   <SelectContent>
@@ -4042,11 +4202,11 @@ export default function CallingDataPage() {
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="h-8 gap-1.5 w-full sm:w-auto"
+                      className="h-8 w-full gap-1.5 text-zinc-800 hover:bg-orange-50 hover:text-zinc-950 dark:border-white/15 dark:hover:bg-white dark:hover:text-zinc-950 sm:w-auto"
                     >
-                      <Download className="w-3.5 h-3.5" />
+                      <Download className="size-3.5" />
                       Download report
-                      <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+                      <ChevronDown className="size-3.5 opacity-70" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
@@ -4076,11 +4236,11 @@ export default function CallingDataPage() {
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="h-8 gap-1.5 w-full sm:w-auto"
+                      className="h-8 w-full gap-1.5 text-zinc-800 hover:bg-orange-50 hover:text-zinc-950 dark:border-white/15 dark:hover:bg-white dark:hover:text-zinc-950 sm:w-auto"
                     >
-                      <Eye className="w-3.5 h-3.5" />
+                      <Eye className="size-3.5" />
                       View pricing
-                      <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+                      <ChevronDown className="size-3.5 opacity-70" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
@@ -4100,16 +4260,16 @@ export default function CallingDataPage() {
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="h-8 gap-1.5 w-full sm:w-auto"
+                      className="h-8 w-full gap-1.5 text-zinc-800 hover:bg-orange-50 hover:text-zinc-950 dark:border-white/15 dark:hover:bg-white dark:hover:text-zinc-950 sm:w-auto"
                       disabled={downloadingPricingPdf}
                     >
                       {downloadingPricingPdf ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <Loader2 className="size-3.5 animate-spin" />
                       ) : (
-                        <Download className="w-3.5 h-3.5" />
+                        <Download className="size-3.5" />
                       )}
                       Download pricing PDF
-                      <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+                      <ChevronDown className="size-3.5 opacity-70" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
@@ -4148,19 +4308,20 @@ export default function CallingDataPage() {
               </div>
             </div>
           </CardHeader>
-          <CardContent className="space-y-2 pt-0">
+          <CardContent className="space-y-2 px-3 pb-3 pt-0 sm:px-3.5">
               {analyticsRange === "custom" ? (
               <div className="grid grid-cols-2 gap-2">
                 <Input type="date" className="h-8" value={analyticsFromDate} onChange={(e) => setAnalyticsFromDate(e.target.value)} />
                 <Input type="date" className="h-8" value={analyticsToDate} onChange={(e) => setAnalyticsToDate(e.target.value)} />
               </div>
               ) : null}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
               <AnalyticsStat
                 label="Total Calls"
                 value={rangeFilteredActionsForAnalytics.length}
                 hint={sourceSplitHint(analyticsSourceSplit.socialTotal, analyticsSourceSplit.normalTotal)}
-                className="border-orange-200/80 bg-white"
+                icon={PhoneCall}
+                tone="orange"
               />
               <AnalyticsStat
                 label="Not Connected"
@@ -4169,7 +4330,8 @@ export default function CallingDataPage() {
                   analyticsSourceSplit.socialConnection.notConnected,
                   analyticsSourceSplit.normalConnection.notConnected,
                 )}
-                className="border-slate-200 bg-slate-50/80"
+                icon={PhoneMissed}
+                tone="slate"
               />
               <AnalyticsStat
                 label="Connected"
@@ -4178,7 +4340,8 @@ export default function CallingDataPage() {
                   analyticsSourceSplit.socialConnection.connected,
                   analyticsSourceSplit.normalConnection.connected,
                 )}
-                className="border-emerald-200 bg-emerald-50/50"
+                icon={PhoneIncoming}
+                tone="emerald"
               />
               <AnalyticsStat
                 label="Not Interested"
@@ -4187,7 +4350,8 @@ export default function CallingDataPage() {
                   analyticsSourceSplit.socialOutcome.notInterested,
                   analyticsSourceSplit.normalOutcome.notInterested,
                 )}
-                className="border-rose-200 bg-rose-50/40"
+                icon={UserX}
+                tone="rose"
               />
               <AnalyticsStat
                 label="Interested"
@@ -4196,7 +4360,8 @@ export default function CallingDataPage() {
                   analyticsSourceSplit.socialOutcome.interested,
                   analyticsSourceSplit.normalOutcome.interested,
                 )}
-                className="border-emerald-200 bg-emerald-50/30"
+                icon={HeartHandshake}
+                tone="emerald"
               />
               <AnalyticsStat
                 label="Follow Up"
@@ -4205,7 +4370,8 @@ export default function CallingDataPage() {
                   analyticsSourceSplit.socialOutcome.followUp,
                   analyticsSourceSplit.normalOutcome.followUp,
                 )}
-                className="border-blue-200 bg-blue-50/40"
+                icon={Clock3}
+                tone="sky"
               />
             </div>
           </CardContent>
@@ -4224,7 +4390,7 @@ export default function CallingDataPage() {
           <Tabs
             value={flowTab}
             onValueChange={(value) => {
-              setFlowTab(value as "current_lead" | "scheduled" | "dialled" | "connected" | "not_connected")
+              setFlowTab(value as "current_lead" | "today" | "scheduled" | "dialled" | "connected" | "not_connected")
               setScheduledPage(1)
               setDialledPage(1)
               setConnectedPage(1)
@@ -4232,39 +4398,188 @@ export default function CallingDataPage() {
             }}
           >
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <TabsList className="w-full sm:w-auto justify-start overflow-x-auto whitespace-nowrap rounded-xl border border-orange-200/70 bg-gradient-to-r from-amber-50/70 to-orange-50/70 p-1 [&_[data-slot=tabs-trigger][data-state=active]]:bg-white [&_[data-slot=tabs-trigger][data-state=active]]:text-orange-700 [&_[data-slot=tabs-trigger][data-state=active]]:shadow-sm">
-              <TabsTrigger value="current_lead" className="shrink-0 text-xs sm:text-sm">Current Lead</TabsTrigger>
-              <TabsTrigger value="scheduled" className="shrink-0 text-xs sm:text-sm">Scheduled</TabsTrigger>
-              <TabsTrigger value="dialled" className="shrink-0 text-xs sm:text-sm">Dialled</TabsTrigger>
-              <TabsTrigger value="connected" className="shrink-0 text-xs sm:text-sm">Connected</TabsTrigger>
-              <TabsTrigger value="not_connected" className="shrink-0 text-xs sm:text-sm">Not Connected</TabsTrigger>
+            <TabsList className="w-full justify-start overflow-x-auto whitespace-nowrap rounded-xl border border-rose-200/70 bg-rose-50/50 p-1 dark:border-white/10 dark:bg-white/[0.04] sm:w-auto [&_[data-slot=tabs-trigger][data-state=inactive]]:text-zinc-700 dark:[&_[data-slot=tabs-trigger][data-state=inactive]]:text-zinc-300 [&_[data-slot=tabs-trigger][data-state=inactive]]:hover:bg-white [&_[data-slot=tabs-trigger][data-state=inactive]]:hover:text-zinc-950 dark:[&_[data-slot=tabs-trigger][data-state=inactive]]:hover:bg-white/10 dark:[&_[data-slot=tabs-trigger][data-state=inactive]]:hover:text-white [&_[data-slot=tabs-trigger][data-state=active]]:shadow-sm">
+              <TabsTrigger
+                value="current_lead"
+                className={cn(
+                  "h-7 shrink-0 gap-1 px-2.5 text-[11px] sm:text-xs",
+                  currentLeadIsFollowUp
+                    ? "data-[state=active]:!bg-violet-600 data-[state=active]:!text-white data-[state=active]:hover:!bg-violet-700 data-[state=active]:hover:!text-white"
+                    : "data-[state=active]:!bg-orange-500 data-[state=active]:!text-white data-[state=active]:hover:!bg-orange-600 data-[state=active]:hover:!text-white",
+                )}
+              >
+                {currentLeadIsFollowUp ? <Clock3 className="size-3" /> : <User className="size-3" />}
+                {currentLeadIsFollowUp ? "Follow-up call" : "New customer"}
+              </TabsTrigger>
+              <TabsTrigger
+                value="today"
+                className="h-7 shrink-0 gap-1 px-2.5 text-[11px] data-[state=active]:!bg-violet-600 data-[state=active]:!text-white data-[state=active]:hover:!bg-violet-700 data-[state=active]:hover:!text-white sm:text-xs"
+              >
+                <Clock3 className="size-3" />
+                Follow-up today{todayFollowUps.length ? ` (${todayFollowUps.length})` : ""}
+              </TabsTrigger>
+              <TabsTrigger
+                value="scheduled"
+                className="h-7 shrink-0 gap-1 px-2.5 text-[11px] data-[state=active]:!bg-violet-600 data-[state=active]:!text-white data-[state=active]:hover:!bg-violet-700 data-[state=active]:hover:!text-white sm:text-xs"
+              >
+                <CalendarDays className="size-3" />
+                Follow-up list
+              </TabsTrigger>
+              <TabsTrigger value="dialled" className="h-7 shrink-0 gap-1 px-2.5 text-[11px] data-[state=active]:!bg-white data-[state=active]:!text-zinc-950 data-[state=active]:hover:!bg-white data-[state=active]:hover:!text-zinc-950 sm:text-xs">
+                <PhoneCall className="size-3" />
+                Dialled
+              </TabsTrigger>
+              <TabsTrigger value="connected" className="h-7 shrink-0 gap-1 px-2.5 text-[11px] data-[state=active]:!bg-white data-[state=active]:!text-zinc-950 data-[state=active]:hover:!bg-white data-[state=active]:hover:!text-zinc-950 sm:text-xs">
+                <PhoneIncoming className="size-3" />
+                Connected
+              </TabsTrigger>
+              <TabsTrigger value="not_connected" className="h-7 shrink-0 gap-1 px-2.5 text-[11px] data-[state=active]:!bg-white data-[state=active]:!text-zinc-950 data-[state=active]:hover:!bg-white data-[state=active]:hover:!text-zinc-950 sm:text-xs">
+                <PhoneMissed className="size-3" />
+                Not Connected
+              </TabsTrigger>
             </TabsList>
             <Button
               type="button"
               size="sm"
-              className="h-8 gap-1.5 shrink-0 bg-orange-600 hover:bg-orange-700 text-white"
+              className="h-8 shrink-0 gap-1.5 bg-gradient-to-r from-orange-500 to-amber-500 text-white hover:from-orange-600 hover:to-amber-600"
               onClick={openCreateCustomLeadDialog}
             >
-              <UserPlus className="w-3.5 h-3.5" />
+              <UserPlus className="size-3.5" />
               Create custom lead
             </Button>
             </div>
 
-            <TabsContent value="scheduled" className="mt-3 focus-visible:outline-none">
-          <Card className="border-blue-200/70 bg-gradient-to-b from-white to-blue-50/25 shadow-sm">
-            <CardHeader className="py-3">
+            <TabsContent value="today" className="mt-2.5 focus-visible:outline-none">
+              <Card className="gap-0 overflow-hidden border-violet-200/80 py-0 shadow-none dark:border-white/[0.08] dark:bg-[#141414]">
+                <CardHeader className="space-y-0 bg-violet-50/70 px-3 py-2.5 dark:bg-violet-500/10 sm:px-3.5">
+                  <div className="flex items-center gap-2">
+                    <div className="flex size-7 items-center justify-center rounded-lg bg-violet-500/15 text-violet-700 dark:bg-violet-400/15 dark:text-violet-300">
+                      <Clock3 className="size-3.5" />
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <CardTitle className="text-sm sm:text-base">Today follow-ups</CardTitle>
+                        <Badge variant="outline" className="h-5 px-1.5 text-[10px] border-violet-200 bg-violet-50 text-violet-800">
+                          Follow-up
+                        </Badge>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        Returning customers due today. Reminder 10 min before, then at the follow-up time. Social media
+                        and calling data stay in separate groups.
+                      </p>
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-3 pt-0">
+                  {todayFollowUps.length === 0 ? (
+                    <p className="py-4 text-sm text-muted-foreground">No follow-ups due today.</p>
+                  ) : (
+                    <>
+                      {(
+                        [
+                          { title: "Social media follow-up", rows: todaySocialFollowUps },
+                          { title: "Calling data follow-up", rows: todayCallingFollowUps },
+                        ] as const
+                      ).map((group) => (
+                        <div key={group.title} className="space-y-1.5">
+                          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                            {group.title} ({group.rows.length})
+                          </p>
+                          {group.rows.length === 0 ? (
+                            <p className="text-xs text-muted-foreground">None today.</p>
+                          ) : (
+                            group.rows.map((lead) => {
+                              const lastMessage = followUpLastMessage(lead)
+                              const stage = resolveFollowUpStage(lead)
+                              const socialLead = isSocialFollowUpLead(lead)
+                              return (
+                                <button
+                                  key={getScheduledLeadDedupeKey(lead)}
+                                  type="button"
+                                  className={cn(
+                                    "w-full rounded-xl px-3 py-2 text-left text-sm space-y-1 border shadow-sm border-l-4",
+                                    socialLead
+                                      ? "border-sky-200 bg-gradient-to-b from-sky-50 to-white border-l-sky-500 text-zinc-950 hover:border-sky-400 hover:bg-sky-50 hover:text-zinc-950"
+                                      : "border-violet-200 bg-gradient-to-b from-violet-50/80 to-white border-l-violet-500 text-zinc-950 hover:border-violet-400 hover:bg-violet-50 hover:text-zinc-950",
+                                  )}
+                                  onClick={() => {
+                                    setScheduledSearchTerm(lead.mobile || lead.name || "")
+                                    setScheduledTimeFilter("today")
+                                    setFlowTab("scheduled")
+                                  }}
+                                >
+                                  <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
+                                    <div className="min-w-0">
+                                      <p className="font-semibold break-words leading-snug">{lead.name || "—"}</p>
+                                      <p className="text-xs text-muted-foreground tabular-nums">{lead.mobile || "No mobile"}</p>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <Badge variant="outline" className="h-5 px-1.5 text-[10px] border-violet-200 bg-violet-50 text-violet-800">
+                                        Follow-up
+                                      </Badge>
+                                      <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
+                                        {followUpStageLabel(stage)}
+                                      </Badge>
+                                      <Badge
+                                        variant="outline"
+                                        className={
+                                          socialLead
+                                            ? "h-5 px-1.5 text-[10px] border-sky-200 bg-sky-50 text-sky-900"
+                                            : "h-5 px-1.5 text-[10px] border-orange-200 bg-orange-50 text-orange-800"
+                                        }
+                                      >
+                                        {socialLead ? "Social" : "Calling data"}
+                                      </Badge>
+                                      {lead.campaignName ? (
+                                        <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
+                                          {lead.campaignName}
+                                        </Badge>
+                                      ) : null}
+                                      <span className="text-[11px] text-muted-foreground">
+                                        {formatDateTime(lead.nextFollowUpAt)}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  {lastMessage ? (
+                                    <p className="text-[11px] text-foreground/80 break-words">
+                                      Last msg: {lastMessage}
+                                    </p>
+                                  ) : (
+                                    <p className="text-[11px] text-muted-foreground">Last msg: —</p>
+                                  )}
+                                </button>
+                              )
+                            })
+                          )}
+                        </div>
+                      ))}
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="scheduled" className="mt-2.5 focus-visible:outline-none">
+          <Card className="gap-0 overflow-hidden border-violet-200/80 py-0 shadow-none dark:border-white/[0.08] dark:bg-[#141414]">
+            <CardHeader className="space-y-0 bg-violet-50/70 px-3 py-2.5 dark:bg-violet-500/10 sm:px-3.5">
               <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-                <div className="flex items-center gap-2 shrink-0">
-                  <div className="w-7 h-7 rounded-full bg-blue-100 border border-blue-200 flex items-center justify-center">
-                    <CalendarDays className="w-3.5 h-3.5 text-blue-700" />
+                <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex size-7 items-center justify-center rounded-lg bg-violet-500/15 text-violet-700 dark:bg-violet-400/15 dark:text-violet-300">
+                    <CalendarDays className="size-3.5" />
                   </div>
                   <div>
-                    <CardTitle className="text-sm sm:text-base">Scheduled Follow Ups</CardTitle>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <CardTitle className="text-sm sm:text-base">Daily follow-up list</CardTitle>
+                      <Badge variant="outline" className="h-5 px-1.5 text-[10px] border-violet-200 bg-white text-violet-800">
+                        Follow-up
+                      </Badge>
+                    </div>
                     <p className="text-[11px] text-muted-foreground">
-                      Change to Interested, Not Interested, or Decision Pending.{" "}
+                      All upcoming follow-ups, kept separate from Today. Change to Interested, Not Interested, or
+                      Decision Pending.{" "}
                       {sourceSplitHint(
-                        filteredScheduledLeads.filter((lead) => isSocialMediaCallingLead(lead)).length,
-                        filteredScheduledLeads.filter((lead) => !isSocialMediaCallingLead(lead)).length,
+                        filteredScheduledLeads.filter((lead) => isSocialFollowUpLead(lead)).length,
+                        filteredScheduledLeads.filter((lead) => !isSocialFollowUpLead(lead)).length,
                       )}
                     </p>
                   </div>
@@ -4306,7 +4621,7 @@ export default function CallingDataPage() {
                 <p className="text-sm text-muted-foreground py-4">No scheduled follow-ups available.</p>
               ) : (
                 <div className="space-y-1.5">
-                  {pagedScheduled.items.map((lead) => {
+                  {pagedScheduled.items.map((lead, index) => {
                           const parsed = parseTaggedCallRemark(lead.callRemark || "")
                     const outcome =
                       scheduledCardOutcomes[lead.id] ??
@@ -4314,15 +4629,24 @@ export default function CallingDataPage() {
                     const isReschedule = scheduledRescheduleChecks[lead.id] ?? outcome === "decision_pending"
                     const remark = resolveScheduledRemarkForLead(lead)
                     const editedTime = scheduledEditTimes[lead.id] ?? formatForDatetimeLocal(lead.nextFollowUpAt)
-                    const socialLead = isSocialMediaCallingLead(lead)
+                    const socialLead = isSocialFollowUpLead(lead)
+                    const prevLead = index > 0 ? pagedScheduled.items[index - 1] : null
+                    const showGroupHeader = !prevLead || isSocialFollowUpLead(prevLead) !== socialLead
+                    const lastMessage = followUpLastMessage(lead)
+                    const stage = resolveFollowUpStage(lead)
                           return (
+                      <div key={getScheduledLeadDedupeKey(lead)} className="space-y-1.5">
+                      {showGroupHeader ? (
+                        <p className="pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          {socialLead ? "Social media follow-up" : "Calling data follow-up"}
+                        </p>
+                      ) : null}
                       <div
-                        key={getScheduledLeadDedupeKey(lead)}
                         className={cn(
-                          "rounded-lg px-3 py-2 text-sm space-y-1.5",
+                          "rounded-xl px-3 py-2 text-sm space-y-1.5 border shadow-sm border-l-4",
                           socialLead
-                            ? "border-sky-300 bg-gradient-to-b from-sky-50 to-indigo-50/70 shadow-sm border-l-4 border-l-sky-500"
-                            : "border-blue-200/80 bg-gradient-to-b from-white to-blue-50/40 shadow-sm border-l-4 border-l-blue-500",
+                            ? "border-sky-200 bg-gradient-to-b from-sky-50 to-white border-l-sky-500"
+                            : "border-violet-200 bg-gradient-to-b from-violet-50/80 to-white border-l-violet-500",
                         )}
                       >
                         <div className="flex flex-col gap-1 min-w-0 sm:flex-row sm:items-start sm:gap-2">
@@ -4331,8 +4655,14 @@ export default function CallingDataPage() {
                             <p className="text-xs text-muted-foreground tabular-nums">{lead.mobile || "No mobile"}</p>
                       </div>
                           <div className="flex flex-wrap items-center gap-1.5 sm:justify-end sm:shrink-0">
+                            <Badge variant="outline" className="shrink-0 h-5 px-1.5 text-[10px] border-violet-200 bg-violet-50 text-violet-800">
+                              Follow-up
+                            </Badge>
                             <Badge variant="outline" className="shrink-0 h-5 px-1.5 text-[10px] border-blue-200 bg-blue-50 text-blue-800">
                               Decision Pending
+                            </Badge>
+                            <Badge variant="outline" className="shrink-0 h-5 px-1.5 text-[10px]">
+                              {followUpStageLabel(stage)}
                             </Badge>
                             {socialLead ? (
                               <Badge variant="outline" className="shrink-0 h-5 px-1.5 text-[10px] border-sky-200 bg-sky-50 text-sky-900 gap-0.5">
@@ -4359,6 +4689,11 @@ export default function CallingDataPage() {
                             .filter(Boolean)
                             .join(" · ") || "K No / Address —"}
                         </p>
+                        {lastMessage ? (
+                          <p className="text-[11px] text-foreground/80 break-words">Last msg: {lastMessage}</p>
+                        ) : (
+                          <p className="text-[11px] text-muted-foreground">Last msg: —</p>
+                        )}
                         <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.2fr)_11rem_auto_12rem_auto_auto_auto] gap-1.5 items-center">
                           <Input
                             className="h-8"
@@ -4475,6 +4810,7 @@ export default function CallingDataPage() {
                             Quotation
                                 </Button>
                               </div>
+                      </div>
                       </div>
                     )
                   })}
@@ -5285,12 +5621,12 @@ export default function CallingDataPage() {
           </Card>
             </TabsContent>
 
-            <TabsContent value="current_lead" className="mt-3 focus-visible:outline-none">
+            <TabsContent value="current_lead" className="mt-2.5 focus-visible:outline-none">
         {!currentLead ? (
-          <Card className="border-orange-200/70 bg-gradient-to-b from-white to-orange-50/25 shadow-sm">
-            <CardContent className="py-12 text-center text-muted-foreground space-y-2">
-              <div className="mx-auto w-11 h-11 rounded-full bg-orange-100 border border-orange-200 flex items-center justify-center">
-                <Inbox className="w-5 h-5 text-orange-700" />
+          <Card className="gap-0 overflow-hidden border-orange-200/70 py-0 shadow-none dark:border-white/[0.08] dark:bg-[#141414]">
+            <CardContent className="space-y-2 py-8 text-center text-muted-foreground">
+              <div className="mx-auto flex size-10 items-center justify-center rounded-lg bg-orange-500/15 text-orange-600 dark:bg-orange-400/15 dark:text-orange-300">
+                <Inbox className="size-4" />
               </div>
               <p className="font-medium text-foreground">No calling data pending for you.</p>
               <p className="text-sm max-w-lg mx-auto">
@@ -5320,43 +5656,88 @@ export default function CallingDataPage() {
             </CardContent>
           </Card>
         ) : (
-          <Card className={socialLeadCardClass}>
-            <CardHeader className="py-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-start gap-2 min-w-0">
-                  <div className={`w-8 h-8 rounded-full flex items-center justify-center border shrink-0 ${
-                    isSocialMediaCurrentLead
-                      ? "bg-sky-100 border-sky-200"
-                      : "bg-orange-100 border-orange-200"
-                  }`}>
-                    {isSocialMediaCurrentLead ? (
-                      <Sparkles className="w-4 h-4 text-sky-700" />
+          <Card className={cn(socialLeadCardClass, "gap-0 overflow-hidden py-0 shadow-none dark:border-white/[0.08]")}>
+            <CardHeader
+              className={cn(
+                "space-y-0 px-3 py-3 sm:px-4",
+                currentLeadIsFollowUp
+                  ? "bg-violet-50/80 dark:bg-violet-500/10"
+                  : isSocialMediaCurrentLead
+                    ? "bg-sky-50/70 dark:bg-sky-500/10"
+                    : "bg-orange-50/80 dark:bg-orange-500/10",
+              )}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 items-start gap-2.5">
+                  <div
+                    className={cn(
+                      "mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl",
+                      currentLeadIsFollowUp
+                        ? "bg-violet-500/15 text-violet-700 dark:bg-violet-400/15 dark:text-violet-300"
+                        : isSocialMediaCurrentLead
+                          ? "bg-sky-500/15 text-sky-600 dark:bg-sky-400/15 dark:text-sky-300"
+                          : "bg-orange-500/15 text-orange-600 dark:bg-orange-400/15 dark:text-orange-300",
+                    )}
+                  >
+                    {currentLeadIsFollowUp ? (
+                      <Clock3 className="size-4" />
+                    ) : isSocialMediaCurrentLead ? (
+                      <Sparkles className="size-4" />
                     ) : (
-                      <User className="w-4 h-4 text-orange-700" />
+                      <UserPlus className="size-4" />
                     )}
                   </div>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <CardTitle className="text-sm sm:text-base">
-                    {isSocialMediaCurrentLead ? "Social Media Lead" : "Current Lead"}
-                  </CardTitle>
-                  {socialLeadStatusDisplay ? (
-                    <Badge variant="outline" className={socialLeadStatusDisplay.badgeClassName}>
-                      {socialLeadStatusDisplay.label}
-                    </Badge>
+                      <Badge
+                        variant="outline"
+                        className={
+                          currentLeadIsFollowUp
+                            ? "h-5 px-1.5 text-[10px] border-violet-200 bg-white text-violet-800"
+                            : "h-5 px-1.5 text-[10px] border-orange-200 bg-white text-orange-800"
+                        }
+                      >
+                        {currentLeadIsFollowUp
+                          ? "Follow-up customer"
+                          : isSocialMediaCurrentLead
+                            ? "New social customer"
+                            : "New customer"}
+                      </Badge>
+                      {currentLeadIsFollowUp ? (
+                        <Badge variant="outline" className="h-5 border-violet-200 bg-violet-100 px-1.5 text-[10px] text-violet-900">
+                          {followUpStageLabel(resolveFollowUpStage(currentLead))}
+                        </Badge>
+                      ) : null}
+                      {socialLeadStatusDisplay ? (
+                        <Badge variant="outline" className={socialLeadStatusDisplay.badgeClassName}>
+                          {socialLeadStatusDisplay.label}
+                        </Badge>
                       ) : currentLead.status === "in_progress" ? (
                         <Badge variant="outline" className="h-5 px-1.5 text-[10px] border-amber-200 bg-amber-50 text-amber-800">
                           In call
                         </Badge>
                       ) : (
-                        <Badge variant="outline" className="h-5 px-1.5 text-[10px] border-orange-200 bg-orange-50 text-orange-800">
+                        <Badge variant="outline" className="h-5 px-1.5 text-[10px] border-emerald-200 bg-emerald-50 text-emerald-800">
                           Ready
                         </Badge>
                       )}
-                </div>
-                    <p className="text-[11px] text-muted-foreground">
-                      One lead at a time — start the call, then submit the outcome.
-                    </p>
+                    </div>
+                    <CardTitle className="mt-1 truncate text-lg font-semibold tracking-tight dark:text-zinc-50 sm:text-xl">
+                      {leadForView.name || "Unnamed customer"}
+                    </CardTitle>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 font-semibold tabular-nums text-foreground hover:text-orange-700"
+                        onClick={() => void copyLeadPhone(leadForView.mobile)}
+                      >
+                        <Phone className="size-3" />
+                        {leadForView.mobile || "No mobile"}
+                        {leadForView.mobile ? <Copy className="size-3 text-muted-foreground" /> : null}
+                      </button>
+                      <span>K {leadForView.kNumber || "N/A"}</span>
+                      <span>{[leadForView.city, leadForView.state].filter(Boolean).join(", ") || "Location N/A"}</span>
+                    </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -5389,14 +5770,45 @@ export default function CallingDataPage() {
                     </Button>
                     </>
                 ) : (
-                    <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setIsEditingLead(true)} aria-label="Edit lead details">
+                    <Button size="icon" variant="ghost" className="h-8 w-8 hover:bg-white hover:text-zinc-950" onClick={() => setIsEditingLead(true)} aria-label="Edit lead details">
                     <Pencil className="w-4 h-4" />
                   </Button>
                 )}
                 </div>
               </div>
             </CardHeader>
-            <CardContent className="space-y-3 pt-0">
+            <CardContent className="space-y-3 px-3 pb-3 pt-3 sm:px-4">
+              {currentLeadIsFollowUp ? (
+                <div className="grid gap-2 sm:grid-cols-[13rem_minmax(0,1fr)]">
+                  <div className="rounded-xl border border-violet-200/80 bg-violet-50/80 px-3 py-2.5 dark:border-violet-400/20 dark:bg-violet-500/10">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-300">Follow-up time</p>
+                    <p className="mt-0.5 text-sm font-semibold text-violet-950 dark:text-violet-50">
+                      {currentLead.nextFollowUpAt ? formatDateTime(currentLead.nextFollowUpAt) : "Due now"}
+                    </p>
+                    <div className="mt-2 flex gap-1" aria-label={followUpStageLabel(resolveFollowUpStage(currentLead))}>
+                      {Array.from({ length: 7 }, (_, index) => (
+                        <span
+                          key={index}
+                          className={cn(
+                            "h-1.5 flex-1 rounded-full",
+                            index < resolveFollowUpStage(currentLead) ? "bg-violet-600" : "bg-violet-200 dark:bg-white/15",
+                          )}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-violet-200/80 bg-white px-3 py-2.5 dark:border-violet-400/20 dark:bg-[#161616]">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-300">Last message</p>
+                    <p className="mt-0.5 break-words text-sm font-medium leading-snug text-zinc-900 dark:text-zinc-50">
+                      {followUpLastMessage(currentLead) || "No previous message"}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-orange-200/80 bg-orange-50/70 px-3 py-2 text-xs font-medium text-orange-950 dark:border-orange-400/20 dark:bg-orange-500/10 dark:text-orange-100">
+                  First call for this customer. Start the call, then submit the outcome.
+                </div>
+              )}
               {isSocialMediaCurrentLead ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs rounded-lg border border-sky-200/70 bg-sky-50/40 px-3 py-2">
                   {currentLead.platform ? (
@@ -5432,6 +5844,7 @@ export default function CallingDataPage() {
                   ) : null}
                 </div>
               ) : null}
+              {isEditingLead ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                 {customLeadSourceLabel(currentLead.leadSource) ? (
                   <CurrentLeadField
@@ -5447,7 +5860,6 @@ export default function CallingDataPage() {
                   icon={<User className="w-3 h-3" />}
                   className={currentLeadFieldSurface}
                 >
-                  {isEditingLead ? (
                     <Input
                       className="h-8 mt-1"
                       value={leadForView.name}
@@ -5459,16 +5871,12 @@ export default function CallingDataPage() {
                       }
                       placeholder="Enter name"
                     />
-                  ) : (
-                    leadForView.name || "N/A"
-                  )}
                 </CurrentLeadField>
                 <CurrentLeadField
                   label="Mobile"
                   icon={<Phone className="w-3 h-3" />}
                   className={currentLeadFieldSurface}
                 >
-                  {isEditingLead ? (
                     <Input
                       className="h-8 mt-1"
                       value={leadForView.mobile}
@@ -5480,23 +5888,12 @@ export default function CallingDataPage() {
                       }
                       placeholder="Enter mobile"
                     />
-                  ) : (
-                    <button
-                      type="button"
-                      className="inline-flex items-center gap-1.5 hover:text-orange-700"
-                      onClick={() => void copyLeadPhone(leadForView.mobile)}
-                    >
-                      {leadForView.mobile || "N/A"}
-                      {leadForView.mobile ? <Copy className="w-3 h-3 text-muted-foreground" /> : null}
-                    </button>
-                  )}
                 </CurrentLeadField>
                 <CurrentLeadField
                   label="K Number"
                   icon={<Hash className="w-3 h-3" />}
                   className={currentLeadFieldSurface}
                 >
-                  {isEditingLead ? (
                     <Input
                       className="h-8 mt-1"
                       value={leadForView.kNumber}
@@ -5508,16 +5905,12 @@ export default function CallingDataPage() {
                       }
                       placeholder="Enter K number"
                     />
-                  ) : (
-                    leadForView.kNumber || "N/A"
-                  )}
                 </CurrentLeadField>
                 <CurrentLeadField
                   label="Location"
                   icon={<MapPin className="w-3 h-3" />}
                   className={currentLeadFieldSurface}
                 >
-                  {isEditingLead ? (
                     <div className="grid grid-cols-2 gap-1.5 mt-1">
                       <Input
                         className="h-8"
@@ -5542,11 +5935,13 @@ export default function CallingDataPage() {
                         placeholder="State"
                       />
                     </div>
-                  ) : (
-                    [leadForView.city, leadForView.state].filter(Boolean).join(", ") || "N/A"
-                  )}
                 </CurrentLeadField>
                 </div>
+              ) : customLeadSourceLabel(currentLead.leadSource) ? (
+                <p className="text-xs text-muted-foreground">
+                  Lead source: <span className="font-semibold text-foreground">{customLeadSourceLabel(currentLead.leadSource)}</span>
+                </p>
+              ) : null}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
                 <CurrentLeadField
                   label="Address"
@@ -5593,13 +5988,18 @@ export default function CallingDataPage() {
                   )}
                 </CurrentLeadField>
                 </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-white/80 px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
                 {currentLead.status === "assigned" ||
                 currentLead.status === "queued" ||
                 String(currentLead.sheetLeadStatus || "").toUpperCase() === "CREATED" ? (
                   <Button
                     onClick={() => handleStartCall(currentLead)}
-                    className="h-8 gap-1.5 bg-orange-500 hover:bg-orange-600 text-white"
+                    className={cn(
+                      "h-9 gap-1.5 text-white",
+                      currentLeadIsFollowUp
+                        ? "bg-violet-600 hover:bg-violet-700"
+                        : "bg-orange-500 hover:bg-orange-600",
+                    )}
                     disabled={isLeadSubmitting(currentLead.id)}
                   >
                     {isLeadSubmitting(currentLead.id) ? (
@@ -5613,7 +6013,7 @@ export default function CallingDataPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                  className="h-8 ml-auto"
+                  className="h-9 ml-auto text-zinc-800 hover:bg-orange-50 hover:text-zinc-950"
                     onClick={() =>
                       openNewQuotationWithPrefill(
                         { ...currentLead, ...leadForView },
@@ -6498,6 +6898,20 @@ export default function CallingDataPage() {
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="custom-lead-campaign">
+                Campaign{customLeadForm.leadSource === "social_media" ? "" : " (optional)"}
+              </Label>
+              <Input
+                id="custom-lead-campaign"
+                value={customLeadForm.campaignName}
+                onChange={(e) => setCustomLeadForm((prev) => ({ ...prev, campaignName: e.target.value }))}
+                placeholder={
+                  customLeadForm.leadSource === "social_media" ? "Campaign name" : "Optional campaign"
+                }
+                disabled={isCreatingCustomLead}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="custom-lead-mobile">Mobile</Label>
