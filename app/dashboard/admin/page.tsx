@@ -238,13 +238,6 @@ const HrWorkspace = dynamic(
   () => import("@/app/dashboard/hr/page").then((m) => ({ default: m.HrWorkspace })),
   { ssr: false, loading: AdminPanelChunkFallback },
 )
-const MetaLeadAdsPanel = dynamic(
-  () =>
-    import("@/components/meta-lead-ads/meta-lead-ads-panel").then((m) => ({
-      default: m.MetaLeadAdsPanel,
-    })),
-  { ssr: false, loading: AdminPanelChunkFallback },
-)
 const AdminSubvendorPanel = dynamic(
   () =>
     import("@/components/admin-subvendor-panel").then((m) => ({
@@ -953,7 +946,6 @@ const ADMIN_SIDEBAR_GROUPS: { label: string; items: AdminSidebarItem[] }[] = [
       { value: "subvendor", label: "Subvendor", icon: UserCheck, activeClass: "bg-indigo-100 text-indigo-800 border-indigo-200/80 dark:bg-indigo-500/15 dark:text-indigo-200 dark:border-indigo-400/30", iconClass: "text-indigo-500" },
       { value: "customers", label: "Customers", icon: UserPlus, activeClass: "bg-pink-100 text-pink-800 border-pink-200/80 dark:bg-pink-500/15 dark:text-pink-200 dark:border-pink-400/30", iconClass: "text-pink-500" },
       { value: "hr", label: "HR", icon: ClipboardList, activeClass: "bg-lime-100 text-lime-800 border-lime-200/80 dark:bg-lime-500/15 dark:text-lime-200 dark:border-lime-400/30", iconClass: "text-lime-600" },
-      { value: "meta-lead-ads", label: "Meta Lead Ads", icon: Sparkles, activeClass: "bg-blue-100 text-blue-800 border-blue-200/80 dark:bg-blue-500/15 dark:text-blue-200 dark:border-blue-400/30", iconClass: "text-blue-500" },
     ],
   },
   {
@@ -2072,6 +2064,7 @@ function limitedAdminAccessView(
   }
   if (tab === "visitor-reports") return { key: "visitor_reports", title: "Visitor Reports" }
   if (tab === "banking") return { key: "banking", title: "Banking" }
+  if (tab === "hr") return { key: "hr", title: "HR" }
   const sectionKey = accessKeyForAdminPanelTab(tab)
   if (sectionKey) {
     const title =
@@ -3553,6 +3546,10 @@ export default function AdminPanelPage() {
 
   // Deep-link / switcher: keep activeTab in sync with ?tab=
   useEffect(() => {
+    if (reportTabFromUrl === "meta-lead-ads" || reportTabFromUrl === "social-media") {
+      setActiveTab("hr")
+      return
+    }
     if (
       reportTabFromUrl === "calling-reports" ||
       reportTabFromUrl === "visitor-reports" ||
@@ -3581,12 +3578,21 @@ export default function AdminPanelPage() {
     if (access.includes("admin_quotations") && !allowed.includes("quotations")) allowed.push("quotations")
     for (const key of access) {
       const tab = adminPanelTabForAccess(key)
+      if (tab === "meta-lead-ads") {
+        if (!allowed.includes("hr")) allowed.push("hr")
+        continue
+      }
       if (tab && tab !== "quotations" && !allowed.includes(tab)) allowed.push(tab)
     }
+    if (access.includes("hr") && !allowed.includes("hr")) allowed.push("hr")
     if (allowed.length === 0) return
     if (reportTabFromUrl === "installation" || reportTabFromUrl === "metering") {
       if (activeTab !== "quotations") setActiveTab("quotations")
       if (operationalTab !== reportTabFromUrl) setOperationalTab(reportTabFromUrl)
+      return
+    }
+    if (reportTabFromUrl === "meta-lead-ads" || reportTabFromUrl === "social-media") {
+      if (activeTab !== "hr") setActiveTab("hr")
       return
     }
     if (reportTabFromUrl && allowed.includes(reportTabFromUrl)) {
@@ -16499,13 +16505,14 @@ export default function AdminPanelPage() {
 
           <TabsContent value="hr" className="mt-0 space-y-2">
             <div className={cn(ADMIN_PASTEL.lime, "overflow-hidden p-2.5 sm:p-3")}>
-              <HrWorkspace embedded />
-            </div>
-          </TabsContent>
-
-          <TabsContent value="meta-lead-ads" className="mt-0 space-y-2">
-            <div className={cn(ADMIN_PASTEL.sky, "overflow-hidden p-2.5 sm:p-3")}>
-              <MetaLeadAdsPanel />
+              <HrWorkspace
+                embedded
+                requestedTab={
+                  reportTabFromUrl === "meta-lead-ads" || reportTabFromUrl === "social-media"
+                    ? "social-media"
+                    : undefined
+                }
+              />
             </div>
           </TabsContent>
 

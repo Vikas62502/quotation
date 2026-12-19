@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { Bell } from "lucide-react"
 import { api } from "@/lib/api"
 import { useAuth } from "@/lib/auth-context"
+import { getRealtime } from "@/lib/realtime"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -19,17 +20,21 @@ import { cn } from "@/lib/utils"
 import {
   FOLLOW_UP_REMINDER_MINUTES,
   cacheDealerFollowUps,
+  callingAlertCopy,
   followUpReminderKey,
   followUpReminderMessage,
   followUpStageLabel,
   isFollowUpToday,
   markFollowUpReminderSent,
-  playFollowUpAlertSound,
+  announceCallingAlert,
+  claimCallingAlertAnnouncement,
+  extractOpenNewCallingLeads,
   readCachedDealerFollowUps,
   readSentFollowUpReminders,
   toCachedFollowUp,
   unlockFollowUpAlertSound,
   type CachedFollowUp,
+  type CachedNewLead,
   type FollowUpLeadLike,
 } from "@/lib/calling-follow-up"
 
@@ -87,15 +92,22 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
   const { toast } = useToast()
   const { dealer, isAuthenticated, authReady } = useAuth()
   const [items, setItems] = useState<CachedFollowUp[]>([])
+  const [newLeads, setNewLeads] = useState<CachedNewLead[]>([])
   const knownFollowUpIdsRef = useRef<Set<string> | null>(null)
+  const knownNewLeadIdsRef = useRef<Set<string> | null>(null)
 
   const refresh = useCallback(async () => {
     const cached = readCachedDealerFollowUps()
     if (cached.length > 0) setItems(cached)
     if (!authReady || !isAuthenticated) return
     try {
-      const response = await api.dealers.getCallingQueueCurrent()
+      const response = await api.dealers.getCallingNotifications().catch(() => api.dealers.getCallingQueueCurrent())
       const rows = extractScheduledRows(response)
+      const openLeads = extractOpenNewCallingLeads(response)
+      if (knownNewLeadIdsRef.current == null) {
+        knownNewLeadIdsRef.current = new Set(openLeads.map((row) => row.id))
+      }
+      setNewLeads(openLeads)
       if (rows.length > 0) {
         cacheDealerFollowUps(rows)
         setItems(rows)
@@ -115,14 +127,22 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
     window.addEventListener("pointerdown", unlock)
     window.addEventListener("keydown", unlock)
     void refresh()
-    const interval = window.setInterval(() => void refresh(), 2 * 60 * 1000)
+    const interval = window.setInterval(() => void refresh(), 30 * 1000)
     const onFocus = () => void refresh()
     window.addEventListener("focus", onFocus)
+    const socket = getRealtime()
+    const onQueueUpdate = () => void refresh()
+    socket?.on("calling:uploads-updated", onQueueUpdate)
+    socket?.on("calling:actions-updated", onQueueUpdate)
+    socket?.on("backend:mutation", onQueueUpdate)
     return () => {
       window.clearInterval(interval)
       window.removeEventListener("focus", onFocus)
       window.removeEventListener("pointerdown", unlock)
       window.removeEventListener("keydown", unlock)
+      socket?.off("calling:uploads-updated", onQueueUpdate)
+      socket?.off("calling:actions-updated", onQueueUpdate)
+      socket?.off("backend:mutation", onQueueUpdate)
     }
   }, [refresh])
 
@@ -137,21 +157,44 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
       knownFollowUpIdsRef.current = ids
       return
     }
-    let hasNew = false
-    for (const id of ids) {
-      if (!knownFollowUpIdsRef.current.has(id)) {
-        hasNew = true
-        break
-      }
-    }
+    const added = todayItems.find((row) => !knownFollowUpIdsRef.current?.has(`${row.id}|${row.nextFollowUpAt}`))
     knownFollowUpIdsRef.current = ids
-    if (!hasNew) return
-    playFollowUpAlertSound()
-    toast({
-      title: "New follow-up notification",
-      description: "A follow-up was added to today’s list.",
+    if (!added) return
+    const alert = callingAlertCopy({
+      followUp: true,
+      social: added.social,
+      name: added.name,
+      nextFollowUpAt: added.nextFollowUpAt,
     })
+    announceCallingAlert({ followUp: true, social: added.social })
+    toast({
+      title: alert.title,
+      description: alert.body,
+    })
+    void showBrowserNotification(alert.title, alert.body)
   }, [todayItems, toast])
+
+  useEffect(() => {
+    if (knownNewLeadIdsRef.current == null) return
+    const ids = new Set(newLeads.map((row) => row.id))
+    const added =
+      newLeads.find((row) => row.social && !knownNewLeadIdsRef.current?.has(row.id)) ||
+      newLeads.find((row) => !knownNewLeadIdsRef.current?.has(row.id))
+    knownNewLeadIdsRef.current = ids
+    if (!added) return
+    if (!claimCallingAlertAnnouncement(`new:${added.id}`)) return
+    const alert = callingAlertCopy({
+      followUp: false,
+      social: added.social,
+      name: added.name,
+    })
+    announceCallingAlert({ followUp: false, social: added.social })
+    toast({
+      title: alert.title,
+      description: alert.body,
+    })
+    void showBrowserNotification(alert.title, alert.body)
+  }, [newLeads, toast])
 
   useEffect(() => {
     const tick = () => {
@@ -168,18 +211,21 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
           if (sent[key]) return
           markFollowUpReminderSent(key)
           sent[key] = true
-          const message = followUpReminderMessage(lead, kind)
-          playFollowUpAlertSound()
-          toast({
-            title: kind === "soon" ? "Follow-up in 10 minutes" : "Follow-up due now",
-            description: dealerMobile
-              ? `${message} Reminder for dealer ${dealerMobile}.`
-              : message,
+          const alert = callingAlertCopy({
+            followUp: true,
+            social: lead.social,
+            name: lead.name,
+            nextFollowUpAt: lead.nextFollowUpAt,
           })
-          void showBrowserNotification(
-            kind === "soon" ? "Follow-up in 10 minutes" : "Follow-up due now",
-            message,
-          )
+          const message = followUpReminderMessage(lead, kind)
+          announceCallingAlert({ followUp: true, social: lead.social })
+          toast({
+            title: alert.title,
+            description: dealerMobile
+              ? `${alert.body}. Reminder for dealer ${dealerMobile}.`
+              : alert.body,
+          })
+          void showBrowserNotification(alert.title, alert.body || message)
         }
         if (msUntil <= FOLLOW_UP_REMINDER_MINUTES * 60 * 1000 && msUntil > 0) {
           fire("soon", soonKey)
@@ -194,7 +240,7 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
     return () => window.clearInterval(interval)
   }, [dealer?.mobile, items, toast])
 
-  const badge = todayItems.length
+  const badge = todayItems.length + newLeads.length
 
   return (
     <DropdownMenu>
@@ -204,8 +250,8 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
           variant="ghost"
           size="icon"
           className={cn("relative h-8 w-8 rounded-xl", className)}
-          aria-label="Follow-up notifications"
-          title="Follow-up notifications"
+          aria-label="Notifications"
+          title="Notifications"
           onClick={() => unlockFollowUpAlertSound()}
         >
           <Bell className="size-3.5" />
@@ -218,12 +264,56 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-80 border-violet-200/80">
         <DropdownMenuLabel className="rounded-md bg-violet-50 text-xs text-violet-900 dark:bg-violet-500/10 dark:text-violet-100">
-          Follow-up notifications
+          Notifications
           <span className="ml-1 font-normal text-violet-700/80 dark:text-violet-200/80">
-            · reminder {FOLLOW_UP_REMINDER_MINUTES} min before
+            · follow-up reminder {FOLLOW_UP_REMINDER_MINUTES} min before
           </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {newLeads.some((row) => row.social) ? (
+          <div className="px-2 pt-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            New lead social media
+          </div>
+        ) : null}
+        {newLeads
+          .filter((row) => row.social)
+          .slice(0, 6)
+          .map((lead) => (
+            <DropdownMenuItem
+              key={`new-social-${lead.id}`}
+              className="flex cursor-pointer flex-col items-start gap-0.5 py-2 text-zinc-950 focus:bg-violet-100 focus:text-zinc-950"
+              onSelect={() => router.push("/dashboard/calling-data")}
+            >
+              <span className="text-xs font-semibold text-zinc-950">{lead.name}</span>
+              <span className="text-[11px] text-zinc-600">
+                New lead social media
+                {lead.campaignName ? ` · ${lead.campaignName}` : ""}
+                {lead.mobile ? ` · ${lead.mobile}` : ""}
+              </span>
+            </DropdownMenuItem>
+          ))}
+        {newLeads.some((row) => !row.social) ? (
+          <div className="px-2 pt-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            New lead received
+          </div>
+        ) : null}
+        {newLeads
+          .filter((row) => !row.social)
+          .slice(0, 6)
+          .map((lead) => (
+            <DropdownMenuItem
+              key={`new-calling-${lead.id}`}
+              className="flex cursor-pointer flex-col items-start gap-0.5 py-2 text-zinc-950 focus:bg-violet-100 focus:text-zinc-950"
+              onSelect={() => router.push("/dashboard/calling-data")}
+            >
+              <span className="text-xs font-semibold text-zinc-950">{lead.name}</span>
+              <span className="text-[11px] text-zinc-600">
+                New lead received
+                {lead.mobile ? ` · ${lead.mobile}` : ""}
+              </span>
+            </DropdownMenuItem>
+          ))}
+        {newLeads.length > 0 ? <DropdownMenuSeparator /> : null}
         {todayItems.length === 0 ? (
           <div className="px-2 py-3 text-xs text-muted-foreground">No follow-ups due today.</div>
         ) : (

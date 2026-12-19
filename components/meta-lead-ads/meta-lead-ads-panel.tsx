@@ -6,6 +6,8 @@ import { useAuth } from "@/lib/auth-context"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
 import { MetaLeadDetailDialog } from "@/components/meta-lead-ads/meta-lead-detail-dialog"
@@ -21,9 +23,11 @@ import {
   parseMetaLeadFormLeadsResponse,
   parseMetaLeadFormsResponse,
   parseMetaLeadPageAuthResponse,
+  parseMetaLeadFormAssignment,
   parseMetaLeadSyncResponse,
   type MetaLeadAdLead,
   type MetaLeadForm,
+  type MetaLeadFormAssignment,
   type MetaLeadPageAuth,
   type MetaLeadPageSize,
   type MetaLeadPagination,
@@ -47,6 +51,18 @@ function sessionUsername(auth: ReturnType<typeof useAuth>): string {
 function errorMessage(error: unknown): string {
   if (error instanceof Error && error.name === "MetaLeadAdsContractError") return error.message
   return apiErrorToUserMessage(error)
+}
+
+function isAdminDealerRow(row: Record<string, unknown>, name: string): boolean {
+  const username = String(row.username || "")
+    .trim()
+    .toLowerCase()
+  const role = String(row.role || "")
+    .trim()
+    .toLowerCase()
+    .replace(/_/g, "-")
+  if (username === "admin" || role === "admin" || role === "super-admin" || role === "superadmin") return true
+  return name.trim().toLowerCase() === "admin user"
 }
 
 export function MetaLeadAdsPanel() {
@@ -76,6 +92,11 @@ export function MetaLeadAdsPanel() {
   const [permissionDenied, setPermissionDenied] = useState(false)
   const [syncResult, setSyncResult] = useState<MetaLeadSyncResult | null>(null)
   const [detailLead, setDetailLead] = useState<MetaLeadAdLead | null>(null)
+  const [dealers, setDealers] = useState<Array<{ id: string; name: string; mobile: string }>>([])
+  const [assignment, setAssignment] = useState<MetaLeadFormAssignment | null>(null)
+  const [pendingDealerIds, setPendingDealerIds] = useState<string[]>([])
+  const [formEnabled, setFormEnabled] = useState(false)
+  const [savingAssignment, setSavingAssignment] = useState(false)
   const leadsRequestRef = useRef(0)
   const selectedFormIdRef = useRef(selectedFormId)
   selectedFormIdRef.current = selectedFormId
@@ -164,10 +185,126 @@ export function MetaLeadAdsPanel() {
     void loadLeads(selectedFormId, page, limit)
   }, [authReady, isAuthenticated, allowed, selectedFormId, page, limit, loadLeads])
 
+  useEffect(() => {
+    if (!authReady || !isAuthenticated || !allowed) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const response = await api.hr.dealers.getAll({ page: 1, limit: 200, isActive: true })
+        const raw = Array.isArray(response)
+          ? response
+          : Array.isArray((response as { dealers?: unknown[] })?.dealers)
+            ? (response as { dealers: unknown[] }).dealers
+            : Array.isArray((response as { data?: unknown[] })?.data)
+              ? (response as { data: unknown[] }).data
+              : []
+        if (cancelled) return
+        setDealers(
+          raw
+            .map((item) => {
+              const row = item && typeof item === "object" ? (item as Record<string, unknown>) : null
+              if (!row?.id) return null
+              const name = `${String(row.firstName || row.first_name || "")} ${String(row.lastName || row.last_name || "")}`.trim()
+              const displayName = name || String(row.username || row.id)
+              if (isAdminDealerRow(row, displayName)) return null
+              return {
+                id: String(row.id),
+                name: displayName,
+                mobile: String(row.mobile || ""),
+              }
+            })
+            .filter((row): row is { id: string; name: string; mobile: string } => Boolean(row)),
+        )
+      } catch {
+        if (!cancelled) setDealers([])
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [authReady, isAuthenticated, allowed])
+
+  useEffect(() => {
+    if (!dealers.length) return
+    const allowedIds = new Set(dealers.map((dealer) => dealer.id))
+    setPendingDealerIds((prev) => {
+      const next = prev.filter((id) => allowedIds.has(id))
+      return next.length === prev.length ? prev : next
+    })
+  }, [dealers, assignment])
+
+  useEffect(() => {
+    if (!selectedFormId) {
+      setAssignment(null)
+      setPendingDealerIds([])
+      setFormEnabled(false)
+      return
+    }
+    let cancelled = false
+    void api.metaLeadAds
+      .getFormAssignment(selectedFormId)
+      .then((response) => {
+        if (cancelled) return
+        const parsed = parseMetaLeadFormAssignment(response)
+        setAssignment(parsed)
+        setPendingDealerIds(parsed.dealerIds)
+        setFormEnabled(parsed.enabled)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setAssignment(null)
+        setPendingDealerIds([])
+        setFormEnabled(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [selectedFormId])
+
+  useEffect(() => {
+    if (!authReady || !isAuthenticated || !allowed) return
+    const timer = window.setInterval(() => {
+      const formId = selectedFormIdRef.current
+      if (formId) void loadLeads(formId, page, limit)
+    }, 30_000)
+    return () => window.clearInterval(timer)
+  }, [authReady, isAuthenticated, allowed, loadOverview, loadLeads, page, limit])
+
   const handleSelectForm = (formId: string) => {
     setSearch("")
     setPage(1)
     setSelectedFormId(formId)
+  }
+
+  const handleSaveAssignment = async () => {
+    if (!selectedFormId || savingAssignment) return
+    setSavingAssignment(true)
+    try {
+      const form = forms.find((item) => item.id === selectedFormId)
+      const response = await api.metaLeadAds.saveFormAssignment(selectedFormId, {
+        formName: form?.name || null,
+        enabled: formEnabled,
+        dealerIds: pendingDealerIds.filter((id) => dealers.some((dealer) => dealer.id === id)),
+        activeLimitPerDealer: 1,
+      })
+      const parsed = parseMetaLeadFormAssignment(response)
+      setAssignment(parsed)
+      setPendingDealerIds(parsed.dealerIds)
+      setFormEnabled(parsed.enabled)
+      toast({
+        title: "Dealer pool saved",
+        description: `Assigned ${parsed.assigned} lead(s) at random to available dealers. ${parsed.unassigned} waiting.`,
+      })
+      await loadLeads(selectedFormId, page, limit)
+    } catch (err) {
+      toast({
+        title: "Assign failed",
+        description: errorMessage(err),
+        variant: "destructive",
+      })
+    } finally {
+      setSavingAssignment(false)
+    }
   }
 
   const handleSync = async () => {
@@ -244,7 +381,7 @@ export function MetaLeadAdsPanel() {
               <div className="min-w-0">
                 <CardTitle className="text-sm text-sky-950 sm:text-base">Meta Lead Ads</CardTitle>
                 <CardDescription className="text-[11px] leading-snug">
-                  Stored Meta leads · sync from the connected page
+                  Meta leads auto-sync from the connected page · assign dealers here
                 </CardDescription>
               </div>
             </div>
@@ -304,6 +441,71 @@ export function MetaLeadAdsPanel() {
                 />
               </div>
               <div className="min-w-0 space-y-2">
+                {selectedFormId ? (
+                  <div className="space-y-2 rounded-lg border border-sky-100 bg-sky-50/40 p-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[11px] font-semibold text-sky-950">Dealer pool · random · 1 active lead each</p>
+                        <p className="text-[10px] text-muted-foreground">
+                          Source Meta · campaign is the form name · questions and priority go to Calling Data
+                        </p>
+                      </div>
+                      <label className="flex items-center gap-1.5 text-[11px] font-medium text-sky-900">
+                        <Switch checked={formEnabled} onCheckedChange={setFormEnabled} />
+                        Enabled
+                      </label>
+                    </div>
+                    {dealers.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">No active dealers loaded.</p>
+                    ) : (
+                      <div className="grid max-h-40 grid-cols-1 gap-1 overflow-y-auto md:grid-cols-2 xl:grid-cols-3">
+                        {dealers.map((dealer) => {
+                          const checked = pendingDealerIds.includes(dealer.id)
+                          return (
+                            <label
+                              key={dealer.id}
+                              className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2 py-1.5 ${
+                                checked ? "border-sky-300 bg-white shadow-sm" : "border-sky-100 bg-white"
+                              }`}
+                            >
+                              <Checkbox
+                                checked={checked}
+                                onCheckedChange={() =>
+                                  setPendingDealerIds((prev) =>
+                                    prev.includes(dealer.id)
+                                      ? prev.filter((id) => id !== dealer.id)
+                                      : [...prev, dealer.id],
+                                  )
+                                }
+                              />
+                              <span className="min-w-0">
+                                <span className="block truncate text-[12px] font-semibold text-sky-950">{dealer.name}</span>
+                                <span className="block truncate text-[10px] text-muted-foreground">{dealer.mobile}</span>
+                              </span>
+                            </label>
+                          )
+                        })}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sky-100 pt-2">
+                      <p className="text-[10px] text-muted-foreground">
+                        {assignment
+                          ? `Assigned ${assignment.assigned} · waiting ${assignment.unassigned}`
+                          : "Save the pool to assign leads"}
+                      </p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-7 px-2.5 text-[11px]"
+                        disabled={savingAssignment || !formEnabled || pendingDealerIds.length === 0}
+                        onClick={() => void handleSaveAssignment()}
+                      >
+                        {savingAssignment ? "Assigning…" : "Save & assign"}
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+
                 <div className="relative min-w-0">
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-sky-500/70" />
                   <Input

@@ -44,8 +44,20 @@ export function MetaLeadDetailDialog({
                 <dd className="break-all">{displayMetaLeadValue(lead.email)}</dd>
               </div>
               <div>
+                <dt className="text-xs text-muted-foreground">Source</dt>
+                <dd>Meta</dd>
+              </div>
+              <div>
                 <dt className="text-xs text-muted-foreground">Campaign</dt>
-                <dd className="break-words">{displayMetaLeadValue(lead.campaignName)}</dd>
+                <dd className="break-words">{displayMetaLeadValue(lead.formName || lead.campaignName)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Priority</dt>
+                <dd className="break-words">{displayMetaLeadValue(lead.priority)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Assigned dealer</dt>
+                <dd className="break-words">{displayMetaLeadValue(lead.assignedDealerName)}</dd>
               </div>
               <div>
                 <dt className="text-xs text-muted-foreground">Ad</dt>

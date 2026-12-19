@@ -42,7 +42,8 @@ export function MetaLeadTable({
             <TableHead className="h-8 w-[12%] px-2 text-[11px] font-semibold text-sky-900/80">Phone</TableHead>
             <TableHead className="h-8 w-[18%] px-2 text-[11px] font-semibold text-sky-900/80">Email</TableHead>
             <TableHead className="h-8 w-[16%] px-2 text-[11px] font-semibold text-sky-900/80">Campaign</TableHead>
-            <TableHead className="h-8 w-[16%] px-2 text-[11px] font-semibold text-sky-900/80">Ad</TableHead>
+            <TableHead className="h-8 w-[14%] px-2 text-[11px] font-semibold text-sky-900/80">Priority</TableHead>
+            <TableHead className="h-8 w-[14%] px-2 text-[11px] font-semibold text-sky-900/80">Assigned</TableHead>
             <TableHead className="h-8 w-[12%] px-2 text-[11px] font-semibold text-sky-900/80">Created</TableHead>
             <TableHead className="h-8 w-[10%] px-2 text-right text-[11px] font-semibold text-sky-900/80">
               Details
@@ -61,11 +62,14 @@ export function MetaLeadTable({
               <TableCell className="truncate px-2 py-1.5 text-xs" title={displayMetaLeadValue(lead.email)}>
                 {displayMetaLeadValue(lead.email)}
               </TableCell>
-              <TableCell className="truncate px-2 py-1.5 text-xs" title={displayMetaLeadValue(lead.campaignName)}>
-                {displayMetaLeadValue(lead.campaignName)}
+              <TableCell className="truncate px-2 py-1.5 text-xs" title={displayMetaLeadValue(lead.formName || lead.campaignName)}>
+                {displayMetaLeadValue(lead.formName || lead.campaignName)}
               </TableCell>
-              <TableCell className="truncate px-2 py-1.5 text-xs" title={displayMetaLeadValue(lead.adName)}>
-                {displayMetaLeadValue(lead.adName)}
+              <TableCell className="truncate px-2 py-1.5 text-xs" title={displayMetaLeadValue(lead.priority)}>
+                {displayMetaLeadValue(lead.priority)}
+              </TableCell>
+              <TableCell className="truncate px-2 py-1.5 text-xs" title={displayMetaLeadValue(lead.assignedDealerName)}>
+                {displayMetaLeadValue(lead.assignedDealerName)}
               </TableCell>
               <TableCell className="truncate px-2 py-1.5 text-[11px] text-muted-foreground">
                 {formatMetaLeadDate(lead.createdTime || lead.createdAt)}

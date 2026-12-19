@@ -1122,6 +1122,13 @@ export const api = {
       ])
     },
 
+    getCallingNotifications: async () => {
+      return fetchCallingQueueFromPaths([
+        "/dealers/me/calling-notifications",
+        "/dealers/me/calling-queue/notifications",
+      ])
+    },
+
     updateCallingLeadAction: async (
       leadId: string,
       payload: {
@@ -4555,6 +4562,34 @@ export const api = {
     },
     syncLeads: async () => {
       return apiRequest("/meta/sync-leads", { method: "POST" })
+    },
+    getFormAssignment: async (formId: string) => {
+      const safeFormId = encodeURIComponent(String(formId || "").trim())
+      return apiRequest(`/meta/lead-forms/${safeFormId}/assignment`)
+    },
+    saveFormAssignment: async (
+      formId: string,
+      body: {
+        formName?: string | null
+        enabled?: boolean
+        dealerIds?: string[]
+        activeLimitPerDealer?: number
+      },
+    ) => {
+      const safeFormId = encodeURIComponent(String(formId || "").trim())
+      return apiRequest(`/meta/lead-forms/${safeFormId}/assignment`, {
+        method: "PUT",
+        body: {
+          ...body,
+          form_name: body.formName,
+          dealer_ids: body.dealerIds,
+          active_limit_per_dealer: body.activeLimitPerDealer,
+        },
+      })
+    },
+    assignFormLeads: async (formId: string) => {
+      const safeFormId = encodeURIComponent(String(formId || "").trim())
+      return apiRequest(`/meta/lead-forms/${safeFormId}/assign`, { method: "POST", body: {} })
     },
   },
 

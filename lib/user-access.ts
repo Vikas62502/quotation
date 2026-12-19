@@ -133,7 +133,7 @@ export const USER_ACCESS_OPTIONS: UserAccessOption[] = [
   {
     key: "meta_lead_ads",
     label: "Meta Lead Ads",
-    description: "Meta lead ads",
+    description: "Meta lead ads in HR",
     href: "/dashboard/admin?tab=meta-lead-ads",
   },
   {

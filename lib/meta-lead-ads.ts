@@ -34,6 +34,21 @@ export type MetaLeadAdLead = {
   adsetId: string | null
   createdAt: string | null
   updatedAt: string | null
+  assignedDealerId: string | null
+  assignedDealerName: string | null
+  priority: string | null
+}
+
+export type MetaLeadFormAssignment = {
+  formId: string
+  formName: string | null
+  enabled: boolean
+  dealerIds: string[]
+  activeLimitPerDealer: number
+  batchId: string | null
+  imported: number
+  assigned: number
+  unassigned: number
 }
 
 export type MetaLeadPagination = {
@@ -163,10 +178,36 @@ function parseLead(value: unknown): MetaLeadAdLead {
     adId: asNullableString(row.adId),
     adName: asNullableString(row.adName),
     campaignId: asNullableString(row.campaignId),
-    campaignName: asNullableString(row.campaignName),
+    campaignName: asNullableString(row.formName) || asNullableString(row.campaignName),
     adsetId: asNullableString(row.adsetId),
     createdAt: asNullableString(row.createdAt),
     updatedAt: asNullableString(row.updatedAt),
+    assignedDealerId: asNullableString(row.assignedDealerId ?? row.assigned_dealer_id),
+    assignedDealerName: asNullableString(row.assignedDealerName ?? row.assigned_dealer_name),
+    priority: asNullableString(row.priority),
+  }
+}
+
+export function parseMetaLeadFormAssignment(payload: unknown): MetaLeadFormAssignment {
+  const row = asRecord(payload)
+  if (!row) {
+    throw new MetaLeadAdsContractError("Meta Lead Ads contract mismatch: assignment response must be an object.")
+  }
+  const dealerIds = Array.isArray(row.dealerIds)
+    ? row.dealerIds.map((id) => String(id || "").trim()).filter(Boolean)
+    : Array.isArray(row.dealer_ids)
+      ? row.dealer_ids.map((id) => String(id || "").trim()).filter(Boolean)
+      : []
+  return {
+    formId: asRequiredString(row.formId ?? row.form_id, "assignment.formId"),
+    formName: asNullableString(row.formName ?? row.form_name),
+    enabled: row.enabled === true,
+    dealerIds,
+    activeLimitPerDealer: asFiniteNumber(row.activeLimitPerDealer ?? row.active_limit_per_dealer ?? 1, "activeLimitPerDealer"),
+    batchId: asNullableString(row.batchId ?? row.batch_id),
+    imported: asFiniteNumber(row.imported ?? 0, "imported"),
+    assigned: asFiniteNumber(row.assigned ?? 0, "assigned"),
+    unassigned: asFiniteNumber(row.unassigned ?? 0, "unassigned"),
   }
 }
 

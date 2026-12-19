@@ -120,6 +120,10 @@ import {
   resolveFollowUpStage,
   toCachedFollowUp,
   rememberQuotationCallingLeadId,
+  announceCallingAlert,
+  unlockFollowUpAlertSound,
+  callingAlertCopy,
+  claimCallingAlertAnnouncement,
 } from "@/lib/calling-follow-up"
 import {
   DropdownMenu,
@@ -158,6 +162,7 @@ type CallingLead = {
   sheetSourceId?: string
   platform?: string
   campaignName?: string
+  priority?: string
   followUpStage?: number
   adName?: string
   /** Meta sheet `lead_status` (e.g. CREATED) — distinct from workflow `status`. */
@@ -1586,6 +1591,7 @@ export default function CallingDataPage() {
       sheetSourceId: String(source?.sheetSourceId || source?.sheet_source_id || "").trim() || undefined,
       platform: String(source?.platform || "").trim() || undefined,
       campaignName: String(source?.campaignName || source?.campaign_name || "").trim() || undefined,
+      priority: String(source?.priority || "").trim() || undefined,
       followUpStage: (() => {
         const raw = source?.followUpStage ?? source?.follow_up_stage
         const n = Math.round(Number(raw))
@@ -2743,6 +2749,9 @@ export default function CallingDataPage() {
 
   useEffect(() => {
     if (!authReady || !isAuthenticated) return
+    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
+      void Notification.requestPermission()
+    }
     loadLeads()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, isAuthenticated, useApi])
@@ -3147,6 +3156,38 @@ export default function CallingDataPage() {
     () => isSocialMediaCallingLead(currentLead),
     [currentLead],
   )
+
+  const seenCurrentLeadIdRef = useRef<string | null>(null)
+  useEffect(() => {
+    const leadId = currentLead?.id || null
+    if (!leadId) return
+    const previous = seenCurrentLeadIdRef.current
+    seenCurrentLeadIdRef.current = leadId
+    if (!previous || previous === leadId) return
+    const followUp = Boolean(currentLead && isFollowUpCallingLead(currentLead))
+    const social = Boolean(currentLead && (isSocialFollowUpLead(currentLead) || isSocialMediaCallingLead(currentLead)))
+    if (!claimCallingAlertAnnouncement(`${followUp ? "follow" : "new"}:${leadId}`)) return
+    announceCallingAlert({ followUp, social })
+    const alert = callingAlertCopy({
+      followUp,
+      social,
+      name: currentLead?.name,
+      nextFollowUpAt: currentLead?.nextFollowUpAt,
+    })
+    toast({
+      title: alert.title,
+      description: alert.body,
+    })
+    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+      try {
+        new Notification(alert.title, {
+          body: alert.body,
+        })
+      } catch {
+        // Browser may block notifications.
+      }
+    }
+  }, [currentLead?.id, currentLead?.name, currentLead?.nextFollowUpAt, currentLead?.status, currentLead?.action, toast])
 
   const socialLeadStatusDisplay = useMemo(() => {
     if (!currentLead || !isSocialMediaCurrentLead) return null
@@ -5816,6 +5857,12 @@ export default function CallingDataPage() {
                   ) : null}
                   {currentLead.campaignName ? (
                     <p><span className="text-muted-foreground">Campaign:</span> {currentLead.campaignName}</p>
+                  ) : null}
+                  {currentLead.priority ? (
+                    <p><span className="text-muted-foreground">Priority:</span> {currentLead.priority}</p>
+                  ) : null}
+                  {String(currentLead.sourceType || currentLead.platform || "").toLowerCase().includes("meta") ? (
+                    <p><span className="text-muted-foreground">Source:</span> Meta</p>
                   ) : null}
                   {currentLead.email ? (
                     <p className="sm:col-span-2 break-all">

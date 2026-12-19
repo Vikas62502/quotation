@@ -460,6 +460,7 @@ export function getSocialLeadCardSurfaceClass(display: SocialLeadStatusDisplay):
 }
 
 export type SocialMediaCallingLeadLike = {
+  social?: boolean
   sourceType?: string
   source_type?: string
   sheetSourceId?: string
@@ -489,6 +490,7 @@ export type SocialMediaCallingLeadLike = {
 /** True when lead came from Meta / Google Sheet sync (not plain CSV upload). */
 export function isSocialMediaCallingLead(lead: SocialMediaCallingLeadLike | null | undefined): boolean {
   if (!lead) return false
+  if (lead.social === true) return true
 
   const leadSource = String(lead.leadSource || lead.lead_source || "")
     .trim()

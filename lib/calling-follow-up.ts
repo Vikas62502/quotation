@@ -27,6 +27,7 @@ export type FollowUpLeadLike = {
   sourceType?: string
   platform?: string
   followUpStage?: number
+  social?: boolean
 }
 
 export type CachedFollowUp = {
@@ -50,11 +51,113 @@ export function customLeadSourceLabel(value?: string | null) {
 
 export function isSocialFollowUpLead(lead: FollowUpLeadLike | null | undefined) {
   if (!lead) return false
+  if (lead.social === true) return true
   const source = String(lead.leadSource || "")
     .trim()
     .toLowerCase()
   if (source === "social_media" || source === "social") return true
   return isSocialMediaCallingLead(lead)
+}
+
+export type CachedNewLead = {
+  id: string
+  name: string
+  mobile: string
+  social: boolean
+  leadSource?: string
+  campaignName?: string
+}
+
+const CALLING_ALERT_CLAIM_KEY = "chairbordCallingAlertClaim"
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null
+}
+
+function readLeadRows(value: unknown): Record<string, unknown>[] {
+  if (Array.isArray(value)) {
+    return value.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object")
+  }
+  const row = asRecord(value)
+  if (!row) return []
+  for (const key of ["items", "rows", "data"]) {
+    if (Array.isArray(row[key])) return readLeadRows(row[key])
+  }
+  return []
+}
+
+function isOpenNewCallingLead(row: Record<string, unknown>) {
+  const status = String(row.status || "")
+    .trim()
+    .toLowerCase()
+  if (["completed", "closed", "done", "complete"].includes(status)) return false
+  const action = String(row.action || "")
+    .trim()
+    .toLowerCase()
+  if (status === "rescheduled" || action === "follow_up" || action === "rescheduled") return false
+  const nextFollowUpAt = String(row.nextFollowUpAt || row.next_follow_up_at || "").trim()
+  if (nextFollowUpAt) {
+    const at = new Date(nextFollowUpAt).getTime()
+    if (Number.isFinite(at) && at > Date.now()) return false
+  }
+  return true
+}
+
+export function extractOpenNewCallingLeads(payload: unknown): CachedNewLead[] {
+  const root = asRecord(payload) || {}
+  const data = asRecord(root.data) || root
+  const rows: Record<string, unknown>[] = []
+  for (const single of [data.lead, data.currentLead, data.activeLead, data.nextLead, root.lead, root.currentLead, root.activeLead, root.nextLead]) {
+    const rec = asRecord(single)
+    if (rec) rows.push(rec)
+  }
+  for (const list of [
+    data.leads,
+    data.queue,
+    data.pendingLeads,
+    data.assignedLeads,
+    data.currentQueue,
+    root.leads,
+    root.queue,
+    root.pendingLeads,
+    root.assignedLeads,
+    root.currentQueue,
+  ]) {
+    rows.push(...readLeadRows(list))
+  }
+
+  const out: CachedNewLead[] = []
+  const seen = new Set<string>()
+  for (const row of rows) {
+    const id = String(row.id || row._id || row.leadId || row.lead_id || "").trim()
+    if (!id || seen.has(id) || !isOpenNewCallingLead(row)) continue
+    seen.add(id)
+    out.push({
+      id,
+      name: String(row.name || row.customerName || row.customer_name || "Lead").trim() || "Lead",
+      mobile: String(row.mobile || row.phone || "").trim(),
+      social: isSocialFollowUpLead(row as FollowUpLeadLike),
+      leadSource: String(row.leadSource || row.lead_source || "").trim() || undefined,
+      campaignName: String(row.campaignName || row.campaign_name || "").trim() || undefined,
+    })
+  }
+  return out
+}
+
+export function claimCallingAlertAnnouncement(key: string) {
+  const id = String(key || "").trim()
+  if (!id || typeof window === "undefined") return true
+  try {
+    const raw = sessionStorage.getItem(CALLING_ALERT_CLAIM_KEY)
+    const map = raw ? (JSON.parse(raw) as Record<string, number>) : {}
+    const previous = Number(map[id] || 0)
+    if (previous && Date.now() - previous < 10 * 60 * 1000) return false
+    map[id] = Date.now()
+    sessionStorage.setItem(CALLING_ALERT_CLAIM_KEY, JSON.stringify(map))
+    return true
+  } catch {
+    return true
+  }
 }
 
 export function followUpLastMessage(lead: FollowUpLeadLike | null | undefined) {
@@ -174,12 +277,50 @@ export function toCachedFollowUp(lead: FollowUpLeadLike, historyCount = 0): Cach
   }
 }
 
+export function formatFollowUpClock(iso?: string) {
+  if (!iso) return ""
+  const when = new Date(iso)
+  if (Number.isNaN(when.getTime())) return ""
+  return when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+}
+
+export function callingAlertCopy(opts: {
+  followUp?: boolean
+  social?: boolean
+  name?: string
+  nextFollowUpAt?: string
+}) {
+  const name = String(opts.name || "").trim() || "Customer"
+  if (opts.followUp) {
+    const time = formatFollowUpClock(opts.nextFollowUpAt)
+    const label = opts.social ? "social media follow-up" : "follow-up"
+    return {
+      title: opts.social ? "Follow-up social media" : "Follow-up",
+      body: time ? `${name} · ${label} at ${time}` : `${name} · ${label}`,
+    }
+  }
+  if (opts.social) {
+    return {
+      title: "New lead social media",
+      body: `${name} · new lead social media`,
+    }
+  }
+  return {
+    title: "New lead received",
+    body: `${name} · new lead received`,
+  }
+}
+
+export function callingAlertVoiceText(opts: { followUp?: boolean; social?: boolean }) {
+  if (opts.followUp && opts.social) return "Follow up social media"
+  if (opts.followUp) return "Follow up"
+  if (opts.social) return "New lead social media"
+  return "New lead received"
+}
+
 export function followUpReminderMessage(lead: CachedFollowUp, kind: "soon" | "due") {
-  const when = new Date(lead.nextFollowUpAt)
-  const time = Number.isNaN(when.getTime())
-    ? ""
-    : when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-  const prefix = kind === "soon" ? `Follow-up in ${FOLLOW_UP_REMINDER_MINUTES} min` : "Follow-up due now"
+  const time = formatFollowUpClock(lead.nextFollowUpAt)
+  const prefix = kind === "soon" ? `Follow-up in ${FOLLOW_UP_REMINDER_MINUTES} min` : "Follow-up"
   const last = lead.lastMessage ? ` Last msg: ${lead.lastMessage}` : ""
   return `${prefix}: ${lead.name}${lead.mobile ? ` (${lead.mobile})` : ""}${time ? ` at ${time}` : ""}. ${followUpStageLabel(lead.stage)}.${last}`
 }
@@ -243,9 +384,108 @@ function getFollowUpAudioContext() {
   return followUpAudioCtx
 }
 
+const FEMALE_VOICE_HINTS = [
+  "veena",
+  "samantha",
+  "kathy",
+  "karen",
+  "tessa",
+  "moira",
+  "flo (english",
+  "sandy (english",
+  "shelley (english",
+  "female",
+  "woman",
+]
+
+const MALE_OR_NOVELTY_VOICE =
+  /rishi|daniel|fred|albert|ralph|grandpa|eddy|reed|rocko|junior|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|\bmale\b|\bman\b/i
+
+function pickFemaleCallingVoice() {
+  if (typeof window === "undefined" || !window.speechSynthesis) return null
+  const voices = window.speechSynthesis.getVoices()
+  const english = voices.filter(
+    (voice) => /^en([-_]|$)/i.test(voice.lang) && !MALE_OR_NOVELTY_VOICE.test(voice.name),
+  )
+  for (const hint of FEMALE_VOICE_HINTS) {
+    const match = english.find((voice) => voice.name.toLowerCase().includes(hint))
+    if (match) return match
+  }
+  return null
+}
+
+function rememberCallingVoice(voice: SpeechSynthesisVoice | null) {
+  if (typeof window === "undefined") return
+  try {
+    ;(window as Window & { __callingAlertVoiceName?: string }).__callingAlertVoiceName = voice?.name || ""
+  } catch {
+    // ignore
+  }
+}
+
 export function unlockFollowUpAlertSound() {
   const ctx = getFollowUpAudioContext()
   if (ctx?.state === "suspended") void ctx.resume()
+  if (typeof window !== "undefined" && window.speechSynthesis) {
+    try {
+      const remember = () => rememberCallingVoice(pickFemaleCallingVoice())
+      window.speechSynthesis.getVoices()
+      remember()
+      if (!pickFemaleCallingVoice()) {
+        window.speechSynthesis.addEventListener("voiceschanged", remember, { once: true })
+      }
+    } catch {
+      // Speech may be unavailable.
+    }
+  }
+}
+
+function speakCallingAlertNow(text: string) {
+  if (typeof window === "undefined" || !window.speechSynthesis) return
+  window.speechSynthesis.cancel()
+  const utterance = new SpeechSynthesisUtterance(text)
+  const voice = pickFemaleCallingVoice()
+  if (voice) {
+    utterance.voice = voice
+    utterance.lang = voice.lang || "en-US"
+  } else {
+    utterance.lang = "en-US"
+  }
+  utterance.rate = 0.95
+  utterance.pitch = 1
+  utterance.volume = 1
+  window.speechSynthesis.speak(utterance)
+  rememberCallingVoice(voice)
+  ;(window as Window & { __callingAlertVoice?: string }).__callingAlertVoice = text
+}
+
+export function speakCallingAlert(opts: { followUp?: boolean; social?: boolean }) {
+  if (typeof window === "undefined" || !window.speechSynthesis) return
+  const text = callingAlertVoiceText(opts)
+  try {
+    if (window.speechSynthesis.getVoices().length > 0) {
+      speakCallingAlertNow(text)
+      return
+    }
+    let spoken = false
+    const speakWhenReady = () => {
+      if (spoken) return
+      spoken = true
+      window.speechSynthesis.removeEventListener("voiceschanged", speakWhenReady)
+      speakCallingAlertNow(text)
+    }
+    window.speechSynthesis.addEventListener("voiceschanged", speakWhenReady)
+    window.setTimeout(speakWhenReady, 700)
+  } catch {
+    // Browser may block speech until a click.
+  }
+}
+
+export function announceCallingAlert(opts: { followUp?: boolean; social?: boolean }) {
+  unlockFollowUpAlertSound()
+  playFollowUpAlertSound()
+  if (typeof window === "undefined") return
+  window.setTimeout(() => speakCallingAlert(opts), 420)
 }
 
 export function playFollowUpAlertSound() {

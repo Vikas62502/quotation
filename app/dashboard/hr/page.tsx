@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
 import { api, ApiError } from "@/lib/api"
 import { getRealtime, initRealtime } from "@/lib/realtime"
@@ -53,7 +53,7 @@ import {
 } from "@/lib/calling-action-summary"
 import { filterActiveDealers } from "@/lib/active-dealers"
 import { listAssignableQuotationFromDirectory } from "@/lib/quotation-assignable-directory"
-import { HrSocialMediaSheetsPanel } from "@/components/hr-social-media-sheets-panel"
+import { MetaLeadAdsPanel } from "@/components/meta-lead-ads/meta-lead-ads-panel"
 
 type DealerOption = {
   id: string
@@ -313,7 +313,7 @@ export function HrWorkspace({
   const [isAssigning, setIsAssigning] = useState(false)
   const [activeTab, setActiveTab] = useState(() => {
     const tab = requestedTab || "assignment"
-    return tab === "meta-lead-ads" ? "assignment" : tab
+    return tab === "meta-lead-ads" || tab === "social-media" ? "social-media" : tab
   })
   const [realtimeTick, setRealtimeTick] = useState(0)
   const [uploadedLeadBatches, setUploadedLeadBatches] = useState<UploadedLeadBatch[]>([])
@@ -704,7 +704,8 @@ export function HrWorkspace({
   }
 
   useEffect(() => {
-    if (requestedTab && requestedTab !== "meta-lead-ads") setActiveTab(requestedTab)
+    if (!requestedTab) return
+    setActiveTab(requestedTab === "meta-lead-ads" ? "social-media" : requestedTab)
   }, [requestedTab])
 
   useEffect(() => {
@@ -1610,7 +1611,7 @@ export function HrWorkspace({
               value="social-media"
               className="text-sky-800/80 data-[state=active]:!border-sky-200 data-[state=active]:!bg-sky-100 data-[state=active]:!text-sky-900"
             >
-              Social Media
+              Meta Lead Ads
             </TabsTrigger>
             <TabsTrigger
               value="uploaded-data"
@@ -1800,11 +1801,7 @@ export function HrWorkspace({
           </TabsContent>
 
           <TabsContent value="social-media" className="mt-0 space-y-2">
-            <HrSocialMediaSheetsPanel
-              dealers={quotationDealers}
-              realtimeTick={realtimeTick}
-              onSyncComplete={() => setRealtimeTick((t) => t + 1)}
-            />
+            <MetaLeadAdsPanel />
           </TabsContent>
 
           <TabsContent value="uploaded-data" className="mt-0">
@@ -2401,5 +2398,6 @@ export function HrWorkspace({
 }
 
 export default function HrDashboardPage() {
-  return <HrWorkspace />
+  const searchParams = useSearchParams()
+  return <HrWorkspace requestedTab={searchParams.get("tab") || undefined} />
 }
