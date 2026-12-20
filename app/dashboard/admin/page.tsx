@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/auth-context"
 import { DashboardNav } from "@/components/dashboard-nav"
 import { DayGreeting } from "@/components/day-greeting"
 import { AccessSwitchBar } from "@/components/access-switch-bar"
-import { MotivationalLoaderFallback } from "@/components/motivational-loader"
+import { MotivationalLoader, MotivationalLoaderFallback } from "@/components/motivational-loader"
 import { SolarLogo } from "@/components/solar-logo"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -11015,7 +11015,7 @@ export default function AdminPanelPage() {
       >
         <DayGreeting
           name={dealer?.firstName || accountManager?.firstName}
-          className={reportsOnlyAccess ? "mb-2" : "mb-2 sm:mb-3"}
+          className={cn("max-md:hidden", reportsOnlyAccess ? "mb-2" : "mb-2 sm:mb-3")}
         />
         {reportsOnlyAccess ? (
           <div className="mb-2.5 flex items-center gap-2.5 rounded-xl border border-border/80 bg-card/50 px-2.5 py-2 dark:border-white/[0.08] dark:bg-white/[0.03]">
@@ -11054,23 +11054,18 @@ export default function AdminPanelPage() {
               <SheetTrigger asChild>
                 <button
                   type="button"
-                  className="flex h-10 w-full items-center gap-2.5 rounded-xl border border-orange-200/80 bg-gradient-to-r from-orange-50/95 via-white to-sky-50/80 px-2.5 text-left shadow-sm transition-colors active:bg-orange-50/80 dark:border-white/10 dark:from-[#141414] dark:via-[#141414] dark:to-[#141414] dark:active:bg-white/[0.04]"
+                  className="flex h-9 w-full items-center gap-2 rounded-lg border border-orange-200/80 bg-gradient-to-r from-orange-50/95 via-white to-sky-50/80 px-2 text-left shadow-sm transition-colors active:bg-orange-50/80 dark:border-white/10 dark:from-[#141414] dark:via-[#141414] dark:to-[#141414] dark:active:bg-white/[0.04]"
                 >
                   <span
                     className={cn(
-                      "flex size-8 shrink-0 items-center justify-center rounded-lg border shadow-sm",
+                      "flex size-6 shrink-0 items-center justify-center rounded-md border shadow-sm",
                       adminMobileNavItem.activeClass,
                     )}
                   >
                     <AdminMobileSectionIcon className="size-3.5" />
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[10px] font-semibold uppercase tracking-wide text-orange-800/65 dark:text-zinc-500">
-                      Section
-                    </span>
-                    <span className="block truncate text-[13px] font-semibold text-foreground dark:text-zinc-50">
-                      {adminMobileNavItem.label}
-                    </span>
+                  <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-foreground dark:text-zinc-50">
+                    {adminMobileNavItem.label}
                   </span>
                   <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
                 </button>
@@ -15018,10 +15013,7 @@ export default function AdminPanelPage() {
                     )
                   })()
                 ) : isAdminDataLoading && quotations.length === 0 ? (
-                  <div className="text-center py-12 text-muted-foreground">
-                    <FileText className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                    <p>Loading quotations from API...</p>
-                  </div>
+                  <MotivationalLoader variant="compact" label="Loading quotations" />
                 ) : activeQuotationList.length === 0 ? (
                   <div className="text-center py-12 text-muted-foreground">
                     <FileText className="w-12 h-12 mx-auto mb-4 opacity-50" />
@@ -16408,20 +16400,20 @@ export default function AdminPanelPage() {
           <TabsContent value="payments" className="@container space-y-3">
             <Card className={cn(ADMIN_PASTEL.amber, "gap-0 py-0")}>
               <div className="h-1.5 w-full bg-gradient-to-r from-amber-400 via-orange-400 to-emerald-400" />
-              <CardHeader className="p-3 pb-2 sm:px-5 sm:pb-2.5 sm:pt-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 text-white shadow-lg shadow-amber-300/50">
-                    <Wallet className="size-5" />
+              <CardHeader className="p-2 pb-1.5 sm:px-5 sm:pb-2.5 sm:pt-3">
+                <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+                  <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 text-white shadow-md shadow-amber-300/50 sm:size-10 sm:rounded-2xl">
+                    <Wallet className="size-4 sm:size-5" />
                   </div>
                   <div className="min-w-0">
-                    <CardTitle className="text-base text-amber-950 sm:text-lg">Account Management</CardTitle>
-                    <CardDescription className="mt-0.5 text-[11px] leading-snug sm:text-xs">
+                    <CardTitle className="text-sm text-amber-950 sm:text-lg">Account Management</CardTitle>
+                    <CardDescription className="mt-0.5 hidden text-[11px] leading-snug sm:block sm:text-xs">
                       Payments, expenses, dealer office and vendor outside — same workspace, no separate route.
                     </CardDescription>
                   </div>
                 </div>
               </CardHeader>
-              <CardContent className="p-3 pt-0 sm:px-5 sm:pb-4 sm:pt-0">
+              <CardContent className="px-1.5 pb-1.5 pt-0 sm:px-5 sm:pb-4 sm:pt-0">
                 <AdminEmbeddedAccountManagement embedded />
               </CardContent>
             </Card>
@@ -17487,9 +17479,7 @@ export default function AdminPanelPage() {
             </DialogHeader>
 
             {isLoadingQuotationDetails ? (
-              <div className="flex items-center justify-center py-12">
-                <p className="text-muted-foreground">Loading quotation details...</p>
-              </div>
+              <MotivationalLoader variant="compact" label="Loading quotation" />
             ) : editingQuotation ? (
               <div className="space-y-4">
                 {/* Status */}

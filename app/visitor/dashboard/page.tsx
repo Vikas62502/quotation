@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState, type DragEvent } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
 import { api, ApiError, apiErrorToUserMessage } from "@/lib/api"
@@ -490,6 +490,8 @@ export default function VisitorDashboardPage() {
   const [rowDiagramPreview, setRowDiagramPreview] = useState<string | null>(null)
   const [meterImagePreview, setMeterImagePreview] = useState<string | null>(null)
   const [geotagImagePreview, setGeotagImagePreview] = useState<string | null>(null)
+  const [localPreviewByUrl, setLocalPreviewByUrl] = useState<Record<string, string>>({})
+  const localPreviewByUrlRef = useRef<Record<string, string>>({})
   /** Count of site images already on the visit when the complete dialog opens (URL strings). */
   const [persistedSiteImageCount, setPersistedSiteImageCount] = useState(0)
   const [reason, setReason] = useState("")
@@ -526,10 +528,19 @@ export default function VisitorDashboardPage() {
     }
   }, [isAuthenticated, role, access, router, visitor])
 
+  useEffect(() => {
+    if (!visitor) return
+    const refresh = () => {
+      void loadAssignedVisits()
+    }
+    window.addEventListener("chairbord:visit-updated", refresh)
+    return () => window.removeEventListener("chairbord:visit-updated", refresh)
+  }, [visitor])
+
   const useApi = process.env.NEXT_PUBLIC_USE_API !== "false"
 
   /** Every visit action (accept, complete, incomplete, reschedule, cancel) needs an OTP sent to the visitor. */
-  const { requestOtp: requestVisitActionOtp, otpDialog: visitActionOtpDialog } = useVisitActionOtp({
+  const { requestOtp: requestVisitActionOtp, otpDialog: visitActionOtpDialog, otpOpen: visitActionOtpOpen } = useVisitActionOtp({
     useApi,
     visitorName: visitor ? `${visitor.firstName || ""} ${visitor.lastName || ""}`.trim() : "",
     visitorMobile: visitor?.mobile,
@@ -540,7 +551,8 @@ export default function VisitorDashboardPage() {
       quotationId: visit.quotationId,
       actionLabel,
       customerLabel: visit.quotation?.customer
-        ? `${visit.quotation.customer.firstName || ""} ${visit.quotation.customer.lastName || ""}`.trim()
+        ? `${visit.quotation.customer.firstName || ""} ${visit.quotation.customer.lastName || ""}`.trim() ||
+          (visit.quotation.customer as { fullName?: string }).fullName
         : undefined,
     })
 
@@ -612,6 +624,15 @@ export default function VisitorDashboardPage() {
 
   const fetchDetailedVisitRecord = async (visit: VisitWithQuotation): Promise<VisitWithQuotation> => {
     if (!useApi) return visit
+
+    if (!visit.quotationId) {
+      try {
+        const detail = await api.visits.getById(visit.id)
+        return mapVisitApiRecord(detail, { includeDetails: true })
+      } catch {
+        return visit
+      }
+    }
 
     const [visitResult, quotationResult] = await Promise.allSettled([
       api.visits.getByQuotation(visit.quotationId),
@@ -848,6 +869,7 @@ export default function VisitorDashboardPage() {
       // Never fall back meter/geotag to site images — keep uploads distinct.
       setMeterImagePreview(targetVisit.meterImage || null)
       setGeotagImagePreview(targetVisit.geotagImage || null)
+      clearLocalPreviews()
       setCompleteNotes(targetVisit.notes || "")
       setCompleteDialogOpen(true)
     } else {
@@ -908,6 +930,23 @@ export default function VisitorDashboardPage() {
       toast({
         title: "Upload in progress",
         description: "Wait for the image uploads to finish before submitting the visit.",
+        variant: "destructive",
+      })
+      return
+    }
+
+    const missing: string[] = []
+    if (!lengthFeet.trim()) missing.push("length")
+    if (!widthFeet.trim()) missing.push("width")
+    if (!backLegFeet.trim()) missing.push("back leg")
+    if (!frontLegFeet.trim()) missing.push("front leg")
+    if (imagePreviews.length === 0) missing.push("at least one site image")
+    if (!meterImagePreview) missing.push("meter image")
+    if (!geotagImagePreview) missing.push("geotag image")
+    if (missing.length > 0) {
+      toast({
+        title: "Complete visit is not ready",
+        description: `Add ${missing.join(", ")} before submitting.`,
         variant: "destructive",
       })
       return
@@ -989,17 +1028,20 @@ export default function VisitorDashboardPage() {
       setPersistedSiteImageCount(0)
       setRowDiagramPreview(null)
       setMeterImagePreview(null)
+      setGeotagImagePreview(null)
+      clearLocalPreviews()
       setCompleteNotes("")
     } catch (error) {
       console.error("Error completing visit:", error)
       const message = apiErrorToUserMessage(error)
-      if (error instanceof ApiError && (error.code === "AUTH_004" || /insufficient permissions/i.test(message))) {
-        alert(
-          "Submit blocked by backend permissions for visitor complete endpoint. Please allow visitor role on visit complete API.",
-        )
-      } else {
-        alert(message || "Failed to complete visit")
-      }
+      toast({
+        title: "Could not complete visit",
+        description:
+          error instanceof ApiError && (error.code === "AUTH_004" || /insufficient permissions/i.test(message))
+            ? "Submit was blocked by visit complete permissions."
+            : message || "Failed to complete visit",
+        variant: "destructive",
+      })
     } finally {
       setIsCompletingVisit(false)
     }
@@ -1125,19 +1167,72 @@ export default function VisitorDashboardPage() {
     }
   }
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || [])
-    e.target.value = ""
-    if (files.length === 0) return
+  const rememberLocalPreview = (serverUrl: string, file: File) => {
+    const localUrl = URL.createObjectURL(file)
+    const next = { ...localPreviewByUrlRef.current, [serverUrl]: localUrl }
+    localPreviewByUrlRef.current = next
+    setLocalPreviewByUrl(next)
+  }
+
+  const clearLocalPreviews = () => {
+    Object.values(localPreviewByUrlRef.current).forEach((url) => URL.revokeObjectURL(url))
+    localPreviewByUrlRef.current = {}
+    setLocalPreviewByUrl({})
+  }
+
+  const previewSrc = (url: string | null) => {
+    if (!url) return ""
+    return localPreviewByUrl[url] || url
+  }
+
+  const acceptVisitImage = (file: File) => {
+    const name = file.name.toLowerCase()
+    const type = file.type.toLowerCase()
+    const imageLike =
+      type.startsWith("image/") ||
+      name.endsWith(".heic") ||
+      name.endsWith(".heif") ||
+      name.endsWith(".jpg") ||
+      name.endsWith(".jpeg") ||
+      name.endsWith(".png") ||
+      name.endsWith(".webp")
+    if (!imageLike) {
+      toast({
+        title: "Unsupported file",
+        description: `${file.name} is not an image. Use PNG, JPG, WEBP, or HEIC.`,
+        variant: "destructive",
+      })
+      return false
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast({
+        title: "File too large",
+        description: `${file.name} is over 10MB.`,
+        variant: "destructive",
+      })
+      return false
+    }
+    return true
+  }
+
+  const preventDropDefaults = (event: DragEvent<HTMLElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
+  }
+
+  const uploadSiteFiles = async (files: File[]) => {
+    const accepted = files.filter(acceptVisitImage)
+    if (accepted.length === 0) return
 
     if (useApi && selectedVisit) {
       setIsUploadingCompleteAsset(true)
       try {
-        const uploadedUrls: string[] = []
-        for (const file of files) {
-          uploadedUrls.push(await api.visits.uploadCompletionAsset(selectedVisit.id, "images", file))
+        for (const file of accepted) {
+          const uploadedUrl = await api.visits.uploadCompletionAsset(selectedVisit.id, "images", file)
+          rememberLocalPreview(uploadedUrl, file)
+          setImagePreviews((prev) => [...prev, uploadedUrl])
         }
-        setImagePreviews((prev) => [...prev, ...uploadedUrls])
+        toast({ title: "Site image uploaded", description: `${accepted.length} image${accepted.length === 1 ? "" : "s"} added.` })
       } catch (error) {
         toast({
           title: "Image upload failed",
@@ -1150,7 +1245,7 @@ export default function VisitorDashboardPage() {
       return
     }
 
-    files.forEach((file) => {
+    accepted.forEach((file) => {
       const reader = new FileReader()
       reader.onload = (loadEvent) => {
         setImagePreviews((prev) => [...prev, loadEvent.target?.result as string])
@@ -1159,26 +1254,45 @@ export default function VisitorDashboardPage() {
     })
   }
 
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || [])
+    e.target.value = ""
+    await uploadSiteFiles(files)
+  }
+
   const removeImage = (index: number) => {
+    const removed = imagePreviews[index]
+    if (removed && localPreviewByUrlRef.current[removed]) {
+      URL.revokeObjectURL(localPreviewByUrlRef.current[removed])
+      const next = { ...localPreviewByUrlRef.current }
+      delete next[removed]
+      localPreviewByUrlRef.current = next
+      setLocalPreviewByUrl(next)
+    }
     setImagePreviews((prev) => prev.filter((_, i) => i !== index))
     if (index < persistedSiteImageCount) {
       setPersistedSiteImageCount((c) => Math.max(0, c - 1))
     }
   }
 
-  const handleRowDiagramUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    e.target.value = ""
-    if (!file) return
+  const uploadSingleCompleteAsset = async (
+    file: File,
+    field: "rowDiagramImage" | "meterImage" | "geotagImage",
+    setPreview: (url: string | null) => void,
+    failTitle: string,
+  ) => {
+    if (!acceptVisitImage(file)) return
 
     if (useApi && selectedVisit) {
       setIsUploadingCompleteAsset(true)
       try {
-        const uploadedUrl = await api.visits.uploadCompletionAsset(selectedVisit.id, "rowDiagramImage", file)
-        setRowDiagramPreview(uploadedUrl)
+        const uploadedUrl = await api.visits.uploadCompletionAsset(selectedVisit.id, field, file)
+        rememberLocalPreview(uploadedUrl, file)
+        setPreview(uploadedUrl)
+        toast({ title: "Image uploaded", description: file.name })
       } catch (error) {
         toast({
-          title: "Row diagram upload failed",
+          title: failTitle,
           description: apiErrorToUserMessage(error),
           variant: "destructive",
         })
@@ -1189,8 +1303,15 @@ export default function VisitorDashboardPage() {
     }
 
     const reader = new FileReader()
-    reader.onload = (ev) => setRowDiagramPreview(ev.target?.result as string)
+    reader.onload = (ev) => setPreview(ev.target?.result as string)
     reader.readAsDataURL(file)
+  }
+
+  const handleRowDiagramUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ""
+    if (!file) return
+    await uploadSingleCompleteAsset(file, "rowDiagramImage", setRowDiagramPreview, "Row diagram upload failed")
   }
 
   const clearRowDiagram = () => {
@@ -1201,27 +1322,7 @@ export default function VisitorDashboardPage() {
     const file = e.target.files?.[0]
     e.target.value = ""
     if (!file) return
-
-    if (useApi && selectedVisit) {
-      setIsUploadingCompleteAsset(true)
-      try {
-        const uploadedUrl = await api.visits.uploadCompletionAsset(selectedVisit.id, "meterImage", file)
-        setMeterImagePreview(uploadedUrl)
-      } catch (error) {
-        toast({
-          title: "Meter image upload failed",
-          description: apiErrorToUserMessage(error),
-          variant: "destructive",
-        })
-      } finally {
-        setIsUploadingCompleteAsset(false)
-      }
-      return
-    }
-
-    const reader = new FileReader()
-    reader.onload = (ev) => setMeterImagePreview(ev.target?.result as string)
-    reader.readAsDataURL(file)
+    await uploadSingleCompleteAsset(file, "meterImage", setMeterImagePreview, "Meter image upload failed")
   }
 
   const clearMeterImage = () => {
@@ -1232,27 +1333,7 @@ export default function VisitorDashboardPage() {
     const file = e.target.files?.[0]
     e.target.value = ""
     if (!file) return
-
-    if (useApi && selectedVisit) {
-      setIsUploadingCompleteAsset(true)
-      try {
-        const uploadedUrl = await api.visits.uploadCompletionAsset(selectedVisit.id, "geotagImage", file)
-        setGeotagImagePreview(uploadedUrl)
-      } catch (error) {
-        toast({
-          title: "Geotag image upload failed",
-          description: apiErrorToUserMessage(error),
-          variant: "destructive",
-        })
-      } finally {
-        setIsUploadingCompleteAsset(false)
-      }
-      return
-    }
-
-    const reader = new FileReader()
-    reader.onload = (ev) => setGeotagImagePreview(ev.target?.result as string)
-    reader.readAsDataURL(file)
+    await uploadSingleCompleteAsset(file, "geotagImage", setGeotagImagePreview, "Geotag image upload failed")
   }
 
   const clearGeotagImage = () => {
@@ -1459,7 +1540,7 @@ export default function VisitorDashboardPage() {
           const filteredVisits = assignedVisits.filter((visit) => {
             // Filter by agent (dropdown)
             if (agentFilter !== "all") {
-              if (visit.quotation.dealerId !== agentFilter) return false
+              if ((visit.quotation?.dealerId || visit.dealer?.id) !== agentFilter) return false
             }
 
             // Search across multiple fields
@@ -1591,15 +1672,15 @@ export default function VisitorDashboardPage() {
                         <div className="min-w-0 space-y-2">
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="text-sm sm:text-base font-semibold truncate">
-                              {visit.quotation.customer.firstName} {visit.quotation.customer.lastName}
+                              {visit.quotation?.customer?.firstName || ""} {visit.quotation?.customer?.lastName || ""}
                             </p>
                             {getStatusBadge(visit.status)}
                             {isPast ? <Badge variant="outline" className="text-xs">Past Visit</Badge> : null}
                           </div>
                           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                            <Badge variant="outline" className="text-[11px] border-sky-200 bg-sky-50 text-sky-800">{visit.quotation.id}</Badge>
-                            <span className="truncate max-w-full">Agent: {getDealerName(visit.quotation.dealerId, visit)}</span>
-                            {visit.quotation.customer.mobile ? (
+                            <Badge variant="outline" className="text-[11px] border-sky-200 bg-sky-50 text-sky-800">{visit.quotation?.id || "No quotation"}</Badge>
+                            <span className="truncate max-w-full">Agent: {getDealerName(visit.quotation?.dealerId || visit.dealer?.id || "", visit)}</span>
+                            {visit.quotation?.customer?.mobile ? (
                               <a href={`tel:${visit.quotation.customer.mobile}`} className="text-primary hover:underline">
                                 {visit.quotation.customer.mobile}
                               </a>
@@ -2043,7 +2124,14 @@ export default function VisitorDashboardPage() {
       />
 
       {/* Reject Dialog */}
-      <Dialog open={statusDialogOpen} onOpenChange={setStatusDialogOpen}>
+      <Dialog
+        open={statusDialogOpen}
+        modal={!visitActionOtpOpen}
+        onOpenChange={(open) => {
+          if (!open && visitActionOtpOpen) return
+          setStatusDialogOpen(open)
+        }}
+      >
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>Reject Visit</DialogTitle>
@@ -2084,7 +2172,14 @@ export default function VisitorDashboardPage() {
       </Dialog>
 
       {/* Complete Dialog */}
-      <Dialog open={completeDialogOpen} onOpenChange={setCompleteDialogOpen}>
+      <Dialog
+        open={completeDialogOpen}
+        modal={!visitActionOtpOpen}
+        onOpenChange={(open) => {
+          if (!open && visitActionOtpOpen) return
+          setCompleteDialogOpen(open)
+        }}
+      >
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Complete Visit</DialogTitle>
@@ -2165,7 +2260,16 @@ export default function VisitorDashboardPage() {
 
             <div>
               <Label>Site Images *</Label>
-              <div className="mt-2 border-2 border-dashed border-violet-200 bg-gradient-to-b from-white to-violet-50/40 rounded-xl p-6 text-center hover:border-violet-300 transition-colors">
+              <div
+                className="mt-2 border-2 border-dashed border-violet-200 bg-gradient-to-b from-white to-violet-50/40 rounded-xl p-6 text-center hover:border-violet-300 transition-colors"
+                onDragEnter={preventDropDefaults}
+                onDragOver={preventDropDefaults}
+                onDrop={(event) => {
+                  preventDropDefaults(event)
+                  if (isUploadingCompleteAsset) return
+                  void uploadSiteFiles(Array.from(event.dataTransfer.files || []))
+                }}
+              >
                 <Upload className="w-10 h-10 mx-auto text-muted-foreground mb-3" />
                 <p className="text-sm font-medium text-foreground mb-1">Click to upload or drag and drop</p>
                 <p className="text-xs text-muted-foreground mb-3">PNG, JPG up to 10MB each</p>
@@ -2195,7 +2299,7 @@ export default function VisitorDashboardPage() {
                   {imagePreviews.map((preview, index) => (
                     <div key={index} className="relative group">
                       <img
-                        src={preview}
+                        src={previewSrc(preview)}
                         alt={`Preview ${index + 1}`}
                         className="w-full h-32 object-cover rounded-lg border"
                       />
@@ -2217,7 +2321,17 @@ export default function VisitorDashboardPage() {
 
             <div>
               <Label htmlFor="row-diagram-upload">Row diagram image (optional)</Label>
-              <div className="mt-2 border-2 border-dashed border-sky-200 bg-gradient-to-b from-white to-sky-50/40 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div
+                className="mt-2 border-2 border-dashed border-sky-200 bg-gradient-to-b from-white to-sky-50/40 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                onDragEnter={preventDropDefaults}
+                onDragOver={preventDropDefaults}
+                onDrop={(event) => {
+                  preventDropDefaults(event)
+                  const file = event.dataTransfer.files?.[0]
+                  if (!file || isUploadingCompleteAsset) return
+                  void uploadSingleCompleteAsset(file, "rowDiagramImage", setRowDiagramPreview, "Row diagram upload failed")
+                }}
+              >
                 <p className="text-sm text-muted-foreground">Upload a row layout sketch or diagram (PNG, JPG up to 10MB).</p>
                 <div className="flex items-center gap-2 shrink-0">
                   <Input
@@ -2248,7 +2362,7 @@ export default function VisitorDashboardPage() {
               {rowDiagramPreview && (
                 <div className="mt-3 relative inline-block group">
                   <img
-                    src={rowDiagramPreview}
+                    src={previewSrc(rowDiagramPreview)}
                     alt="Row diagram preview"
                     className="max-h-40 rounded-lg border object-contain"
                   />
@@ -2258,7 +2372,17 @@ export default function VisitorDashboardPage() {
 
             <div>
               <Label htmlFor="meter-image-upload">Meter image *</Label>
-              <div className="mt-2 border-2 border-dashed border-sky-200 bg-gradient-to-b from-white to-sky-50/40 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div
+                className="mt-2 border-2 border-dashed border-sky-200 bg-gradient-to-b from-white to-sky-50/40 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                onDragEnter={preventDropDefaults}
+                onDragOver={preventDropDefaults}
+                onDrop={(event) => {
+                  preventDropDefaults(event)
+                  const file = event.dataTransfer.files?.[0]
+                  if (!file || isUploadingCompleteAsset) return
+                  void uploadSingleCompleteAsset(file, "meterImage", setMeterImagePreview, "Meter image upload failed")
+                }}
+              >
                 <p className="text-sm text-muted-foreground">Upload clear meter photo (PNG, JPG up to 10MB).</p>
                 <div className="flex items-center gap-2 shrink-0">
                   <Input
@@ -2289,7 +2413,7 @@ export default function VisitorDashboardPage() {
               {meterImagePreview && (
                 <div className="mt-3 relative inline-block group">
                   <img
-                    src={meterImagePreview}
+                    src={previewSrc(meterImagePreview)}
                     alt="Meter image preview"
                     className="max-h-40 rounded-lg border object-contain"
                   />
@@ -2299,7 +2423,17 @@ export default function VisitorDashboardPage() {
 
             <div>
               <Label htmlFor="geotag-image-upload">Geotag image of visitor *</Label>
-              <div className="mt-2 border-2 border-dashed border-sky-200 bg-gradient-to-b from-white to-sky-50/40 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div
+                className="mt-2 border-2 border-dashed border-sky-200 bg-gradient-to-b from-white to-sky-50/40 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                onDragEnter={preventDropDefaults}
+                onDragOver={preventDropDefaults}
+                onDrop={(event) => {
+                  preventDropDefaults(event)
+                  const file = event.dataTransfer.files?.[0]
+                  if (!file || isUploadingCompleteAsset) return
+                  void uploadSingleCompleteAsset(file, "geotagImage", setGeotagImagePreview, "Geotag image upload failed")
+                }}
+              >
                 <p className="text-sm text-muted-foreground">
                   Upload visitor geotag photo at site (PNG, JPG up to 10MB). Kept separate from site and meter images.
                 </p>
@@ -2338,7 +2472,7 @@ export default function VisitorDashboardPage() {
               {geotagImagePreview && (
                 <div className="mt-3 relative inline-block group">
                   <img
-                    src={geotagImagePreview}
+                    src={previewSrc(geotagImagePreview)}
                     alt="Geotag image preview"
                     className="max-h-40 rounded-lg border object-contain"
                   />
@@ -2361,23 +2495,20 @@ export default function VisitorDashboardPage() {
               </p>
             </div>
 
+            <p className="text-xs text-muted-foreground">
+              {isUploadingCompleteAsset
+                ? "Uploading image…"
+                : !lengthFeet || !widthFeet || !backLegFeet || !frontLegFeet || imagePreviews.length === 0 || !meterImagePreview || !geotagImagePreview
+                  ? "Add length, width, back leg, front leg, a site image, meter photo, and geotag photo, then press Complete Visit."
+                  : "All required visit details are ready. Complete Visit will ask for the visitor OTP."}
+            </p>
             <div className="flex justify-end gap-2">
               <Button variant="outline" disabled={isCompletingVisit || isUploadingCompleteAsset} onClick={() => setCompleteDialogOpen(false)}>
                 Cancel
               </Button>
               <Button
                 onClick={handleCompleteVisit}
-                disabled={
-                  isCompletingVisit ||
-                  isUploadingCompleteAsset ||
-                  !lengthFeet ||
-                  !widthFeet ||
-                  !backLegFeet ||
-                  !frontLegFeet ||
-                  imagePreviews.length === 0 ||
-                  !meterImagePreview ||
-                  !geotagImagePreview
-                }
+                disabled={isCompletingVisit || isUploadingCompleteAsset}
                 className="border border-sky-200 bg-gradient-to-r from-sky-100 to-cyan-50 text-sky-900 hover:from-sky-200 hover:to-cyan-100"
               >
                 <CheckCircle className="w-4 h-4 mr-2" />
@@ -2389,7 +2520,14 @@ export default function VisitorDashboardPage() {
       </Dialog>
 
       {/* Incomplete/Reschedule Dialog */}
-      <Dialog open={incompleteRescheduleDialogOpen} onOpenChange={setIncompleteRescheduleDialogOpen}>
+      <Dialog
+        open={incompleteRescheduleDialogOpen}
+        modal={!visitActionOtpOpen}
+        onOpenChange={(open) => {
+          if (!open && visitActionOtpOpen) return
+          setIncompleteRescheduleDialogOpen(open)
+        }}
+      >
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>

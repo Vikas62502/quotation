@@ -37,6 +37,7 @@ import { openQuotationDocumentPreview } from "@/lib/open-quotation-document-prev
 import { formatPersonName } from "@/lib/name-display"
 import { canOpenSection, getPostLoginPath } from "@/lib/user-access"
 import { CityMultiSelectFilter } from "@/components/city-multi-select-filter"
+import { MotivationalLoader } from "@/components/motivational-loader"
 import { matchesCityFilter } from "@/lib/service-cities"
 import { cn } from "@/lib/utils"
 import { DEALER_PORTAL_PAGE_BG } from "@/lib/dealer-portal-ui"
@@ -116,7 +117,8 @@ export default function DashboardPage() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [visitQuotation, setVisitQuotation] = useState<Quotation | null>(null)
   const [visitDialogOpen, setVisitDialogOpen] = useState(false)
-  const [isLoading, setIsLoading] = useState(false)
+  const [standaloneVisits, setStandaloneVisits] = useState<any[]>([])
+  const [isLoading, setIsLoading] = useState(true)
   const [quotationVisits, setQuotationVisits] = useState<Record<string, any[]>>({})
   const [documentsDialogOpen, setDocumentsDialogOpen] = useState(false)
   const [documentsQuotation, setDocumentsQuotation] = useState<Quotation | null>(null)
@@ -286,8 +288,11 @@ export default function DashboardPage() {
   }, [isAuthenticated, router, dealer, role, access])
 
   const loadQuotations = async () => {
-    if (!dealer?.id) return
-    
+    if (!dealer?.id) {
+      setIsLoading(false)
+      return
+    }
+
     setIsLoading(true)
     try {
       if (useApi) {
@@ -346,42 +351,69 @@ export default function DashboardPage() {
 
   const loadVisitsForQuotations = async (quotationList: Quotation[]) => {
     const visitsMap: Record<string, any[]> = {}
+    quotationList.forEach((quotation) => {
+      visitsMap[quotation.id] = []
+    })
 
-    await Promise.all(
-      quotationList.map(async (quotation) => {
-        try {
-          if (useApi) {
-            const response = await api.visits.getByQuotation(quotation.id)
-            const visitsList = extractVisitsFromApiResponse(response)
-            visitsMap[quotation.id] = visitsList.map((v) => mapApiVisitForQuotationStatus(v))
-          } else {
-            const stored = localStorage.getItem(`visits_${quotation.id}`)
-            if (stored) {
-              const visits = JSON.parse(stored)
-              visitsMap[quotation.id] = (Array.isArray(visits) ? visits : []).map((v: any) =>
-                mapApiVisitForQuotationStatus(v),
-              )
-            } else {
-              visitsMap[quotation.id] = []
-            }
+    if (useApi) {
+      try {
+        const response = await api.visits.getAll({ page: 1, limit: 500 })
+        const visitsList = extractVisitsFromApiResponse(response)
+        const standalone: any[] = []
+        for (const visit of visitsList) {
+          const mapped = mapApiVisitForQuotationStatus(visit)
+          const quotationId = String(mapped.quotationId || "")
+          if (quotationId && visitsMap[quotationId]) {
+            visitsMap[quotationId].push(mapped)
+          } else if (!quotationId) {
+            standalone.push({
+              ...mapped,
+              customerName: String(
+                (visit as any).customerName ||
+                  (visit as any).customer?.fullName ||
+                  `${(visit as any).customer?.firstName || ""} ${(visit as any).customer?.lastName || ""}`.trim(),
+              ),
+              customerMobile: String((visit as any).customerMobile || (visit as any).customer?.mobile || ""),
+              location: String((visit as any).location || ""),
+            })
           }
-        } catch (error) {
-          console.error(`Error loading visits for quotation ${quotation.id}:`, error)
-          visitsMap[quotation.id] = []
         }
-      }),
-    )
+        setStandaloneVisits(standalone)
+      } catch (error) {
+        console.error("Error loading visits:", error)
+        setStandaloneVisits([])
+      }
+    } else {
+      quotationList.forEach((quotation) => {
+        const stored = localStorage.getItem(`visits_${quotation.id}`)
+        if (!stored) return
+        const visits = JSON.parse(stored)
+        visitsMap[quotation.id] = (Array.isArray(visits) ? visits : []).map((v: any) =>
+          mapApiVisitForQuotationStatus(v),
+        )
+      })
+      const storedStandalone = JSON.parse(localStorage.getItem("visits_standalone") || "[]")
+      setStandaloneVisits(Array.isArray(storedStandalone) ? storedStandalone : [])
+    }
 
     setQuotationVisits(visitsMap)
   }
 
   const handleVisitDialogClose = (open: boolean) => {
     setVisitDialogOpen(open)
-    // Reload visits when dialog closes to update status
-    if (!open && quotations.length > 0) {
-      loadVisitsForQuotations(quotations)
+    if (!open) {
+      setVisitQuotation(null)
+      void loadVisitsForQuotations(quotations)
     }
   }
+
+  useEffect(() => {
+    const refresh = () => {
+      void loadVisitsForQuotations(quotations)
+    }
+    window.addEventListener("chairbord:visit-updated", refresh)
+    return () => window.removeEventListener("chairbord:visit-updated", refresh)
+  }, [quotations])
 
   const getDocumentsForm = (quotationId: string) => {
     return documentsFormById[quotationId] || createEmptyDocumentsForm()
@@ -399,7 +431,9 @@ export default function DashboardPage() {
 
   const { uploadingField, onDocumentFileSelected } = useQuotationDocumentFileUpload(useApi, updateDocumentsForm)
 
-  if (!isAuthenticated) return null
+  if (!isAuthenticated) {
+    return <MotivationalLoader variant="full" label="Loading dashboard" />
+  }
   const canUseQuotation = canOpenSection(access, role, "quotation") || role === "dealer"
   if ((role === "account-management" || role === "hr") && !canUseQuotation) {
     return (
@@ -571,14 +605,28 @@ export default function DashboardPage() {
       <main className="container mx-auto px-3 py-3 sm:px-4 sm:py-4">
         <div className="mb-2.5 flex flex-col gap-2 sm:mb-3 sm:flex-row sm:items-center">
           <DayGreeting name={dealer?.firstName} className="min-w-0 flex-1" />
-          <Button
-            size="sm"
-            onClick={() => router.push("/dashboard/new-quotation")}
-            className="h-9 gap-1.5 bg-gradient-to-r from-orange-500 to-amber-500 px-3 text-xs font-semibold text-white hover:from-orange-600 hover:to-amber-600 sm:hidden"
-          >
-            <PlusCircle className="size-3.5" />
-            New Quotation
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setVisitQuotation(null)
+                setVisitDialogOpen(true)
+              }}
+              className="h-9 gap-1.5 px-3 text-xs font-semibold"
+            >
+              <Calendar className="size-3.5" />
+              Schedule visit
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => router.push("/dashboard/new-quotation")}
+              className="h-9 gap-1.5 bg-gradient-to-r from-orange-500 to-amber-500 px-3 text-xs font-semibold text-white hover:from-orange-600 hover:to-amber-600 sm:hidden"
+            >
+              <PlusCircle className="size-3.5" />
+              New Quotation
+            </Button>
+          </div>
         </div>
 
         <div className="mb-3 grid grid-cols-2 gap-2 lg:mb-4 lg:grid-cols-4">
@@ -614,6 +662,37 @@ export default function DashboardPage() {
 
         <DealerFyAnalytics quotations={quotations} loading={isLoading} className="mb-3 lg:mb-4" />
 
+        {standaloneVisits.length > 0 ? (
+          <Card className="mb-3 min-w-0 gap-0 overflow-hidden border-orange-200/80 bg-white py-0 shadow-sm dark:border-white/[0.08] dark:bg-[#141414]">
+            <CardHeader className="space-y-0 border-b border-orange-100/80 bg-gradient-to-r from-orange-50 via-white to-amber-50 p-3 sm:px-4 sm:py-2.5">
+              <CardTitle className="text-sm text-orange-950 sm:text-base">Visits without quotation</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-1.5 p-3 sm:px-4">
+              {standaloneVisits.slice(0, 8).map((visit) => (
+                <button
+                  key={visit.id}
+                  type="button"
+                  onClick={() => {
+                    setVisitQuotation(null)
+                    setVisitDialogOpen(true)
+                  }}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg border border-orange-100 bg-orange-50/40 px-2.5 py-2 text-left dark:border-white/10 dark:bg-white/[0.03]"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-xs font-semibold">{visit.customerName || "Customer"}</span>
+                    <span className="block truncate text-[11px] text-muted-foreground">
+                      {[visit.customerMobile, visit.date, visit.time].filter(Boolean).join(" · ")}
+                    </span>
+                  </span>
+                  <Badge variant="outline" className="shrink-0 text-[10px] capitalize">
+                    {visit.status || "pending"}
+                  </Badge>
+                </button>
+              ))}
+            </CardContent>
+          </Card>
+        ) : null}
+
         <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2 lg:items-start">
         <Card className="min-w-0 gap-0 overflow-hidden border-indigo-200/80 bg-white py-0 shadow-sm dark:border-white/[0.08] dark:bg-[#141414]">
           <div className="h-1.5 w-full bg-gradient-to-r from-indigo-400 via-violet-400 to-sky-400" />
@@ -642,7 +721,9 @@ export default function DashboardPage() {
             </div>
           </CardHeader>
           <CardContent className="p-3 sm:px-4 sm:pb-3">
-            {recentQuotations.length === 0 ? (
+            {isLoading && recentQuotations.length === 0 ? (
+              <MotivationalLoader variant="compact" label="Loading quotations" />
+            ) : recentQuotations.length === 0 ? (
               <div className="py-8 text-center text-muted-foreground">
                 <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-full bg-indigo-100 text-indigo-500">
                   <FileText className="size-6" />

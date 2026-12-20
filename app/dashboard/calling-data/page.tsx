@@ -26,6 +26,7 @@ import {
 import { extractCallingActionList, journeyMobilesMatch } from "@/lib/journey-calling-actions"
 import { getRealtime } from "@/lib/realtime"
 import { DashboardNav } from "@/components/dashboard-nav"
+import { MotivationalLoader } from "@/components/motivational-loader"
 import { DealerPageHero } from "@/components/dealer-page-hero"
 import { DEALER_PORTAL_PAGE_BG } from "@/lib/dealer-portal-ui"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -212,6 +213,10 @@ type ActionLogItem = {
   leadStatus?: string
   lead_status?: string
   externalId?: string
+  dealerId?: string
+  dealerName?: string
+  assignedDealerId?: string
+  assignedDealerName?: string
 }
 
 /** Four consolidated sections; every original status point is listed under one part. */
@@ -870,6 +875,9 @@ function mergeScheduledLeadRows(existing: CallingLead, incoming: CallingLead): C
       ? incoming.nextFollowUpAt || existing.nextFollowUpAt
       : existing.nextFollowUpAt || incoming.nextFollowUpAt,
     customerNote: incoming.customerNote || existing.customerNote,
+    assignedDealerId: incoming.assignedDealerId || existing.assignedDealerId,
+    assignedDealerName: incoming.assignedDealerName || existing.assignedDealerName,
+    uploadBatchId: incoming.uploadBatchId || existing.uploadBatchId,
     sourceType: incoming.sourceType || existing.sourceType,
     sheetSourceId: incoming.sheetSourceId || existing.sheetSourceId,
     uploadFileName: incoming.uploadFileName || existing.uploadFileName,
@@ -981,8 +989,8 @@ function scheduledLeadFromActionLog(item: ActionLogItem): CallingLead | null {
     city: item.city,
     state: item.state,
     customerNote: item.customerNote,
-    assignedDealerId: "",
-    assignedDealerName: "",
+    assignedDealerId: String(item.dealerId || item.assignedDealerId || "").trim(),
+    assignedDealerName: String(item.dealerName || item.assignedDealerName || "").trim(),
     createdAt: item.actionAt || new Date().toISOString(),
     status: "rescheduled",
     action: item.action === "follow_up" || item.action === "rescheduled" ? item.action : "follow_up",
@@ -1197,6 +1205,8 @@ export default function CallingDataPage() {
   const shownScheduledReminderRef = useRef<Record<string, true>>({})
   const submittingLeadIdsRef = useRef<Set<string>>(new Set())
   const [queueSanctionedLeadIds, setQueueSanctionedLeadIds] = useState<Set<string>>(() => new Set())
+  const [queueLoading, setQueueLoading] = useState(true)
+  const [historyLoading, setHistoryLoading] = useState(true)
   const [createCustomLeadOpen, setCreateCustomLeadOpen] = useState(false)
   const [isCreatingCustomLead, setIsCreatingCustomLead] = useState(false)
   const [customLeadForm, setCustomLeadForm] = useState({
@@ -2181,6 +2191,32 @@ export default function CallingDataPage() {
     router.push(`/dashboard/new-quotation?${params.toString()}`)
   }
 
+  const openQuotationFromAction = (item: ActionLogItem, remark?: string) => {
+    openNewQuotationWithPrefill(
+      {
+        id: item.leadId || item.id,
+        name: item.name,
+        mobile: item.mobile,
+        altMobile: "",
+        kNumber: item.kNumber,
+        address: item.address,
+        customerNote: item.customerNote,
+        city: item.city,
+        state: item.state,
+        assignedDealerId: dealer?.id || "",
+        assignedDealerName: "",
+        createdAt: new Date().toISOString(),
+        status: "assigned",
+        sourceType: item.sourceType || item.source_type,
+        platform: item.platform,
+        campaignName: item.campaignName,
+        sheetSourceId: item.sheetSourceId,
+        uploadFileName: item.uploadFileName || item.upload_file_name || item.fileName,
+      },
+      { callRemark: remark, customerNote: item.customerNote },
+    )
+  }
+
   const applyQueueResponse = (
     response: any,
     options?: {
@@ -2485,6 +2521,7 @@ export default function CallingDataPage() {
     if (!authReady || !isAuthenticated) return
     if (!useApi) {
       setLeads([])
+      setQueueLoading(false)
       toast({
         title: "API mode required",
         description: "Enable backend API mode to load dealer calling queue.",
@@ -2673,6 +2710,8 @@ export default function CallingDataPage() {
         description: message,
         variant: "destructive",
       })
+    } finally {
+      setQueueLoading(false)
     }
   }
 
@@ -2694,8 +2733,11 @@ export default function CallingDataPage() {
           mergeActionLogEntries([...prev, ...storedBuckets.notConnected]),
         )
       }
+      setHistoryLoading(false)
       return
     }
+
+    try {
 
     const queryParams = {
       limit: 2000,
@@ -2744,6 +2786,9 @@ export default function CallingDataPage() {
       setDialledActions((prev) => mergeActionLogEntries([...prev, ...dialledFromHistory]))
       setConnectedActionItems((prev) => mergeActionLogEntries([...prev, ...connectedFromHistory]))
       setNotConnectedActionItems((prev) => mergeActionLogEntries([...prev, ...notConnectedFromHistory]))
+    }
+    } finally {
+      setHistoryLoading(false)
     }
   }
 
@@ -3034,13 +3079,14 @@ export default function CallingDataPage() {
 
   const todayFollowUps = useMemo(
     () =>
-      derivedScheduledLeads.filter(
-        (lead) =>
-          callingLeadVisibleToDealer(lead, callingVisibilityCtx) &&
-          (isFollowUpToday(lead.nextFollowUpAt) ||
-            (lead.nextFollowUpAt ? new Date(lead.nextFollowUpAt).getTime() <= Date.now() : false)),
-      ),
-    [derivedScheduledLeads, callingVisibilityCtx],
+      derivedScheduledLeads.filter((lead) => {
+        if (!lead.nextFollowUpAt) return false
+        const at = new Date(lead.nextFollowUpAt).getTime()
+        if (!Number.isFinite(at)) return false
+        // Due today, or already overdue — same rows the follow-up list shows for today.
+        return isFollowUpToday(lead.nextFollowUpAt) || at <= Date.now()
+      }),
+    [derivedScheduledLeads],
   )
   const todaySocialFollowUps = useMemo(
     () => todayFollowUps.filter((lead) => isSocialFollowUpLead(lead)),
@@ -3090,11 +3136,17 @@ export default function CallingDataPage() {
       if (!matchesHistorySourceFilter(lead, historySourceFilter)) return false
       if (!term) return true
       const remarkText = getScheduledLeadFreeRemark(lead)
-      const haystack = [lead.name, lead.mobile, lead.kNumber, lead.address, lead.city, lead.state, lead.callRemark, remarkText]
+      const haystack = [lead.name, lead.mobile, lead.altMobile, lead.kNumber, lead.address, lead.city, lead.state, lead.callRemark, lead.campaignName, remarkText]
         .filter(Boolean)
         .join(" ")
         .toLowerCase()
-      return haystack.includes(term)
+      if (haystack.includes(term)) return true
+      const digits = term.replace(/\D/g, "")
+      if (digits.length >= 3) {
+        const mobileDigits = `${lead.mobile || ""}${lead.altMobile || ""}`.replace(/\D/g, "")
+        return mobileDigits.includes(digits)
+      }
+      return false
     })
   }, [derivedScheduledLeads, scheduledSearchTerm, scheduledTimeFilter, historySourceFilter])
 
@@ -4189,7 +4241,11 @@ export default function CallingDataPage() {
     })
   }
 
-  if (!authReady || !isAuthenticated) return null
+  if (!authReady) {
+    return <MotivationalLoader variant="full" label="Loading calling data" />
+  }
+
+  if (!isAuthenticated) return null
 
   return (
     <div className={DEALER_PORTAL_PAGE_BG}>
@@ -4513,7 +4569,11 @@ export default function CallingDataPage() {
                 </CardHeader>
                 <CardContent className="space-y-3 pt-0">
                   {todayFollowUps.length === 0 ? (
-                    <p className="py-4 text-sm text-muted-foreground">No follow-ups due today.</p>
+                    queueLoading ? (
+                      <MotivationalLoader variant="compact" label="Loading follow-ups" />
+                    ) : (
+                      <p className="py-4 text-sm text-muted-foreground">No follow-ups due today.</p>
+                    )
                   ) : (
                     <>
                       {(
@@ -4534,9 +4594,10 @@ export default function CallingDataPage() {
                               const stage = resolveFollowUpStage(lead)
                               const socialLead = isSocialFollowUpLead(lead)
                               return (
-                                <button
+                                <div
                                   key={getScheduledLeadDedupeKey(lead)}
-                                  type="button"
+                                  role="button"
+                                  tabIndex={0}
                                   className={cn(
                                     "w-full rounded-xl px-3 py-2 text-left text-sm space-y-1 border shadow-sm border-l-4",
                                     socialLead
@@ -4544,6 +4605,13 @@ export default function CallingDataPage() {
                                       : "border-violet-200 bg-gradient-to-b from-violet-50/80 to-white border-l-violet-500 text-zinc-950 hover:border-violet-400 hover:bg-violet-50 hover:text-zinc-950",
                                   )}
                                   onClick={() => {
+                                    setScheduledSearchTerm(lead.mobile || lead.name || "")
+                                    setScheduledTimeFilter("today")
+                                    setFlowTab("scheduled")
+                                  }}
+                                  onKeyDown={(event) => {
+                                    if (event.key !== "Enter" && event.key !== " ") return
+                                    event.preventDefault()
                                     setScheduledSearchTerm(lead.mobile || lead.name || "")
                                     setScheduledTimeFilter("today")
                                     setFlowTab("scheduled")
@@ -4588,7 +4656,24 @@ export default function CallingDataPage() {
                                   ) : (
                                     <p className="text-[11px] text-muted-foreground">Last msg: —</p>
                                   )}
-                                </button>
+                                  <div className="flex justify-end pt-0.5">
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      className="h-7 bg-white px-2 text-[11px]"
+                                      onClick={(event) => {
+                                        event.stopPropagation()
+                                        openNewQuotationWithPrefill(lead, {
+                                          customerNote: lastMessage,
+                                          callRemark: lastMessage,
+                                        })
+                                      }}
+                                    >
+                                      Quotation
+                                    </Button>
+                                  </div>
+                                </div>
                               )
                             })
                           )}
@@ -4625,12 +4710,15 @@ export default function CallingDataPage() {
                     </p>
                   </div>
                 </div>
-                <div className="flex flex-col sm:flex-row gap-2 w-full lg:w-auto lg:max-w-3xl">
+                <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap lg:w-auto lg:max-w-none lg:justify-end">
                   <Input
                     value={scheduledSearchTerm}
-                    onChange={(e) => setScheduledSearchTerm(e.target.value)}
+                    onChange={(e) => {
+                      setScheduledSearchTerm(e.target.value)
+                      setScheduledPage(1)
+                    }}
                     placeholder="Search name, mobile, K number..."
-                    className="h-8 w-full sm:flex-1"
+                    className="h-8 w-full min-w-[12rem] sm:w-56 sm:flex-none"
                   />
                   <HistorySourceFilterSelect value={historySourceFilter} onChange={handleHistorySourceFilterChange} />
                   <Button
@@ -4659,7 +4747,11 @@ export default function CallingDataPage() {
             </CardHeader>
             <CardContent className="pt-0">
               {filteredScheduledLeads.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-4">No scheduled follow-ups available.</p>
+                queueLoading ? (
+                  <MotivationalLoader variant="compact" label="Loading follow-ups" />
+                ) : (
+                  <p className="text-sm text-muted-foreground py-4">No scheduled follow-ups available.</p>
+                )
               ) : (
                 <div className="space-y-1.5">
                   {pagedScheduled.items.map((lead, index) => {
@@ -4676,66 +4768,59 @@ export default function CallingDataPage() {
                     const lastMessage = followUpLastMessage(lead)
                     const stage = resolveFollowUpStage(lead)
                           return (
-                      <div key={getScheduledLeadDedupeKey(lead)} className="space-y-1.5">
+                      <div key={getScheduledLeadDedupeKey(lead)} className="space-y-1">
                       {showGroupHeader ? (
-                        <p className="pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        <p className="pt-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                           {socialLead ? "Social media follow-up" : "Calling data follow-up"}
                         </p>
                       ) : null}
                       <div
                         className={cn(
-                          "rounded-xl px-3 py-2 text-sm space-y-1.5 border shadow-sm border-l-4",
+                          "rounded-lg px-2.5 py-1.5 text-sm space-y-1 border shadow-sm border-l-4",
                           socialLead
                             ? "border-sky-200 bg-gradient-to-b from-sky-50 to-white border-l-sky-500"
                             : "border-violet-200 bg-gradient-to-b from-violet-50/80 to-white border-l-violet-500",
                         )}
                       >
-                        <div className="flex flex-col gap-1 min-w-0 sm:flex-row sm:items-start sm:gap-2">
-                          <div className="min-w-0 flex-1">
-                            <p className="font-semibold break-words leading-snug">{lead.name || "—"}</p>
-                            <p className="text-xs text-muted-foreground tabular-nums">{lead.mobile || "No mobile"}</p>
-                      </div>
-                          <div className="flex flex-wrap items-center gap-1.5 sm:justify-end sm:shrink-0">
-                            <Badge variant="outline" className="shrink-0 h-5 px-1.5 text-[10px] border-violet-200 bg-violet-50 text-violet-800">
-                              Follow-up
-                            </Badge>
-                            <Badge variant="outline" className="shrink-0 h-5 px-1.5 text-[10px] border-blue-200 bg-blue-50 text-blue-800">
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                          <p className="min-w-0 truncate text-[13px] font-semibold leading-none">
+                            {lead.name || "—"}
+                            <span className="ml-1.5 font-normal tabular-nums text-muted-foreground">{lead.mobile || "No mobile"}</span>
+                          </p>
+                          <div className="ml-auto flex flex-wrap items-center gap-1">
+                            <Badge variant="outline" className="h-4 shrink-0 px-1 text-[10px] border-blue-200 bg-blue-50 text-blue-800">
                               Decision Pending
                             </Badge>
-                            <Badge variant="outline" className="shrink-0 h-5 px-1.5 text-[10px]">
+                            <Badge variant="outline" className="h-4 shrink-0 px-1 text-[10px]">
                               {followUpStageLabel(stage)}
                             </Badge>
                             {socialLead ? (
-                              <Badge variant="outline" className="shrink-0 h-5 px-1.5 text-[10px] border-sky-200 bg-sky-50 text-sky-900 gap-0.5">
-                                <Sparkles className="w-2.5 h-2.5" />
+                              <Badge variant="outline" className="h-4 shrink-0 gap-0.5 px-1 text-[10px] border-sky-200 bg-sky-50 text-sky-900">
+                                <Sparkles className="h-2.5 w-2.5" />
                                 Social
                               </Badge>
                             ) : (
-                              <Badge variant="outline" className="shrink-0 h-5 px-1.5 text-[10px] border-orange-200 bg-orange-50 text-orange-800">
+                              <Badge variant="outline" className="h-4 shrink-0 px-1 text-[10px] border-orange-200 bg-orange-50 text-orange-800">
                                 Calling data
                               </Badge>
                             )}
-                            <span className="text-[11px] text-muted-foreground">
+                            <span className="text-[10px] text-muted-foreground">
                               {formatDateTime(lead.nextFollowUpAt)}
                             </span>
                           </div>
                         </div>
-                        <p className="text-[11px] text-muted-foreground break-words sm:truncate">
+                        <p className="truncate text-[11px] text-muted-foreground">
                           {[
                             lead.kNumber ? `K ${lead.kNumber}` : null,
                             lead.address || null,
                             lead.platform,
                             lead.campaignName,
+                            lastMessage ? `Last: ${lastMessage}` : null,
                           ]
                             .filter(Boolean)
-                            .join(" · ") || "K No / Address —"}
+                            .join(" · ") || "No address or last message"}
                         </p>
-                        {lastMessage ? (
-                          <p className="text-[11px] text-foreground/80 break-words">Last msg: {lastMessage}</p>
-                        ) : (
-                          <p className="text-[11px] text-muted-foreground">Last msg: —</p>
-                        )}
-                        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.2fr)_11rem_auto_12rem_auto_auto_auto] gap-1.5 items-center">
+                        <div className="grid grid-cols-1 items-center gap-1 sm:grid-cols-[minmax(0,1fr)_9.5rem_auto_11.5rem_auto_auto_auto]">
                           <Input
                             className="h-8"
                             placeholder="Remark"
@@ -4764,7 +4849,7 @@ export default function CallingDataPage() {
                                 </Select>
                           <label
                             htmlFor={`scheduled-reschedule-flow-${lead.id}`}
-                            className="flex items-center gap-1.5 text-[11px] text-muted-foreground whitespace-nowrap cursor-pointer"
+                            className="flex h-8 shrink-0 items-center gap-2 rounded-md border border-zinc-200 bg-white px-2 text-[11px] text-zinc-800 whitespace-nowrap cursor-pointer"
                           >
                                 <Checkbox
                                   id={`scheduled-reschedule-flow-${lead.id}`}
@@ -4921,7 +5006,11 @@ export default function CallingDataPage() {
             </CardHeader>
             <CardContent className="pt-0">
               {filteredFlowDialledActions.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-4">No dialled data found.</p>
+                queueLoading || historyLoading ? (
+                  <MotivationalLoader variant="compact" label="Loading dialled data" />
+                ) : (
+                  <p className="text-sm text-muted-foreground py-4">No dialled data found.</p>
+                )
               ) : (
                 <div className="space-y-1.5">
                   {pagedDialled.items.map((item) => {
@@ -5080,7 +5169,7 @@ export default function CallingDataPage() {
                             <>
                               <label
                                 htmlFor={`dialled-reschedule-${rowKey}`}
-                                className="flex items-center gap-1.5 text-[11px] text-muted-foreground whitespace-nowrap cursor-pointer shrink-0"
+                                className="flex h-8 shrink-0 items-center gap-2 rounded-md border border-zinc-200 bg-white px-2 text-[11px] text-zinc-800 whitespace-nowrap cursor-pointer"
                               >
                             <Checkbox
                               id={`dialled-reschedule-${rowKey}`}
@@ -5147,6 +5236,14 @@ export default function CallingDataPage() {
                           ) : (
                             "Update"
                           )}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 shrink-0"
+                          onClick={() => openQuotationFromAction(item, remark)}
+                        >
+                          Quotation
                         </Button>
                         </div>
                       </div>
@@ -5217,7 +5314,11 @@ export default function CallingDataPage() {
             </CardHeader>
             <CardContent className="pt-0">
               {filteredFlowConnectedActions.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-4">No connected data found.</p>
+                queueLoading || historyLoading ? (
+                  <MotivationalLoader variant="compact" label="Loading connected data" />
+                ) : (
+                  <p className="text-sm text-muted-foreground py-4">No connected data found.</p>
+                )
               ) : (
                 <div className="space-y-1.5">
                   {pagedConnected.items.map((item) => {
@@ -5278,7 +5379,7 @@ export default function CallingDataPage() {
                             </p>
                           </div>
                         ) : null}
-                        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.4fr)_11rem_auto_12rem_auto] gap-1.5 items-center">
+                        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.4fr)_11rem_auto_12rem_auto_auto] gap-1.5 items-center">
                           <Input
                             className="h-8"
                             placeholder={wasTransferred ? "Transfer message" : "Remark"}
@@ -5300,7 +5401,7 @@ export default function CallingDataPage() {
                             <SelectItem value="decision_pending">Decision Pending</SelectItem>
                           </SelectContent>
                         </Select>
-                          <label htmlFor={`connected-reschedule-${rowKey}`} className="flex items-center gap-1.5 text-[11px] text-muted-foreground whitespace-nowrap cursor-pointer">
+                          <label htmlFor={`connected-reschedule-${rowKey}`} className="flex h-8 shrink-0 items-center gap-2 rounded-md border border-zinc-200 bg-white px-2 text-[11px] text-zinc-800 whitespace-nowrap cursor-pointer">
                             <Checkbox
                               id={`connected-reschedule-${rowKey}`}
                               checked={isReschedule}
@@ -5353,6 +5454,14 @@ export default function CallingDataPage() {
                           ) : (
                             "Update"
                           )}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8"
+                          onClick={() => openQuotationFromAction(item, remark)}
+                        >
+                          Quotation
                         </Button>
                         </div>
                       </div>
@@ -5425,7 +5534,11 @@ export default function CallingDataPage() {
             </CardHeader>
             <CardContent className="pt-0">
               {filteredFlowNotConnectedActions.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-4">No not-connected data found.</p>
+                queueLoading || historyLoading ? (
+                  <MotivationalLoader variant="compact" label="Loading not connected data" />
+                ) : (
+                  <p className="text-sm text-muted-foreground py-4">No not-connected data found.</p>
+                )
               ) : (
                 <div className="space-y-1.5">
                   {pagedNotConnected.items.map((item) => {
@@ -5472,7 +5585,7 @@ export default function CallingDataPage() {
                             .filter(Boolean)
                             .join(" · ") || "K No / Address —"}
                         </p>
-                        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.3fr)_12rem_auto_auto] gap-1.5 items-center">
+                        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.3fr)_12rem_auto_auto_auto] gap-1.5 items-center">
                           <Input
                             className="h-8"
                             placeholder="Remark"
@@ -5493,7 +5606,7 @@ export default function CallingDataPage() {
                           </Select>
                           <label
                             htmlFor={`transfer-connected-${rowKey}`}
-                            className="flex items-center gap-1.5 text-[11px] font-medium whitespace-nowrap cursor-pointer"
+                            className="flex h-8 shrink-0 items-center gap-2 rounded-md border border-zinc-200 bg-white px-2 text-[11px] font-medium text-zinc-800 whitespace-nowrap cursor-pointer"
                           >
                             <Checkbox
                               id={`transfer-connected-${rowKey}`}
@@ -5589,6 +5702,14 @@ export default function CallingDataPage() {
                             "Update"
                           )}
                         </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8"
+                          onClick={() => openQuotationFromAction(item, remark)}
+                        >
+                          Quotation
+                        </Button>
                         </div>
                         {transferToConnected ? (
                           <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.2fr)_11rem_auto_12rem] gap-1.5 items-center rounded-md border border-emerald-200 bg-emerald-50/60 px-2 py-1.5">
@@ -5627,7 +5748,7 @@ export default function CallingDataPage() {
                             </Select>
                             <label
                               htmlFor={`not-connected-reschedule-${rowKey}`}
-                              className="flex items-center gap-1.5 text-[11px] text-muted-foreground whitespace-nowrap cursor-pointer"
+                              className="flex h-8 shrink-0 items-center gap-2 rounded-md border border-zinc-200 bg-white px-2 text-[11px] text-zinc-800 whitespace-nowrap cursor-pointer"
                             >
                               <Checkbox
                                 id={`not-connected-reschedule-${rowKey}`}
@@ -5663,7 +5784,9 @@ export default function CallingDataPage() {
             </TabsContent>
 
             <TabsContent value="current_lead" className="mt-2.5 focus-visible:outline-none">
-        {!currentLead ? (
+        {queueLoading && !currentLead ? (
+          <MotivationalLoader variant="compact" label="Loading calling data" />
+        ) : !currentLead ? (
           <Card className="gap-0 overflow-hidden border-orange-200/70 py-0 shadow-none dark:border-white/[0.08] dark:bg-[#141414]">
             <CardContent className="space-y-2 py-8 text-center text-muted-foreground">
               <div className="mx-auto flex size-10 items-center justify-center rounded-lg bg-orange-500/15 text-orange-600 dark:bg-orange-400/15 dark:text-orange-300">
@@ -6213,6 +6336,20 @@ export default function CallingDataPage() {
                           <label htmlFor="deal-closed-checkbox" className="text-sm cursor-pointer select-none">
                             Quotation shared and deal closed
                           </label>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="ml-auto h-8 bg-white"
+                            onClick={() =>
+                              openNewQuotationWithPrefill(
+                                { ...currentLead, ...leadForView },
+                                { callRemark, customerNote: leadForView.customerNote },
+                              )
+                            }
+                          >
+                            Quotation
+                          </Button>
                         </div>
                       ) : null}
 
@@ -6343,6 +6480,20 @@ export default function CallingDataPage() {
                           ) : (
                             "Submit"
                           )}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-8"
+                          onClick={() =>
+                            openNewQuotationWithPrefill(
+                              { ...currentLead, ...leadForView },
+                              { callRemark, customerNote: leadForView.customerNote },
+                            )
+                          }
+                        >
+                          Quotation
                         </Button>
                       </div>
                     </div>
@@ -6617,7 +6768,11 @@ export default function CallingDataPage() {
           </CardHeader>
           <CardContent>
             {filteredRecentActions.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No action history available.</p>
+              queueLoading || historyLoading ? (
+                <MotivationalLoader variant="compact" label="Loading action history" />
+              ) : (
+                <p className="text-sm text-muted-foreground">No action history available.</p>
+              )
             ) : (
               <div className="space-y-2">
                 {filteredRecentActions.map((item) => {

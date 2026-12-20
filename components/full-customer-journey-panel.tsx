@@ -815,7 +815,7 @@ export function FullCustomerJourneyPanel({
         ) : (
           <div ref={scrollRootRef} className={`${maxHeightClassName} overflow-y-auto space-y-2 pr-1`}>
             {isLoading ? (
-              <p className="text-xs text-teal-800/70">Updating journey data…</p>
+              <MotivationalLoaderFallback label="Updating journey" />
             ) : null}
             {visibleItems.map((row) => {
               const expanded = expandedId === row.id

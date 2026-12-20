@@ -19,6 +19,7 @@ import { CityMultiSelectFilter } from "@/components/city-multi-select-filter"
 import { matchesCityFilter } from "@/lib/service-cities"
 import { DealerPageHero } from "@/components/dealer-page-hero"
 import { DEALER_PANEL_TONES, DEALER_PORTAL_PAGE_BG, dealerCustomerCardClass } from "@/lib/dealer-portal-ui"
+import { MotivationalLoader } from "@/components/motivational-loader"
 
 interface CustomerData {
   id?: string
@@ -40,9 +41,10 @@ interface CustomerData {
 const ADMIN_USERNAME = "admin"
 
 export default function CustomersPage() {
-  const { isAuthenticated, dealer } = useAuth()
+  const { isAuthenticated, dealer, authReady } = useAuth()
   const router = useRouter()
   const [customers, setCustomers] = useState<CustomerData[]>([])
+  const [isLoading, setIsLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState("")
   const [filterCities, setFilterCities] = useState<string[]>([])
   const [editingCustomer, setEditingCustomer] = useState<CustomerData | null>(null)
@@ -63,6 +65,8 @@ export default function CustomersPage() {
   const useApi = process.env.NEXT_PUBLIC_USE_API !== "false"
 
   useEffect(() => {
+    if (!authReady) return
+
     if (!isAuthenticated) {
       router.push("/login")
       return
@@ -75,11 +79,15 @@ export default function CustomersPage() {
     }
 
     loadCustomers()
-  }, [isAuthenticated, router, dealer])
+  }, [authReady, isAuthenticated, router, dealer])
 
   const loadCustomers = async () => {
-    if (!dealer?.id) return
+    if (!dealer?.id) {
+      setIsLoading(false)
+      return
+    }
 
+    setIsLoading(true)
     try {
       if (useApi) {
         // Get all customers for this dealer
@@ -196,7 +204,13 @@ export default function CustomersPage() {
       }
     } catch (error) {
       console.error("Error loading customers:", error)
+    } finally {
+      setIsLoading(false)
     }
+  }
+
+  if (!authReady) {
+    return <MotivationalLoader variant="full" label="Loading customers" />
   }
 
   if (!isAuthenticated) return null
@@ -250,7 +264,9 @@ export default function CustomersPage() {
             </div>
           </CardHeader>
           <CardContent>
-            {filteredCustomers.length === 0 ? (
+            {isLoading && filteredCustomers.length === 0 ? (
+              <MotivationalLoader variant="compact" label="Loading customers" />
+            ) : filteredCustomers.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground">
                 <Users className="w-12 h-12 mx-auto mb-4 opacity-50" />
                 <p>No customers found</p>

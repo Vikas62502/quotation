@@ -23,6 +23,7 @@ import {
 import { SolarLogo } from "@/components/solar-logo"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { DealerFollowUpReminders } from "@/components/dealer-follow-up-reminders"
+import { VisitAssignmentAlerts } from "@/components/visit-assignment-alerts"
 import { PricingSheetViewDialog } from "@/components/pricing-sheet-view-dialog"
 import { PRICING_PDF_SCOPE_OPTIONS, type PricingPdfScope } from "@/lib/download-dcr-pricing-pdf"
 import { usePricingTables } from "@/lib/use-pricing-tables"
@@ -700,6 +701,12 @@ export function DashboardNav() {
 
               {showDealerSidebar || pathname.startsWith("/dashboard/calling-data") ? (
                 <DealerFollowUpReminders />
+              ) : null}
+
+              {showDealerSidebar || pathname.startsWith("/dashboard/calling-data") || pathname.startsWith("/visitor") ? (
+                <VisitAssignmentAlerts
+                  hideTrigger={showDealerSidebar || pathname.startsWith("/dashboard/calling-data")}
+                />
               ) : null}
 
               <ThemeToggle className="h-8 w-8 rounded-xl" />

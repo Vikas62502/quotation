@@ -122,10 +122,12 @@ function BankingRowCard({
   const stageLabelText =
     row.stage === "submitted" ? "Submitted" : visual === "completed" ? "Completed" : statusLabel(visual)
 
+  const openDetails = () => onOpenDetails?.(row.quotation)
+
   return (
     <div
       className={cn(
-        "group relative isolate grid grid-cols-1 items-center gap-x-3 gap-y-2 border-l-[3px] bg-white px-3 py-2.5 transition-colors hover:bg-amber-50/50 sm:grid-cols-2 lg:grid-cols-[minmax(14rem,1.35fr)_minmax(6.25rem,0.6fr)_minmax(7rem,0.7fr)_minmax(7.25rem,0.75fr)_minmax(8rem,0.85fr)_7.75rem]",
+        "group relative isolate border-l-[3px] bg-white transition-colors hover:bg-amber-50/50",
         visual === "completed"
           ? "border-l-emerald-500"
           : visual === "partial"
@@ -134,102 +136,189 @@ function BankingRowCard({
         statusRowClass(visual),
       )}
     >
-      <div className="min-w-0 overflow-hidden">
-        <button
-          type="button"
-          className={cn(
-            "truncate text-left text-[13px] font-semibold leading-snug text-slate-900",
-            onOpenDetails && "hover:text-amber-800 hover:underline",
-          )}
-          title={row.customerName}
-          onClick={() => onOpenDetails?.(row.quotation)}
-        >
-          {row.customerName}
-        </button>
-        <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] tabular-nums text-slate-500">
-          <Phone className="size-3 shrink-0 text-amber-600/80" />
-          <span className="truncate">{row.customerMobile || "—"}</span>
+      <div className="space-y-1 px-2 py-1.5 lg:hidden">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            className={cn(
+              "min-w-0 truncate text-left text-[13px] font-semibold leading-tight text-slate-900",
+              onOpenDetails && "hover:text-amber-800 hover:underline",
+            )}
+            title={row.customerName}
+            onClick={openDetails}
+          >
+            {row.customerName}
+          </button>
+          <span
+            className={cn(
+              "shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none",
+              statusBadgeClass(visual),
+            )}
+          >
+            {stageLabelText}
+          </span>
+        </div>
+        <p className="truncate text-[10px] leading-tight text-slate-500">
+          <span className="tabular-nums">{row.customerMobile || "—"}</span>
+          <span className="mx-1 text-slate-300">·</span>
+          <span className="font-mono">{row.quotationId}</span>
+          <span className="mx-1 text-slate-300">·</span>
+          {row.paymentTypeLabel}
         </p>
-        <p className="mt-0.5 truncate font-mono text-[10px] text-slate-400">{row.quotationId}</p>
-        <div className="mt-1.5 flex max-w-full min-w-0 items-center gap-1.5 overflow-hidden rounded-lg border border-amber-200/70 bg-amber-50/60 px-1.5 py-1">
-          <Building2 className="size-3.5 shrink-0 text-amber-700" />
-          <div className="min-w-0 flex-1 overflow-hidden">
-            <p className="truncate text-[11px] font-medium leading-snug text-slate-800" title={dealerName}>
-              {dealerName || "Unassigned"}
+        <p
+          className="truncate text-[10px] leading-tight text-slate-600"
+          title={`${dealerName || "Unassigned"} ${dealerMobile || ""}`}
+        >
+          {dealerName || "Unassigned"}
+          <span className="mx-1 text-slate-300">·</span>
+          <span className="tabular-nums">{dealerMobile || "—"}</span>
+        </p>
+        <div className="flex items-end gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="text-[9px] font-semibold uppercase leading-none tracking-wide text-slate-500">1st paid</p>
+            <p className={cn("mt-0.5 truncate text-[12px] font-bold leading-none tabular-nums", statusAccentTextClass(visual))}>
+              {formatInr(row.firstLoanPaid)}
             </p>
-            <p className="truncate text-[10px] tabular-nums text-slate-500">{dealerMobile || "—"}</p>
+            <p className="mt-0.5 truncate text-[9px] leading-none text-slate-500">Loan {formatInr(row.loanAmount)}</p>
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[9px] font-semibold uppercase leading-none tracking-wide text-slate-500">
+              {showSecondPaid ? "2nd paid" : "2nd left"}
+            </p>
+            <p className={cn("mt-0.5 truncate text-[12px] font-bold leading-none tabular-nums", secondClass)}>
+              {formatInr(secondValue)}
+            </p>
+            {row.stage === "submitted" && row.assignedPersonName ? (
+              <p className="mt-0.5 truncate text-[9px] leading-none text-slate-500" title={row.assignedPersonName}>
+                {row.assignedPersonName}
+              </p>
+            ) : (
+              <p className="mt-0.5 truncate text-[9px] leading-none text-slate-400">
+                {formatDate(row.approvedAt || row.createdAt)}
+              </p>
+            )}
+          </div>
+          {row.stage === "pending_bank" && onSubmit ? (
+            <Button
+              type="button"
+              size="sm"
+              className="h-7 shrink-0 gap-1 bg-amber-600 px-2 text-[10px] font-semibold text-white hover:bg-amber-700"
+              onClick={() => onSubmit(row)}
+            >
+              <Send className="size-3" />
+              Submit
+            </Button>
+          ) : null}
+        </div>
+        <p className="truncate text-[10px] leading-tight text-slate-600" title={bankDetails}>
+          {bankDetails || "—"}
+          {row.stage === "submitted" ? (
+            <>
+              <span className="mx-1 text-slate-300">·</span>
+              {formatDate(row.approvedAt || row.createdAt)}
+            </>
+          ) : null}
+        </p>
+      </div>
+
+      <div className="hidden items-center gap-x-3 px-3 py-2.5 lg:grid lg:grid-cols-[minmax(14rem,1.35fr)_minmax(6.25rem,0.6fr)_minmax(7rem,0.7fr)_minmax(7.25rem,0.75fr)_minmax(8rem,0.85fr)_7.75rem]">
+        <div className="min-w-0 overflow-hidden">
+          <button
+            type="button"
+            className={cn(
+              "truncate text-left text-[13px] font-semibold leading-snug text-slate-900",
+              onOpenDetails && "hover:text-amber-800 hover:underline",
+            )}
+            title={row.customerName}
+            onClick={openDetails}
+          >
+            {row.customerName}
+          </button>
+          <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] tabular-nums text-slate-500">
+            <Phone className="size-3 shrink-0 text-amber-600/80" />
+            <span className="truncate">{row.customerMobile || "—"}</span>
+          </p>
+          <p className="mt-0.5 truncate font-mono text-[10px] text-slate-400">{row.quotationId}</p>
+          <div className="mt-1.5 flex max-w-full min-w-0 items-center gap-1.5 overflow-hidden rounded-lg border border-amber-200/70 bg-amber-50/60 px-1.5 py-1">
+            <Building2 className="size-3.5 shrink-0 text-amber-700" />
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <p className="truncate text-[11px] font-medium leading-snug text-slate-800" title={dealerName}>
+                {dealerName || "Unassigned"}
+              </p>
+              <p className="truncate text-[10px] tabular-nums text-slate-500">{dealerMobile || "—"}</p>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div className="min-w-0 overflow-hidden">
-        <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Type</p>
-        <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[12px] font-semibold text-slate-900">
-          <Banknote className="size-3.5 shrink-0 text-amber-600" />
-          <span className="truncate">{row.paymentTypeLabel}</span>
-        </p>
-        <span
-          className={cn(
-            "mt-1 inline-flex rounded-full border px-1.5 py-0.5 text-[10px] font-semibold",
-            statusBadgeClass(visual),
-          )}
-        >
-          {stageLabelText}
-        </span>
-      </div>
-
-      <div className="min-w-0 overflow-hidden">
-        <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">1st loan paid</p>
-        <p
-          className={cn(
-            "mt-0.5 whitespace-nowrap text-[13px] font-bold leading-none tabular-nums",
-            statusAccentTextClass(visual),
-          )}
-        >
-          {formatInr(row.firstLoanPaid)}
-        </p>
-        <p className="mt-1 truncate text-[10px] text-slate-500">Loan {formatInr(row.loanAmount)}</p>
-      </div>
-
-      <div className="min-w-0 overflow-hidden">
-        <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">
-          {showSecondPaid ? "2nd loan paid" : "2nd remaining"}
-        </p>
-        <p className={cn("mt-0.5 whitespace-nowrap text-[13px] font-bold leading-none tabular-nums", secondClass)}>
-          {formatInr(secondValue)}
-        </p>
-        {row.stage === "submitted" && row.assignedPersonName ? (
-          <p className="mt-1 truncate text-[10px] text-slate-500" title={row.assignedPersonName}>
-            Assigned {row.assignedPersonName}
+        <div className="min-w-0 overflow-hidden">
+          <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Type</p>
+          <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[12px] font-semibold text-slate-900">
+            <Banknote className="size-3.5 shrink-0 text-amber-600" />
+            <span className="truncate">{row.paymentTypeLabel}</span>
           </p>
-        ) : null}
-      </div>
-
-      <div className="min-w-0 overflow-hidden">
-        <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Bank</p>
-        <p className="mt-0.5 truncate text-[11px] font-medium text-slate-700" title={bankDetails}>
-          {bankDetails || "—"}
-        </p>
-        <p className="mt-1 flex items-center gap-1 text-[10px] text-slate-500">
-          <Calendar className="size-3 shrink-0 text-amber-600/80" />
-          <span className="whitespace-nowrap">{formatDate(row.approvedAt || row.createdAt)}</span>
-        </p>
-      </div>
-
-      <div className="flex min-w-0 items-center justify-start gap-2 lg:justify-end lg:pl-2 lg:pr-1">
-        {row.stage === "pending_bank" && onSubmit ? (
-          <Button
-            type="button"
-            size="sm"
-            className="h-8 shrink-0 gap-1.5 bg-amber-600 px-3 text-[11px] font-semibold text-white hover:bg-amber-700"
-            onClick={() => onSubmit(row)}
+          <span
+            className={cn(
+              "mt-1 inline-flex rounded-full border px-1.5 py-0.5 text-[10px] font-semibold",
+              statusBadgeClass(visual),
+            )}
           >
-            <Send className="size-3.5" />
-            Submit
-          </Button>
-        ) : (
-          <span className="hidden text-[10px] text-slate-400 lg:inline">—</span>
-        )}
+            {stageLabelText}
+          </span>
+        </div>
+
+        <div className="min-w-0 overflow-hidden">
+          <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">1st loan paid</p>
+          <p
+            className={cn(
+              "mt-0.5 whitespace-nowrap text-[13px] font-bold leading-none tabular-nums",
+              statusAccentTextClass(visual),
+            )}
+          >
+            {formatInr(row.firstLoanPaid)}
+          </p>
+          <p className="mt-1 truncate text-[10px] text-slate-500">Loan {formatInr(row.loanAmount)}</p>
+        </div>
+
+        <div className="min-w-0 overflow-hidden">
+          <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">
+            {showSecondPaid ? "2nd loan paid" : "2nd remaining"}
+          </p>
+          <p className={cn("mt-0.5 whitespace-nowrap text-[13px] font-bold leading-none tabular-nums", secondClass)}>
+            {formatInr(secondValue)}
+          </p>
+          {row.stage === "submitted" && row.assignedPersonName ? (
+            <p className="mt-1 truncate text-[10px] text-slate-500" title={row.assignedPersonName}>
+              Assigned {row.assignedPersonName}
+            </p>
+          ) : null}
+        </div>
+
+        <div className="min-w-0 overflow-hidden">
+          <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Bank</p>
+          <p className="mt-0.5 truncate text-[11px] font-medium text-slate-700" title={bankDetails}>
+            {bankDetails || "—"}
+          </p>
+          <p className="mt-1 flex items-center gap-1 text-[10px] text-slate-500">
+            <Calendar className="size-3 shrink-0 text-amber-600/80" />
+            <span className="whitespace-nowrap">{formatDate(row.approvedAt || row.createdAt)}</span>
+          </p>
+        </div>
+
+        <div className="flex min-w-0 items-center justify-end gap-2 pl-2 pr-1">
+          {row.stage === "pending_bank" && onSubmit ? (
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 shrink-0 gap-1.5 bg-amber-600 px-3 text-[11px] font-semibold text-white hover:bg-amber-700"
+              onClick={() => onSubmit(row)}
+            >
+              <Send className="size-3.5" />
+              Submit
+            </Button>
+          ) : (
+            <span className="text-[10px] text-slate-400">—</span>
+          )}
+        </div>
       </div>
     </div>
   )
@@ -504,27 +593,27 @@ export function AdminBankingPanel({
   return (
     <Card className="gap-0 overflow-hidden rounded-2xl border-amber-200/80 bg-gradient-to-b from-amber-50/50 via-white to-orange-50/40 py-0 shadow-sm">
       <div className="h-1 w-full bg-gradient-to-r from-amber-400 via-orange-300 to-rose-400" />
-      <CardHeader className="space-y-0 p-2.5 pb-1.5 sm:px-3 sm:pt-2">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 text-white shadow-md shadow-amber-300/40">
+      <CardHeader className="space-y-0 p-2 pb-1 sm:px-3 sm:pt-2 sm:pb-1.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-orange-600 text-white shadow-md shadow-amber-300/40 sm:size-8 sm:rounded-xl">
             <Landmark className="size-3.5" />
           </span>
           <div className="min-w-0">
             <CardTitle className="text-sm text-amber-950 sm:text-base">Banking</CardTitle>
-            <CardDescription className="mt-0 text-[11px] leading-snug">
+            <CardDescription className="mt-0 hidden text-[11px] leading-snug sm:block">
               Loan / cash+loan from Accounts — submit from Pending, then Completed when loan remaining is ₹0.
             </CardDescription>
           </div>
         </div>
       </CardHeader>
-      <CardContent className="space-y-2 p-2.5 pt-0 sm:px-3 sm:pb-3">
+      <CardContent className="space-y-1.5 p-2 pt-0 sm:space-y-2 sm:px-3 sm:pb-3">
         <Tabs value={subTab} onValueChange={(value) => setSubTab(value as BankingSubTab)}>
-          <TabsList className="flex h-auto w-full flex-nowrap justify-start gap-1 overflow-x-auto rounded-xl border border-amber-200/70 bg-gradient-to-r from-amber-50/90 to-orange-50/70 p-1">
+          <TabsList className="flex h-auto w-full flex-nowrap justify-start gap-1 overflow-x-auto rounded-lg border border-amber-200/70 bg-gradient-to-r from-amber-50/90 to-orange-50/70 p-0.5 sm:rounded-xl sm:p-1">
             {BANKING_SUB_TABS.map((tab) => (
               <TabsTrigger
                 key={tab.value}
                 value={tab.value}
-                className="h-8 shrink-0 gap-1 rounded-lg px-2.5 text-[11px] font-semibold data-[state=active]:bg-amber-600 data-[state=active]:text-white"
+                className="h-7 shrink-0 gap-1 rounded-md px-2 text-[11px] font-semibold data-[state=active]:bg-amber-600 data-[state=active]:text-white sm:h-8 sm:rounded-lg sm:px-2.5"
               >
                 {shortTabLabel(tab.value, tab.label)}
                 <span className="tabular-nums opacity-80">({counts[tab.value]})</span>
@@ -533,17 +622,18 @@ export function AdminBankingPanel({
           </TabsList>
 
           {BANKING_SUB_TABS.map((tab) => (
-            <TabsContent key={tab.value} value={tab.value} className="mt-2 space-y-2">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <TabsContent key={tab.value} value={tab.value} className="mt-1.5 space-y-1.5 sm:mt-2 sm:space-y-2">
+              <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
                 <div className="relative min-w-0 flex-1">
                   <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                   <Input
-                    placeholder="Search customer, mobile, quotation, dealer…"
+                    placeholder="Search name, mobile, quotation"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     className="h-8 border-amber-200/80 bg-white pl-8 text-sm"
                   />
                 </div>
+                <div className="grid grid-cols-2 gap-1.5 sm:contents">
                 <Button
                   type="button"
                   variant="outline"
@@ -566,6 +656,7 @@ export function AdminBankingPanel({
                   <Download className="mr-1.5 size-3.5" />
                   Download ({filtered.length})
                 </Button>
+                </div>
               </div>
 
               {filtered.length === 0 ? (

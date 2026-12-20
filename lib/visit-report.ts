@@ -267,6 +267,7 @@ export const mapApiVisitForQuotationStatus = (visit: Record<string, unknown>) =>
     String(visit.visitTime || visit.time || "").trim()
   return {
     id: String(visit.id || ""),
+    quotationId: String(visit.quotationId || (visit.quotation as { id?: string } | undefined)?.id || ""),
     status: normalizeVisitStatus(
       String(visit.status || visit.visitStatus || visit.visit_status || ""),
     ),

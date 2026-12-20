@@ -41,6 +41,7 @@ export function useVisitActionOtp(options: {
 }): {
   requestOtp: (request: VisitActionOtpRequest) => Promise<boolean>
   otpDialog: ReactNode
+  otpOpen: boolean
 } {
   const useApi = options.useApi ?? process.env.NEXT_PUBLIC_USE_API !== "false"
   const { toast } = useToast()
@@ -184,7 +185,7 @@ export function useVisitActionOtp(options: {
 
   const otpDialog = (
     <Dialog open={!!gate} onOpenChange={(open) => (!open ? finish(false) : undefined)}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="z-[140] max-w-md" overlayClassName="z-[140]">
         <DialogHeader>
           <DialogTitle>OTP required</DialogTitle>
           <DialogDescription>
@@ -241,5 +242,5 @@ export function useVisitActionOtp(options: {
     </Dialog>
   )
 
-  return { requestOtp, otpDialog }
+  return { requestOtp, otpDialog, otpOpen: !!gate }
 }

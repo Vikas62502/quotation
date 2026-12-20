@@ -19,6 +19,7 @@ import { VisitManagementDialog } from "@/components/visit-management-dialog"
 import { DocumentSubmissionDialog } from "@/components/document-submission-dialog"
 import { api, apiErrorToUserMessage, getAuthToken } from "@/lib/api"
 import { useQuotationDocumentFileUpload } from "@/hooks/use-quotation-document-file-upload"
+import { MotivationalLoader } from "@/components/motivational-loader"
 import { buildDocumentsMultipartFormData, firstPendingDocumentFileField } from "@/lib/quotation-documents-form"
 import { calculateSystemSize } from "@/lib/pricing-tables"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -54,6 +55,7 @@ export default function QuotationsPage() {
   const router = useRouter()
   const { toast } = useToast()
   const [quotations, setQuotations] = useState<Quotation[]>([])
+  const [isLoading, setIsLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState("")
   const [filterMonth, setFilterMonth] = useState("all")
   const [filterCities, setFilterCities] = useState<string[]>([])
@@ -231,8 +233,12 @@ export default function QuotationsPage() {
   }, [authReady, isAuthenticated, router, dealer])
 
   const loadQuotations = async () => {
-    if (!dealer?.id) return
+    if (!dealer?.id) {
+      setIsLoading(false)
+      return
+    }
 
+    setIsLoading(true)
     try {
       if (useApi) {
         if (!getAuthToken()) return
@@ -290,6 +296,8 @@ export default function QuotationsPage() {
       }
     } catch (error) {
       console.error("Error loading quotations:", error)
+    } finally {
+      setIsLoading(false)
     }
   }
 
@@ -348,7 +356,11 @@ export default function QuotationsPage() {
 
   const { uploadingField, onDocumentFileSelected } = useQuotationDocumentFileUpload(useApi, updateDocumentsForm)
 
-  if (!authReady || !isAuthenticated) return null
+  if (!authReady) {
+    return <MotivationalLoader variant="full" label="Loading quotations" />
+  }
+
+  if (!isAuthenticated) return null
 
   const getCustomerDisplayName = (customer?: Quotation["customer"]) => {
     return formatPersonName(customer?.firstName, customer?.lastName, "")
@@ -951,7 +963,9 @@ export default function QuotationsPage() {
             </div>
           </CardHeader>
           <CardContent className="p-2.5 pt-0 sm:p-4 sm:pt-0">
-            {customerQuotationRows.length === 0 ? (
+            {isLoading && customerQuotationRows.length === 0 ? (
+              <MotivationalLoader variant="compact" label="Loading quotations" />
+            ) : customerQuotationRows.length === 0 ? (
               <div className="py-8 text-center text-muted-foreground sm:py-12">
                 <FileText className="mx-auto mb-3 size-9 opacity-50 sm:mb-4 sm:size-12" />
                 <p className="text-sm">No quotations found</p>

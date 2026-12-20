@@ -6274,28 +6274,28 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
           <div className={cn("flex flex-col sm:flex-row sm:items-center sm:justify-between", embedded ? "gap-2" : "gap-1.5")}>
             <TabsList
               className={cn(
-                "h-auto w-full justify-start gap-1 overflow-x-auto whitespace-nowrap rounded-xl border border-orange-200/70 bg-gradient-to-r from-amber-50/80 to-orange-50/70 p-1 sm:w-auto [&_[data-slot=tabs-trigger][data-state=active]]:bg-white [&_[data-slot=tabs-trigger][data-state=active]]:text-orange-700 [&_[data-slot=tabs-trigger][data-state=active]]:shadow-sm",
+                "grid h-auto w-full grid-cols-2 gap-1 rounded-xl border border-orange-200/70 bg-gradient-to-r from-amber-50/80 to-orange-50/70 p-1 sm:inline-flex sm:w-auto sm:grid-cols-none sm:justify-start [&_[data-slot=tabs-trigger][data-state=active]]:bg-white [&_[data-slot=tabs-trigger][data-state=active]]:text-orange-700 [&_[data-slot=tabs-trigger][data-state=active]]:shadow-sm",
                 embedded && "shadow-sm",
               )}
             >
-              <TabsTrigger value="payments" className={cn("gap-1.5 px-3", embedded ? "h-7 text-[11px] font-semibold" : "py-1.5 text-xs sm:text-sm")}>
-                <Landmark className={embedded ? "size-3.5" : "w-4 h-4"} />
+              <TabsTrigger value="payments" className="h-7 gap-1 px-2 text-[11px] font-semibold sm:px-3">
+                <Landmark className="size-3.5 shrink-0" />
                 Accounts
               </TabsTrigger>
-              <TabsTrigger value="expenses" className={cn("gap-1.5 px-3", embedded ? "h-7 text-[11px] font-semibold" : "py-1.5 text-xs sm:text-sm")}>
-                <Receipt className={embedded ? "size-3.5" : "w-4 h-4"} />
+              <TabsTrigger value="expenses" className="h-7 gap-1 px-2 text-[11px] font-semibold sm:px-3">
+                <Receipt className="size-3.5 shrink-0" />
                 Expenses
               </TabsTrigger>
-              <TabsTrigger value="subvendors" className={cn("gap-1.5 px-3", embedded ? "h-7 text-[11px] font-semibold" : "py-1.5 text-xs sm:text-sm")}>
-                <Truck className={embedded ? "size-3.5" : "w-4 h-4"} />
+              <TabsTrigger value="subvendors" className="h-7 gap-1 px-2 text-[11px] font-semibold sm:px-3">
+                <Truck className="size-3.5 shrink-0" />
                 Dealer Office
               </TabsTrigger>
-              <TabsTrigger value="approved" className={cn("gap-1.5 px-3", embedded ? "h-7 text-[11px] font-semibold" : "py-1.5 text-xs sm:text-sm")}>
-                <UserPlus className={embedded ? "size-3.5" : "w-4 h-4"} />
+              <TabsTrigger value="approved" className="h-7 gap-1 px-2 text-[11px] font-semibold sm:px-3">
+                <UserPlus className="size-3.5 shrink-0" />
                 Vendor Outside
               </TabsTrigger>
             </TabsList>
-            {activeTab === "subvendors" ? null : (
+            {activeTab === "subvendors" || activeTab === "approved" ? null : (
             <div className={cn("relative min-w-0 w-full", embedded ? "sm:w-64" : "sm:w-72")}>
               <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -6310,12 +6310,11 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
 
           <TabsContent value="approved" className="mt-0 space-y-3">
             <Card className="border-border/50 shadow-sm py-0">
-              <CardContent className="p-3 sm:p-4">
+              <CardContent className="p-1.5 sm:p-4">
                 <AdminSubvendorPanel
                   key={`vendor-outside-${vendorOutsideRefreshKey}`}
                   lockKind="office_outside"
                   embedded
-                  hideSearch
                   search={paymentSearchTerm}
                   onSearchChange={setPaymentSearchTerm}
                 />
@@ -6756,7 +6755,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
 
           <TabsContent value="subvendors" className="mt-0 space-y-0">
             <Card className="border-border/50 shadow-sm py-0">
-              <CardContent className="p-3 sm:p-4">
+              <CardContent className="p-1.5 sm:p-4">
                 <AdminSubvendorPanel
                   lockKind="office_inside"
                   embedded
@@ -7042,8 +7041,9 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                       >
                       <div
                         className={cn(
-                          "sticky top-0 z-30 hidden border-b border-teal-200/80 bg-teal-50/95 px-3 py-2 backdrop-blur supports-[backdrop-filter]:bg-teal-50/90 xl:grid",
+                          "sticky top-0 z-30 border-b border-teal-200/80 bg-teal-50/95 px-3 py-2 backdrop-blur supports-[backdrop-filter]:bg-teal-50/90",
                           accountsPaymentGridClass(showAccountsSiteProfit, showAccountsActions),
+                          "hidden xl:grid",
                         )}
                       >
                         {(

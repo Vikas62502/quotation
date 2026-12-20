@@ -19,6 +19,7 @@ import {
   rememberQuotationCallingLeadId,
 } from "@/lib/calling-follow-up"
 import { DashboardNav } from "@/components/dashboard-nav"
+import { MotivationalLoader } from "@/components/motivational-loader"
 import { DealerPageHero } from "@/components/dealer-page-hero"
 import { DEALER_PORTAL_PAGE_BG } from "@/lib/dealer-portal-ui"
 import { CustomerDetailsForm } from "@/components/customer-details-form"
@@ -245,7 +246,11 @@ function NewQuotationPageContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentStep, reviseQuotationId])
 
-  if (!authReady || !isAuthenticated) return null
+  if (!authReady) {
+    return <MotivationalLoader variant="full" label="Loading quotation" />
+  }
+
+  if (!isAuthenticated) return null
 
   const handleCustomerSubmit = async (customer: Customer) => {
     setCurrentCustomer(customer)
@@ -420,11 +425,7 @@ function NewQuotationPageContent() {
           </div>
 
           {reviseLoading ? (
-            <Card>
-              <CardContent className="pt-6">
-                <p className="text-center text-muted-foreground py-8">Loading customer…</p>
-              </CardContent>
-            </Card>
+            <MotivationalLoader variant="compact" label="Loading quotation" />
           ) : null}
 
           {/* Step Content */}

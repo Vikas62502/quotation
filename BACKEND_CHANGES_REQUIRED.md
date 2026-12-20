@@ -8174,3 +8174,37 @@ OM PRAKASH SHARMA (`9829756256`, `QT-8L7T3H`) has calling data, but Calling Data
 
 ---
 
+## §DR — Visit without quotation, assignment alert, `visit:updated` — Dec 20 2026
+
+**Status: frontend shipped** — HANDOFF **§113** · `BACKEND_VISIT_NO_QUOTATION_NOTIFY.ts`
+
+Dealers schedule a site visit with or without a quotation. The assigned visitor or dealer gets a live alert that includes the survey booking message. Web and the mobile app use the same API.
+
+| # | Deliverable |
+|---|-------------|
+| **A** | `visits.quotationId` is nullable. `customerName` and `customerMobile` are stored on the visit |
+| **B** | `POST /api/visits` without `quotationId` requires `customerName`, `customerMobile`, date, time, location, and one visitor |
+| **C** | `GET /api/visits`, `GET /api/visits/:id`, and `GET /api/visitors/me/visits` return customer from the quotation or the visit row |
+| **D** | Socket `visit:updated` goes to the assignee and dealer with `title` and `bookingMessage`. Status changes also emit the event so lists refresh |
+| **E** | Dealer `GET /api/visits` accepts `limit` up to 500 and skips media unless `includeMedia=true` |
+
+**Accept:** Create a visit with no quotation. The assignee sees it on Visitor. Their socket receives `visit:updated` with the Free Site Survey booking text. Dealer dashboard loads visits in one `GET /visits?limit=500`.
+
+**Copy-paste:** `BACKEND_VISIT_NO_QUOTATION_NOTIFY.ts`
+
+---
+
+## §DS — Complete Visit upload, submit, and multiple notifications — Dec 20 2026
+
+**Status: frontend shipped** — HANDOFF **§114**
+
+| # | Deliverable |
+|---|-------------|
+| **A** | Visit upload accepts `file` or the media field name, saves the photo on the visit, and returns a browser URL. HEIC/HEIF is converted to JPEG when possible |
+| **B** | Complete Visit keeps photos already uploaded, accepts snake_case fields, and returns a 400 that names any missing dimension, site image, meter image, or geotag image |
+| **C** | `GET /api/notifications` returns each visit alert as its own row. Read state is saved with `PATCH /api/notifications/read-all` |
+
+**Accept:** After the required photos upload, complete succeeds. Two visit alerts remain two rows on `GET /api/notifications`.
+
+---
+

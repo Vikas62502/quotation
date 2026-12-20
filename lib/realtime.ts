@@ -33,9 +33,11 @@ export const connectRealtime = (token: string) => {
     transports: ["websocket", "polling"],
     withCredentials: true,
     auth: { token },
-    timeout: 10000,
+    timeout: 8000,
     reconnection: true,
-    reconnectionAttempts: 2,
+    reconnectionAttempts: Infinity,
+    reconnectionDelay: 400,
+    reconnectionDelayMax: 4000,
   })
 
   socket.on("connect_error", (err) => {

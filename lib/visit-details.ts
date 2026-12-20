@@ -267,7 +267,18 @@ export async function fetchAdminVisitDetails(options: {
   useApi: boolean
 }): Promise<VisitDetailRecord | null> {
   const { quotationId, visitId, dealerName, quotation, useApi } = options
-  if (!quotationId || !visitId) return null
+  if (!visitId) return null
+
+  if (useApi && !quotationId) {
+    try {
+      const detail = await api.visits.getById(visitId)
+      return mapVisitDetailFromApi(detail as Record<string, unknown>, { quotation, dealerName })
+    } catch {
+      return null
+    }
+  }
+
+  if (!quotationId) return null
 
   if (useApi) {
     try {

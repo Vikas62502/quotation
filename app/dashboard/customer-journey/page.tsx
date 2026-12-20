@@ -15,6 +15,7 @@ import { isQuotationAdminAccess } from "@/lib/admin-access"
 import { Route } from "lucide-react"
 import { DealerPageHero } from "@/components/dealer-page-hero"
 import { DEALER_PANEL_TONES, DEALER_PORTAL_PAGE_BG } from "@/lib/dealer-portal-ui"
+import { MotivationalLoader } from "@/components/motivational-loader"
 
 function mergeJourneyCallingActions(lists: JourneyCallingAction[][]): JourneyCallingAction[] {
   const byId = new Map<string, JourneyCallingAction>()
@@ -46,16 +47,17 @@ function mergeJourneyCallingActions(lists: JourneyCallingAction[][]): JourneyCal
 }
 
 export default function CustomerJourneyPage() {
-  const { isAuthenticated, dealer, role, access } = useAuth()
+  const { isAuthenticated, authReady, dealer, role, access } = useAuth()
   const router = useRouter()
   const useApi = process.env.NEXT_PUBLIC_USE_API !== "false"
   const [quotations, setQuotations] = useState<Quotation[]>([])
   const [callingActions, setCallingActions] = useState<JourneyCallingAction[]>([])
-  const [isLoading, setIsLoading] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
   const searchFetchRef = useRef(0)
   const searchTimerRef = useRef<number | undefined>(undefined)
 
   useEffect(() => {
+    if (!authReady) return
     if (!isAuthenticated) {
       router.push("/login")
       return
@@ -67,7 +69,7 @@ export default function CustomerJourneyPage() {
     if (!canOpenSection(access, role, "quotation") && role !== "dealer") {
       router.push(getPostLoginPath(access))
     }
-  }, [isAuthenticated, router, dealer, role, access])
+  }, [authReady, isAuthenticated, router, dealer, role, access])
 
   const localCallingActions = useCallback((): JourneyCallingAction[] => {
     const dealerId = String(dealer?.id || "").trim()
@@ -175,6 +177,10 @@ export default function CustomerJourneyPage() {
     },
     [useApi, isAuthenticated, fetchCallingActionsForQuery],
   )
+
+  if (!authReady) {
+    return <MotivationalLoader variant="full" label="Loading journey" />
+  }
 
   if (!isAuthenticated) return null
 

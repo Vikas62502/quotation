@@ -1122,6 +1122,18 @@ export const api = {
       ])
     },
 
+    listNotifications: async (type?: "visit" | "new_lead" | "follow_up") => {
+      const query = type ? `?type=${encodeURIComponent(type)}` : ""
+      return apiRequest(`/notifications${query}`)
+    },
+
+    markNotificationsRead: async (notificationId?: string) => {
+      if (notificationId) {
+        return apiRequest(`/notifications/${encodeURIComponent(notificationId)}/read`, { method: "PATCH" })
+      }
+      return apiRequest("/notifications/read-all", { method: "PATCH" })
+    },
+
     getCallingNotifications: async () => {
       return fetchCallingQueueFromPaths([
         "/dealers/me/calling-notifications",
@@ -2819,6 +2831,10 @@ export const api = {
       return apiRequest(`/quotations/${quotationId}/visits`)
     },
 
+    getById: async (visitId: string) => {
+      return apiRequest(`/visits/${visitId}`)
+    },
+
     approve: async (visitId: string) => {
       return apiRequest(`/visits/${visitId}/approve`, {
         method: "PATCH",
@@ -2958,7 +2974,7 @@ export const api = {
       for (const endpoint of attempts) {
         try {
           const payload = await multipartRequest(endpoint, "POST", cloneFormData(formData))
-          const url = parseUploadUrlCandidate(payload, [field, `${field}Url`, `${field}_url`])
+          const url = parseUploadUrlCandidate(payload, [field, `${field}Url`, `${field}_url`, "storedValue", "stored_value"])
           if (url) return url
           throw new ApiError(
             "Upload succeeded but no file URL was returned by the visit upload endpoint.",

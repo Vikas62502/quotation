@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/sheet"
 import { SolarLogo } from "@/components/solar-logo"
 import { ThemeToggle } from "@/components/theme-toggle"
+import { VisitAssignmentAlerts } from "@/components/visit-assignment-alerts"
 import {
   LogOut,
   Menu,
@@ -400,6 +401,7 @@ export function AccessSwitchBar({ current, title }: Props) {
             <span className="text-sm font-semibold text-foreground dark:text-zinc-50">{title}</span>
           ) : null}
           <div className="ml-auto flex items-center gap-1.5">
+            <VisitAssignmentAlerts />
             <ThemeToggle />
             <Button
               variant="outline"

@@ -202,6 +202,38 @@ function LeaserMetric({
   return <div className={cn("min-w-0 overflow-hidden", className)}>{body}</div>
 }
 
+function MobileLeaserStat({
+  label,
+  value,
+  hint,
+  valueClassName,
+  onClick,
+}: {
+  label: string
+  value: ReactNode
+  hint?: ReactNode
+  valueClassName?: string
+  onClick?: () => void
+}) {
+  const body = (
+    <>
+      <p className="truncate text-[8px] font-semibold uppercase leading-none tracking-wide text-slate-500">{label}</p>
+      <p className={cn("mt-px truncate text-[10px] font-semibold leading-none tabular-nums text-slate-900", valueClassName)}>
+        {value}
+        {hint ? <span className="font-medium text-slate-500"> · {hint}</span> : null}
+      </p>
+    </>
+  )
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} className="min-w-0 rounded bg-slate-50 px-0.5 py-px text-left">
+        {body}
+      </button>
+    )
+  }
+  return <div className="min-w-0 rounded bg-slate-50 px-0.5 py-px">{body}</div>
+}
+
 const LEASER_OUTSIDE_GRID =
   "grid-cols-[minmax(14rem,16rem)_repeat(10,minmax(6.75rem,1fr))_minmax(6.75rem,7.25rem)]"
 const LEASER_INSIDE_GRID =
@@ -1259,22 +1291,20 @@ export function AdminSubvendorPanel({
 
   const outsideVendorBody = (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => setOutsideDetailsOpen(true)}>
-          <Truck className="w-3.5 h-3.5 mr-1.5" />
+      <div className="flex items-center gap-1.5">
+        <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 px-2 text-xs sm:h-8" onClick={() => setOutsideDetailsOpen(true)}>
+          <Truck className="mr-1 size-3.5" />
           Vendors
-          <span className="ml-1.5 text-muted-foreground tabular-nums">
-            {outsideRows.length} vendor{outsideRows.length === 1 ? "" : "s"}
-          </span>
+          <span className="ml-1 tabular-nums text-muted-foreground">{outsideRows.length}</span>
         </Button>
         {hideSearch ? null : (
-          <div className="relative min-w-[12rem] flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <div className="relative min-w-0 flex-1">
+            <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search Vendor Outside..."
+              placeholder="Search vendor"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-9 h-9"
+              className="h-7 pl-8 text-sm sm:h-8"
             />
           </div>
         )}
@@ -1348,22 +1378,20 @@ export function AdminSubvendorPanel({
 
   const insideVendorBody = (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => setInsideDetailsOpen(true)}>
-          <Building2 className="w-3.5 h-3.5 mr-1.5" />
+      <div className="flex items-center gap-1.5">
+        <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 px-2 text-xs sm:h-8" onClick={() => setInsideDetailsOpen(true)}>
+          <Building2 className="mr-1 size-3.5" />
           Dealers
-          <span className="ml-1.5 text-muted-foreground tabular-nums">
-            {insideRows.length} dealer{insideRows.length === 1 ? "" : "s"}
-          </span>
+          <span className="ml-1 tabular-nums text-muted-foreground">{insideRows.length}</span>
         </Button>
         {hideSearch ? null : (
-          <div className="relative min-w-[12rem] flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <div className="relative min-w-0 flex-1">
+            <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search Dealer Office..."
+              placeholder="Search dealer"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-9 h-9"
+              className="h-7 pl-8 text-sm sm:h-8"
             />
           </div>
         )}
@@ -1398,9 +1426,9 @@ export function AdminSubvendorPanel({
   return (
     <>
       {embedded && lockKind === "office_outside" ? (
-        <div className="space-y-3">{outsideVendorBody}</div>
+        <div className="space-y-1.5 sm:space-y-3">{outsideVendorBody}</div>
       ) : embedded && lockKind === "office_inside" ? (
-        <div className="space-y-3">{insideVendorBody}</div>
+        <div className="space-y-1.5 sm:space-y-3">{insideVendorBody}</div>
       ) : (
     <Card
       className={
@@ -2540,9 +2568,9 @@ function DealerLeaserManager({
   )
 
   return (
-    <div className="space-y-2.5 rounded-xl border border-indigo-200/70 bg-white p-3 shadow-sm sm:p-4">
-      <div>
-        <p className="text-sm font-semibold text-indigo-950">Dealer leaser</p>
+    <div className="space-y-0 rounded-xl border border-indigo-200/70 bg-white p-1 shadow-sm sm:space-y-2.5 sm:p-4">
+      <div className="hidden sm:block">
+        <p className="text-sm font-semibold text-indigo-950">{isOutside ? "Vendor leaser" : "Dealer leaser"}</p>
         <p className="mt-0.5 text-[11px] text-indigo-900/60">
           {isOutside
             ? "Subtotal, total amount, and paid amount from Accounts. Add bills (basic). Charges = file + others. GST = (subtotal − bill) × 9.8%. If bill is ₹0, GST, profit vendor, and remaining are ₹0. Profit vendor = paid amount − bill − charges − GST."
@@ -2551,9 +2579,77 @@ function DealerLeaserManager({
       </div>
       <div
         ref={leaserListScrollRef}
-        className="native-scroll-list max-h-[min(70vh,820px)] overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl border border-indigo-200/70 bg-white shadow-sm [scrollbar-gutter:stable]"
+        className="native-scroll-list overflow-x-hidden rounded-xl border border-indigo-200/70 bg-white shadow-sm lg:max-h-[min(70vh,820px)] lg:overflow-y-auto lg:overscroll-contain lg:[scrollbar-gutter:stable]"
       >
-        <div className="overflow-x-auto overscroll-x-contain pb-1">
+        <div className="divide-y divide-indigo-100/80 lg:hidden">
+          {visibleVendors.map((vendor) => {
+            const stats = statsById[vendor.id] ?? emptyVendorLeaserStats
+            const showingProfitFiles = !isOutside && profitFilesVendorId === vendor.id
+            const vendorProfitFiles = showingProfitFiles ? profitFiles : []
+            const fileCount = showingProfitFiles ? vendorProfitFiles.length : stats.totalFile
+            const fileKw = showingProfitFiles ? profitFilesKw : stats.totalKw
+            const fileSubtotal = showingProfitFiles ? profitFilesSubtotal : stats.subtotal
+            const filePaid = showingProfitFiles ? profitFilesPaid : stats.paidAmount
+            const fileProposal = showingProfitFiles ? profitFilesProposal : stats.proposal
+            return (
+              <div key={vendor.id} className={cn("px-1 py-1", showingProfitFiles && "bg-violet-50/60")}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-[12px] font-semibold leading-tight text-indigo-950" title={vendor.name}>
+                      {vendor.name}
+                      <span className="ml-1.5 font-normal tabular-nums text-muted-foreground">
+                        {vendor.mobile || vendor.contactName || vendor.dealerId || ""}
+                      </span>
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    className="h-6 shrink-0 bg-orange-500 px-2 text-[10px] font-semibold text-white hover:bg-orange-600"
+                    onClick={() => openManage(vendor.id)}
+                  >
+                    Manage
+                  </Button>
+                </div>
+                <div className="mt-0.5 grid grid-cols-4 gap-0.5">
+                  <MobileLeaserStat label="Files" value={`${fileCount} · ${formatLedgerSystemSize(fileKw)}`} />
+                  <MobileLeaserStat label="Subtotal" value={formatLedgerInr(fileSubtotal)} />
+                  {isOutside ? (
+                    <>
+                      <MobileLeaserStat label="Total" value={formatLedgerInr(stats.totalAmount)} />
+                      <MobileLeaserStat label="Paid" value={formatLedgerInr(stats.paidAmount)} />
+                      <MobileLeaserStat label="Bill" value={formatLedgerInr(stats.billSum)} />
+                      <MobileLeaserStat label="Charges" value={formatLedgerInr(stats.charges)} />
+                      <MobileLeaserStat label="GST" value={formatLedgerInr(stats.gstAmount)} />
+                    </>
+                  ) : (
+                    <>
+                      <MobileLeaserStat label="Paid" value={formatLedgerInr(filePaid)} />
+                      <MobileLeaserStat label="Proposal" value={formatLedgerInr(fileProposal)} />
+                      <MobileLeaserStat label="Cost" value={formatLedgerInr(stats.costOfSite)} />
+                    </>
+                  )}
+                  <MobileLeaserStat
+                    label="Profit"
+                    value={formatLedgerInr(stats.profitVendor)}
+                    valueClassName="text-emerald-800"
+                    onClick={
+                      isOutside
+                        ? undefined
+                        : () => setProfitFilesVendorId((current) => (current === vendor.id ? null : vendor.id))
+                    }
+                  />
+                  <MobileLeaserStat label="Payment" value={formatLedgerInr(stats.currentBalance)} />
+                  <MobileLeaserStat
+                    label="Left"
+                    value={formatLedgerInr(stats.totalRemaining)}
+                    valueClassName={stats.totalRemaining < 0 ? "text-rose-700" : undefined}
+                  />
+                </div>
+              </div>
+            )
+          })}
+        </div>
+        <div className="hidden overflow-x-auto overscroll-x-contain pb-1 lg:block">
           <div className={cn("min-w-[78rem]", isOutside && "min-w-[94rem]")}>
           <div
             className={cn(
@@ -2766,7 +2862,7 @@ function DealerLeaserManager({
             hasMore={hasMoreVendors}
             onLoadMore={loadMoreVendors}
             showManualLoadMore={false}
-            className="px-3 pb-2"
+            className="px-3 pb-1 max-lg:px-1 max-lg:pb-0.5 max-lg:pt-0.5"
           />
         ) : null}
       </div>

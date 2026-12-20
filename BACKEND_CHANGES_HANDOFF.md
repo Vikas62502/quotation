@@ -5441,3 +5441,34 @@ inventorybackend is already patched — **redeploy** if live still rejects HDGI 
 **Accept:** OM PRAKASH SHARMA, approved quotation `QT-8L7T3H`, phone `9829756256`. `GET /api/admin/calling-actions?search=om%20pra&range=all&limit=200` returns his calling row with `name` and `leadId`. `search=9829756256` returns it when either his mobile or alt mobile is that number. Customer Journey then shows Calling Data, and Calling Action matches the saved outcome. An approved quotation with no calling record stays Pending on those two stages.
 
 **Copy-paste:** `BACKEND_CUSTOMER_JOURNEY.ts` · REQUIRED **§DQ** · earlier **§107** / **§DL**
+
+---
+
+## 113. Visit without quotation and assignment alert (**§DR**) — Dec 20 2026
+
+**Frontend (shipped):** Dealer dashboard **Schedule visit** works with no quotation. The visit bell listens for `visit:updated`, shows the survey booking message, and refreshes lists. Visitor dashboard reloads assigned visits on the same event. Mobile dealer home can schedule without a quotation; visitor list uses `GET /visitors/me/visits` and the same socket.
+
+**Backend (must):**
+
+1. Allow `visits.quotationId` NULL. Store `customerName` and `customerMobile` on the visit.
+2. `POST /api/visits` without `quotationId` requires customer name, mobile, date, time, location, and one visitor. `dealerId` is the session dealer.
+3. List and detail APIs return `customer` / `customerName` / `customerMobile` from the quotation when present, otherwise from the visit row. `GET /visitors/me/visits` includes visits with no quotation.
+4. Transfer and dealer site-dimension patch succeed when the caller owns `visit.dealerId` and `quotationId` is null.
+5. After create, transfer, reschedule, approve, complete, incomplete, reject, site patch, and delete, emit Socket.IO `visit:updated`. Assignee and dealer rooms get `title` and `bookingMessage` (Free Site Survey text). Do not send this text by SMS.
+6. Dealer `GET /api/visits?limit=500` returns the schedule in one call. Omit signed media unless `includeMedia=true`.
+
+**Accept:** Schedule a visit with no quotation and assign a visitor. That visitor’s `GET /visitors/me/visits` shows the customer. Their connected socket receives `visit:updated` with `bookingMessage`. The dealer list refreshes from the same event.
+
+**Copy-paste:** `BACKEND_VISIT_NO_QUOTATION_NOTIFY.ts` · REQUIRED **§DR**
+
+## 114. Complete Visit upload, submit, and multi notifications (**§DS**) — Dec 20 2026
+
+**Frontend (shipped):** Complete Visit uploads site, meter, and geotag photos, then submits. The notification bell lists visit alerts, new leads, and follow-ups as separate items. The web app loads `GET /api/notifications?type=visit` and marks them read with `PATCH /api/notifications/read-all`.
+
+**Backend (must):**
+
+1. `POST /api/visits/:visitId/upload` accepts one image on `file` or the field name itself. `field` may be `images`, `meterImage`, `geotagImage`, or `rowDiagramImage`, including snake_case aliases. HEIC/HEIF is stored as JPEG when conversion succeeds. Response includes `url`, `fileUrl`, and `storedValue`. The photo is saved on the visit immediately.
+2. `PATCH /api/visits/:visitId/complete` accepts camelCase and snake_case dimensions and image URLs. If a sent image URL cannot be stored, keep the photo already saved by the upload endpoint. Complete requires length, width, back leg, front leg, one site image, meter image, and geotag image, and returns those missing fields in the 400 message.
+3. Each `visit:updated` alert is stored as its own `user_notifications` row for the dealer and each assignee. `GET /api/notifications` returns up to 50 rows, newest first, with `type` `visit`, and optional `?type=`. `PATCH /api/notifications/:id/read` and `PATCH /api/notifications/read-all` mark them read. Calling notifications stay on `GET /api/dealers/me/calling-queue/notifications` as separate new-lead and follow-up rows.
+
+**Accept:** Upload meter and geotag photos, then complete the visit. Two visit assignments create two notification rows. `GET /api/notifications` returns both.

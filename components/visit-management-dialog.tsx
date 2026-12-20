@@ -278,7 +278,13 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
     const cleaned = (lastName || "").trim()
     return cleaned.toLowerCase() === "na" ? "" : cleaned
   }
-  const customerDisplayName = `${quotation?.customer?.firstName || ""} ${getSafeLastName(quotation?.customer?.lastName)}`.trim()
+  const [standaloneName, setStandaloneName] = useState("")
+  const [standaloneMobile, setStandaloneMobile] = useState("")
+  const customerDisplayName = quotation
+    ? `${quotation?.customer?.firstName || ""} ${getSafeLastName(quotation?.customer?.lastName)}`.trim()
+    : standaloneName.trim()
+  const customerMobile = quotation?.customer?.mobile || standaloneMobile
+  const visitsStorageKey = quotation?.id ? `visits_${quotation.id}` : "visits_standalone"
   const [visits, setVisits] = useState<Visit[]>([])
   const [isAdding, setIsAdding] = useState(false)
   const [availableVisitors, setAvailableVisitors] = useState<Visitor[]>([])
@@ -303,21 +309,29 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
   })
 
   useEffect(() => {
-    if (quotation && open) {
-      loadVisits()
-      loadAvailableVisitors()
-      // Pre-fill location with customer address
-      const address = quotation.customer?.address
-      const customerAddress = address
-        ? `${address.street || ""}, ${address.city || ""}, ${address.state || ""} - ${address.pincode || ""}`.replace(/^,\s*|,\s*$/g, "").replace(/,\s*,/g, ",")
-        : ""
-      setFormData((prev) => ({ ...prev, location: customerAddress, locationLink: "" }))
-      setSelectedVisitorId("")
-      setTransferVisit(null)
-      setTransferVisitorId("")
-      setTransferReason("")
-    }
+    if (!open) return
+    loadVisits()
+    loadAvailableVisitors()
+    const address = quotation?.customer?.address
+    const customerAddress = address
+      ? `${address.street || ""}, ${address.city || ""}, ${address.state || ""} - ${address.pincode || ""}`.replace(/^,\s*|,\s*$/g, "").replace(/,\s*,/g, ",")
+      : ""
+    setFormData((prev) => ({ ...prev, location: customerAddress, locationLink: "" }))
+    setSelectedVisitorId("")
+    setTransferVisit(null)
+    setTransferVisitorId("")
+    setTransferReason("")
+    if (!quotation) setIsAdding(true)
   }, [quotation, open])
+
+  useEffect(() => {
+    if (!open) return
+    const refresh = () => {
+      void loadVisits()
+    }
+    window.addEventListener("chairbord:visit-updated", refresh)
+    return () => window.removeEventListener("chairbord:visit-updated", refresh)
+  }, [open, quotation?.id])
 
   const loadAvailableVisitors = async () => {
     setIsLoadingVisitors(true)
@@ -426,44 +440,37 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
     }
   }
 
+  const mapVisitRow = (v: any): Visit => ({
+    id: v.id,
+    date: v.visitDate || v.date,
+    time: resolveVisitTimeRange(v),
+    location: v.location || v.visitLocation,
+    locationLink: v.locationLink || v.location_link,
+    notes: v.notes,
+    status: normalizeVisitStatus(String(v.status || v.visitStatus || v.visit_status || "")),
+    visitors: (v.visitors || v.otherVisitors || []).map((visitor: any) => ({
+      visitorId: visitor.visitorId || visitor.id,
+      visitorName:
+        visitor.fullName ||
+        visitor.visitorName ||
+        `${visitor.firstName || ""} ${visitor.lastName || ""}`.trim(),
+    })),
+    createdAt: v.createdAt,
+  })
+
   const loadVisits = async () => {
-    if (!quotation) return
-    
     try {
       if (useApi) {
-        // Use GET /api/quotations/{quotationId}/visits endpoint
-        // apiRequest returns data.data, so response is already the data object
-        // API response structure: { success: true, data: { visits: [...] } }
-        // After apiRequest unwrapping: response = { visits: [...] }
-        const response = await api.visits.getByQuotation(quotation.id)
-        const visitsList = extractVisitsFromApiResponse(response)
-        setVisits(
-          visitsList.map((v: any) => ({
-            id: v.id,
-            date: v.visitDate || v.date,
-            time: resolveVisitTimeRange(v),
-            location: v.location || v.visitLocation,
-            locationLink: v.locationLink || v.location_link,
-            notes: v.notes,
-            status: normalizeVisitStatus(String(v.status || v.visitStatus || v.visit_status || "")),
-            visitors: (v.visitors || v.otherVisitors || []).map((visitor: any) => ({
-              visitorId: visitor.visitorId || visitor.id,
-              visitorName:
-                visitor.fullName ||
-                visitor.visitorName ||
-                `${visitor.firstName || ""} ${visitor.lastName || ""}`.trim(),
-            })),
-            createdAt: v.createdAt,
-          })),
+        const response = quotation
+          ? await api.visits.getByQuotation(quotation.id)
+          : await api.visits.getAll({ page: 1, limit: 500 })
+        const visitsList = extractVisitsFromApiResponse(response).filter((v: any) =>
+          quotation ? true : !v.quotationId && !v.quotation?.id,
         )
+        setVisits(visitsList.map((v: any) => mapVisitRow(v)))
       } else {
-        // Fallback to localStorage
-        const stored = localStorage.getItem(`visits_${quotation.id}`)
-        if (stored) {
-          setVisits(JSON.parse(stored))
-        } else {
-          setVisits([])
-        }
+        const stored = localStorage.getItem(visitsStorageKey)
+        setVisits(stored ? JSON.parse(stored) : [])
       }
     } catch (error) {
       console.error("Error loading visits:", error)
@@ -472,7 +479,6 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
   }
 
   const saveVisits = async (newVisit: Visit) => {
-    if (!quotation) return
     
     try {
       if (useApi) {
@@ -507,7 +513,10 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
         const startTime = getVisitStartTime(visitTime)
         const endTime = getVisitEndTime(visitTime)
         const visitData: any = {
-          quotationId: quotation.id,
+          ...(quotation?.id ? { quotationId: quotation.id } : {}),
+          ...(!quotation
+            ? { customerName: standaloneName.trim(), customerMobile: standaloneMobile.trim() }
+            : {}),
           visitDate: visitDate,
           visitTime: visitTime,
           ...(startTime ? { visitStartTime: startTime } : {}),
@@ -533,10 +542,10 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
         await loadVisits()
       } else {
         // Fallback to localStorage
-        const stored = localStorage.getItem(`visits_${quotation.id}`) || "[]"
+        const stored = localStorage.getItem(visitsStorageKey) || "[]"
         const existing = JSON.parse(stored)
         existing.push(newVisit)
-        localStorage.setItem(`visits_${quotation.id}`, JSON.stringify(existing))
+        localStorage.setItem(visitsStorageKey, JSON.stringify(existing))
         setVisits(existing)
       }
     } catch (error) {
@@ -546,7 +555,10 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
   }
 
   const handleAddVisit = async () => {
-    if (!quotation) return
+    if (!quotation && (!standaloneName.trim() || !standaloneMobile.trim())) {
+      alert("Please enter the customer name and mobile")
+      return
+    }
 
     if (!formData.date || !formData.startTime || !formData.endTime || !formData.location.trim()) {
       alert("Please fill in date, start time, end time, and location")
@@ -634,8 +646,7 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
       } else {
         // Fallback to localStorage
         const updatedVisits = visits.filter((v) => v.id !== visitId)
-        if (!quotation) return
-        localStorage.setItem(`visits_${quotation.id}`, JSON.stringify(updatedVisits))
+        localStorage.setItem(visitsStorageKey, JSON.stringify(updatedVisits))
         setVisits(updatedVisits)
       }
     } catch (error) {
@@ -653,7 +664,7 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
   }
 
   const handleRescheduleVisit = async () => {
-    if (!quotation || !rescheduleVisit) return
+    if (!rescheduleVisit) return
     if (!rescheduleReason.trim() || !rescheduleDate || !rescheduleStartTime || !rescheduleEndTime) {
       alert("Please enter reason, date, start time, and end time")
       return
@@ -700,7 +711,7 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
               }
             : v,
         )
-        localStorage.setItem(`visits_${quotation.id}`, JSON.stringify(updatedVisits))
+        localStorage.setItem(visitsStorageKey, JSON.stringify(updatedVisits))
         setVisits(updatedVisits)
       }
 
@@ -755,7 +766,7 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
   }
 
   const handleTransferVisit = async () => {
-    if (!quotation || !transferVisit) return
+    if (!transferVisit) return
     if (!transferVisitorId.trim()) {
       alert("Please select the visitor to transfer this visit to")
       return
@@ -799,7 +810,7 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
               }
             : v,
         )
-        localStorage.setItem(`visits_${quotation.id}`, JSON.stringify(updatedVisits))
+        localStorage.setItem(visitsStorageKey, JSON.stringify(updatedVisits))
         setVisits(updatedVisits)
       }
       setTransferVisit(null)
@@ -856,7 +867,7 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
   const buildSurveyBookingMessage = (visit: Visit) => {
     const bookingNo = getVisitBookingSerial(visits, visit.id)
     const name = customerDisplayName || "—"
-    const contact = formatContactNumber(quotation?.customer?.mobile)
+    const contact = formatContactNumber(customerMobile)
     const address = (visit.location || "").trim() || buildCustomerAddress(quotation)
     const locationLink = (visit.locationLink || "").trim()
     const systemSize = getQuotationSystemSizeLabel(quotation)
@@ -903,8 +914,6 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
     window.open(url, "_blank", "noopener,noreferrer")
   }
 
-  if (!quotation) return null
-
   const fieldLabel =
     "mb-1 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground dark:text-zinc-400"
   const fieldInput =
@@ -929,11 +938,11 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
           </DialogTitle>
           <DialogDescription className="truncate text-[11px] sm:text-xs">
             <span className="font-medium text-foreground dark:text-zinc-200">
-              {customerDisplayName || "customer"}
+              {customerDisplayName || (quotation ? "customer" : "Visit without quotation")}
             </span>
             <span className="hidden sm:inline">
               {" · "}
-              <span className="font-mono text-[11px]">{quotation?.id || ""}</span>
+              <span className="font-mono text-[11px]">{quotation?.id || "No quotation"}</span>
             </span>
           </DialogDescription>
         </DialogHeader>
@@ -965,6 +974,35 @@ export function VisitManagementDialog({ quotation, open, onOpenChange }: VisitMa
                   <X className="size-3.5" />
                 </Button>
               </div>
+
+              {!quotation ? (
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <Label htmlFor="visit-customer-name" className={fieldLabel}>
+                      Customer name
+                    </Label>
+                    <Input
+                      id="visit-customer-name"
+                      value={standaloneName}
+                      onChange={(e) => setStandaloneName(e.target.value)}
+                      placeholder="Customer name"
+                      className={fieldInput}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="visit-customer-mobile" className={fieldLabel}>
+                      Customer mobile
+                    </Label>
+                    <Input
+                      id="visit-customer-mobile"
+                      value={standaloneMobile}
+                      onChange={(e) => setStandaloneMobile(e.target.value)}
+                      placeholder="10-digit mobile"
+                      className={fieldInput}
+                    />
+                  </div>
+                </div>
+              ) : null}
 
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <div>

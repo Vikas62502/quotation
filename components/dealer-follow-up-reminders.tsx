@@ -37,6 +37,11 @@ import {
   type CachedNewLead,
   type FollowUpLeadLike,
 } from "@/lib/calling-follow-up"
+import {
+  VISIT_ALERTS_CHANGED_EVENT,
+  markStoredVisitAlertsRead,
+  readStoredVisitAlerts,
+} from "@/components/visit-assignment-alerts"
 
 function extractScheduledRows(payload: unknown): CachedFollowUp[] {
   const root = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {}
@@ -80,7 +85,7 @@ async function showBrowserNotification(title: string, body: string) {
       await Notification.requestPermission()
     }
     if (Notification.permission === "granted") {
-      new Notification(title, { body, tag: title + body.slice(0, 24), silent: false })
+      new Notification(title, { body, tag: `${title}-${Date.now()}`, silent: false })
     }
   } catch {
     // Browser may block notifications.
@@ -93,6 +98,7 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
   const { dealer, isAuthenticated, authReady } = useAuth()
   const [items, setItems] = useState<CachedFollowUp[]>([])
   const [newLeads, setNewLeads] = useState<CachedNewLead[]>([])
+  const [visitAlerts, setVisitAlerts] = useState<ReturnType<typeof readStoredVisitAlerts>>([])
   const knownFollowUpIdsRef = useRef<Set<string> | null>(null)
   const knownNewLeadIdsRef = useRef<Set<string> | null>(null)
 
@@ -145,6 +151,13 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
       socket?.off("backend:mutation", onQueueUpdate)
     }
   }, [refresh])
+
+  useEffect(() => {
+    const syncVisits = () => setVisitAlerts(readStoredVisitAlerts())
+    syncVisits()
+    window.addEventListener(VISIT_ALERTS_CHANGED_EVENT, syncVisits)
+    return () => window.removeEventListener(VISIT_ALERTS_CHANGED_EVENT, syncVisits)
+  }, [])
 
   const todayItems = useMemo(
     () => items.filter((row) => isFollowUpToday(row.nextFollowUpAt) || new Date(row.nextFollowUpAt).getTime() <= Date.now()),
@@ -240,10 +253,19 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
     return () => window.clearInterval(interval)
   }, [dealer?.mobile, items, toast])
 
-  const badge = todayItems.length + newLeads.length
+  const unreadVisits = visitAlerts.filter((row) => !row.read).length
+  const badge = todayItems.length + newLeads.length + unreadVisits
 
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        if (!open) return
+        markStoredVisitAlertsRead()
+        setVisitAlerts(readStoredVisitAlerts())
+        void api.dealers.markNotificationsRead().catch(() => undefined)
+        void api.dealers.markNotificationsRead().catch(() => undefined)
+      }}
+    >
       <DropdownMenuTrigger asChild>
         <Button
           type="button"
@@ -262,7 +284,7 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
           ) : null}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80 border-violet-200/80">
+      <DropdownMenuContent align="end" className="max-h-96 w-80 overflow-y-auto border-violet-200/80">
         <DropdownMenuLabel className="rounded-md bg-violet-50 text-xs text-violet-900 dark:bg-violet-500/10 dark:text-violet-100">
           Notifications
           <span className="ml-1 font-normal text-violet-700/80 dark:text-violet-200/80">
@@ -277,7 +299,6 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
         ) : null}
         {newLeads
           .filter((row) => row.social)
-          .slice(0, 6)
           .map((lead) => (
             <DropdownMenuItem
               key={`new-social-${lead.id}`}
@@ -299,7 +320,6 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
         ) : null}
         {newLeads
           .filter((row) => !row.social)
-          .slice(0, 6)
           .map((lead) => (
             <DropdownMenuItem
               key={`new-calling-${lead.id}`}
@@ -325,7 +345,6 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
             ) : null}
             {todayItems
               .filter((row) => row.social)
-              .slice(0, 6)
               .map((lead) => (
                 <DropdownMenuItem
                   key={`${lead.id}-${lead.nextFollowUpAt}`}
@@ -353,7 +372,6 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
             ) : null}
             {todayItems
               .filter((row) => !row.social)
-              .slice(0, 6)
               .map((lead) => (
                 <DropdownMenuItem
                   key={`${lead.id}-${lead.nextFollowUpAt}`}
@@ -374,6 +392,29 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
                 </DropdownMenuItem>
               ))}
           </>
+        )}
+        <DropdownMenuSeparator />
+        <div className="px-2 pt-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          Visit alerts
+        </div>
+        {visitAlerts.length === 0 ? (
+          <div className="px-2 py-3 text-xs text-muted-foreground">No visit alerts yet.</div>
+        ) : (
+          visitAlerts.map((row) => (
+            <DropdownMenuItem
+              key={row.id}
+              className="flex cursor-pointer flex-col items-start gap-0.5 py-2 text-zinc-950 focus:bg-violet-100 focus:text-zinc-950"
+              onSelect={() => router.push("/visitor/dashboard")}
+            >
+              <span className="text-xs font-semibold text-zinc-950">{row.title || "Visit update"}</span>
+              <span className="text-[11px] text-zinc-600">
+                {[row.customerName, row.visitDate, row.visitTime].filter(Boolean).join(" · ")}
+              </span>
+              {row.bookingMessage ? (
+                <span className="line-clamp-3 text-[11px] text-zinc-800">{row.bookingMessage}</span>
+              ) : null}
+            </DropdownMenuItem>
+          ))
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem className="text-xs" onSelect={() => router.push("/dashboard/calling-data")}>
