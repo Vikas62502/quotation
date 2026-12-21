@@ -231,7 +231,8 @@ export function summarizeQuotationPayment(q: Quotation): DealerPaymentRow {
   const subtotal = getOriginalSubtotal(q)
   const discount = getDiscountAmount(q)
   const bankFees = getBankFees(q)
-  const cap = Math.max(0, subtotal - discount - bankFees)
+  const capBeforeFees = Math.max(0, subtotal - discount)
+  const cap = Math.max(0, capBeforeFees - bankFees)
   const paymentType = resolvePaymentType(q)
 
   const loanAmountRaw = Math.max(0, Math.round(pickFinite(qx.loanAmount, qx.loan_amount)))
@@ -240,27 +241,29 @@ export function summarizeQuotationPayment(q: Quotation): DealerPaymentRow {
   let loanAmount = 0
   let cashAmount = 0
   if (paymentType === "mix") {
-    if (loanAmountRaw > 0) loanAmount = Math.min(loanAmountRaw, cap)
-    if (cashAmountRaw > 0) cashAmount = Math.min(cashAmountRaw, cap)
-    if (loanAmount >= cap) {
+    if (loanAmountRaw > 0) loanAmount = Math.min(loanAmountRaw, capBeforeFees)
+    if (cashAmountRaw > 0) cashAmount = Math.min(cashAmountRaw, capBeforeFees)
+    if (loanAmount >= capBeforeFees) {
       cashAmount = 0
-    } else if (cashAmount >= cap && loanAmount <= 0) {
+    } else if (cashAmount >= capBeforeFees && loanAmount <= 0) {
       loanAmount = 0
-      cashAmount = cap
-    } else if (loanAmount > 0 && cashAmount > 0 && loanAmount + cashAmount !== cap) {
-      cashAmount = Math.max(0, cap - loanAmount)
-    } else if (loanAmount <= 0 && cashAmount > 0 && cashAmount < cap) {
-      loanAmount = Math.max(0, cap - cashAmount)
+      cashAmount = capBeforeFees
+    } else if (loanAmount > 0 && cashAmount > 0 && loanAmount + cashAmount !== capBeforeFees) {
+      cashAmount = Math.max(0, capBeforeFees - loanAmount)
+    } else if (loanAmount <= 0 && cashAmount > 0 && cashAmount < capBeforeFees) {
+      loanAmount = Math.max(0, capBeforeFees - cashAmount)
     } else if (cashAmount <= 0 && loanAmount > 0) {
-      cashAmount = Math.max(0, cap - loanAmount)
-    } else if (loanAmount <= 0 && cashAmount <= 0 && cap > 0) {
+      cashAmount = Math.max(0, capBeforeFees - loanAmount)
+    } else if (loanAmount <= 0 && cashAmount <= 0 && capBeforeFees > 0) {
       // Cash + loan with no split saved yet — still show pending cash (full balance) so it is not ₹0.
-      cashAmount = cap
+      cashAmount = capBeforeFees
     }
+    // Bank fees come off the loan / bank amount left, not cash.
+    loanAmount = Math.max(0, loanAmount - bankFees)
   } else if (paymentType === "loan") {
     loanAmount = loanAmountRaw > 0 ? Math.min(loanAmountRaw, cap) : cap
   } else if (paymentType === "cash") {
-    cashAmount = cashAmountRaw > 0 ? Math.min(cashAmountRaw, cap) : cap
+    cashAmount = cashAmountRaw > 0 ? Math.min(cashAmountRaw, capBeforeFees) : capBeforeFees
   }
 
   const loanPaid = phases.reduce(

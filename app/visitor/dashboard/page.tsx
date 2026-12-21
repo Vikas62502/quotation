@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type DragEvent } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
 import { api, ApiError, apiErrorToUserMessage } from "@/lib/api"
+import { compressUploadFile } from "@/lib/compress-upload-file"
 import { AccessSwitchBar } from "@/components/access-switch-bar"
 import { DealerPageHero } from "@/components/dealer-page-hero"
 import { canOpenSection, getPostLoginPath } from "@/lib/user-access"
@@ -1228,15 +1229,21 @@ export default function VisitorDashboardPage() {
       })
       return false
     }
-    if (file.size > 10 * 1024 * 1024) {
+    return true
+  }
+
+  const prepareVisitImage = async (file: File) => {
+    if (!acceptVisitImage(file)) return null
+    const compressed = await compressUploadFile(file)
+    if (compressed.size > 10 * 1024 * 1024) {
       toast({
         title: "File too large",
-        description: `${file.name} is over 10MB.`,
+        description: `${file.name} is still over 10MB after compression.`,
         variant: "destructive",
       })
-      return false
+      return null
     }
-    return true
+    return compressed
   }
 
   const preventDropDefaults = (event: DragEvent<HTMLElement>) => {
@@ -1245,7 +1252,11 @@ export default function VisitorDashboardPage() {
   }
 
   const uploadSiteFiles = async (files: File[]) => {
-    const accepted = files.filter(acceptVisitImage)
+    const accepted: File[] = []
+    for (const file of files) {
+      const prepared = await prepareVisitImage(file)
+      if (prepared) accepted.push(prepared)
+    }
     if (accepted.length === 0) return
 
     if (useApi && selectedVisit) {
@@ -1305,7 +1316,9 @@ export default function VisitorDashboardPage() {
     setPreview: (url: string | null) => void,
     failTitle: string,
   ) => {
-    if (!acceptVisitImage(file)) return
+    const prepared = await prepareVisitImage(file)
+    if (!prepared) return
+    file = prepared
 
     if (useApi && selectedVisit) {
       setIsUploadingCompleteAsset(true)

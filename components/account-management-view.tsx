@@ -50,6 +50,8 @@ import {
   filterQuotationsByWorkflowPermission,
   isWorkflowModuleReadOnly,
   canWriteWorkflowModule,
+  canViewWorkflowModule,
+  getModulePermissionRule,
   shouldLoadAllAccountsQuotations,
 } from "@/lib/module-field-permissions"
 import { useToast } from "@/hooks/use-toast"
@@ -928,9 +930,14 @@ function isLoanSidePaymentMode(mode?: string | null): boolean {
   return normalizePaymentMode(mode) === "loan"
 }
 
-/** Loan bucket cap. Loan files use the full payable cap when loanAmount is missing. */
-function getMixLoanCap(payment: CustomerPayment): number {
-  const cap = getPaymentEffectiveCap(payment)
+/** Payable before bank fees. Fees are taken from the loan / bank side, not cash. */
+function getPaymentCapBeforeBankFees(payment: CustomerPayment): number {
+  return Math.max(0, getPaymentOriginalSubtotal(payment) - getPaymentDiscountAmount(payment))
+}
+
+/** Loan bucket before bank fees. Loan files use the full payable amount when loanAmount is missing. */
+function getMixLoanCapBeforeBankFees(payment: CustomerPayment): number {
+  const cap = getPaymentCapBeforeBankFees(payment)
   const type = paymentTypeOf(payment)
   if (type === "cash") return 0
   const loan = Math.max(0, Math.round(Number(payment.loanAmount) || 0))
@@ -941,13 +948,17 @@ function getMixLoanCap(payment: CustomerPayment): number {
   return 0
 }
 
-/** Cash bucket cap. Cash files use the full payable cap when cashAmount is missing. */
+/** Loan bucket cap. Bank fees reduce the loan / bank amount left, not cash. */
+function getMixLoanCap(payment: CustomerPayment): number {
+  return Math.max(0, getMixLoanCapBeforeBankFees(payment) - getPaymentBankFees(payment))
+}
+
+/** Cash bucket cap. Cash files use the full payable cap when cashAmount is missing. Bank fees do not reduce cash. */
 function getMixCashCap(payment: CustomerPayment): number {
-  const cap = getPaymentEffectiveCap(payment)
+  const cap = getPaymentCapBeforeBankFees(payment)
   const type = paymentTypeOf(payment)
   if (type === "loan") return 0
-  const loan = Math.max(0, Math.round(Number(payment.loanAmount) || 0))
-  const loanCap = loan > 0 ? Math.min(loan, cap) : type === "mix" ? 0 : 0
+  const loanCap = getMixLoanCapBeforeBankFees(payment)
   if (type === "mix" && loanCap >= cap) return 0
   const cash = Math.max(0, Math.round(Number(payment.cashAmount) || 0))
   if (type === "cash") return cash > 0 ? Math.min(cash, cap) : cap
@@ -1366,15 +1377,13 @@ function getMixSideRemaining(payment: CustomerPayment, side: MixSideFilterValue)
   let cashRem = getRemainingForSide(payment, "cash")
   const leftover = getDisplayRemaining(payment) - loanRem - cashRem
   if (leftover > 0) {
-    if (loanRem <= 0 && cashRem <= 0) {
-      cashRem = leftover
-    } else if (cashRem <= 0) {
-      cashRem = leftover
-    } else if (loanRem <= 0) {
-      loanRem = leftover
-    } else {
-      cashRem += leftover
-    }
+    // Unassigned gap stays on the loan / bank side. Bank fees are not taken from cash.
+    const hasLoanSide =
+      paymentAllowsBankFees(payment) ||
+      getMixLoanCapBeforeBankFees(payment) > 0 ||
+      Math.round(Number(payment.loanAmount) || 0) > 0
+    if (hasLoanSide) loanRem += leftover
+    else cashRem += leftover
   }
   return side === "loan" ? loanRem : cashRem
 }
@@ -2544,8 +2553,12 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
   /** Admin-only UI on Accounts table (not Accounts role users). */
   const isAccountsAdminViewer =
     role === "admin" || role === "super-admin" || dealer?.username === "admin"
-  /** Cost of site / profit — Admin only. */
-  const showAccountsSiteProfit = isAccountsAdminViewer && canWriteAccounts && !accountsReadOnly
+  const accountsSiteProfitGranted =
+    getModulePermissionRule(modulePermissions, "accounts").showSiteProfit === true &&
+    getModulePermissionRule(modulePermissions, "accounts").level !== "none"
+  /** Cost of site / profit — Admin, or this user when the Users checkbox is checked. */
+  const showAccountsSiteProfit =
+    (isAccountsAdminViewer && canWriteAccounts && !accountsReadOnly) || accountsSiteProfitGranted
   /** Actions (Manage / Send to installer) — Admin only. */
   const showAccountsActions = isAccountsAdminViewer
 
@@ -2865,8 +2878,12 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
       viewerIsDealer: role === "dealer",
       viewerIsAdmin: role === "admin" || role === "super-admin",
     }
+    // Accounts list route applies Which to access on the server.
+    // Everyone returns every dealer; Selected one / Only there return only that scope.
     const loadAllApproved =
+      permCtx.viewerIsAdmin ||
       role === "account-management" ||
+      canViewWorkflowModule(modulePermissions, "accounts", permCtx) ||
       shouldLoadAllAccountsQuotations(modulePermissions, permCtx)
 
     setIsLoading(true)
@@ -2999,6 +3016,8 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                 0,
               createdAt: String(flat.createdAt ?? new Date().toISOString()),
               dealerId: String(flat.dealerId ?? ""),
+              officeLocation: (flat.officeLocation ?? flat.office_location) as string | undefined,
+              office_location: (flat.officeLocation ?? flat.office_location) as string | undefined,
               dealer: (flat.dealer as Quotation["dealer"]) || null,
               status: "approved" as const,
               paymentMode: (flat.paymentMode ?? flat.payment_mode) as string | undefined,
@@ -4026,11 +4045,17 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
 
   const permissionScopedCustomerPayments = useMemo(
     () =>
-      customerPayments.filter(
-        (payment) =>
-          isOfficeOutsidePayment(payment) || visibleQuotationIds.has(payment.quotationId),
-      ),
-    [customerPayments, visibleQuotationIds],
+      customerPayments.filter((payment) => {
+        if (isOfficeOutsidePayment(payment)) {
+          // Vendor Outside rows are outsider files — only Everyone (or admin) sees them.
+          return (
+            accountsPermissionCtx.viewerIsAdmin ||
+            shouldLoadAllAccountsQuotations(modulePermissions, accountsPermissionCtx)
+          )
+        }
+        return visibleQuotationIds.has(payment.quotationId)
+      }),
+    [customerPayments, visibleQuotationIds, modulePermissions, role, sessionUserId, officeLocation],
   )
 
   const filteredCustomerPayments = useMemo(
@@ -4283,7 +4308,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
         title: "Bank fees saved",
         description:
           bankFees > 0
-            ? `₹${bankFees.toLocaleString("en-IN")} subtracted from subtotal. Paid unchanged.`
+            ? `₹${bankFees.toLocaleString("en-IN")} subtracted from loan / bank remaining. Cash and paid unchanged.`
             : "Bank fees cleared.",
       })
       if (remaining <= 0 && paymentStatus === "completed") {
@@ -4654,15 +4679,12 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
       if (isMix && typeof loanRem === "number" && typeof cashRem === "number") {
         const leftover = remainingAmount - loanRem - cashRem
         if (leftover > 0) {
-          if (loanRem <= 0 && cashRem <= 0) {
-            cashRem = leftover
-          } else if (cashRem <= 0) {
-            cashRem = leftover
-          } else if (loanRem <= 0) {
-            loanRem = leftover
-          } else {
-            cashRem += leftover
-          }
+          const hasLoanSide =
+            paymentAllowsBankFees(payment) ||
+            getMixLoanCapBeforeBankFees(payment) > 0 ||
+            Math.round(Number(payment.loanAmount) || 0) > 0
+          if (hasLoanSide) loanRem += leftover
+          else cashRem += leftover
         }
       }
       return [
@@ -6319,10 +6341,13 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                 <Truck className="size-3.5 shrink-0" />
                 Dealer Office
               </TabsTrigger>
+              {accountsPermissionCtx.viewerIsAdmin ||
+              shouldLoadAllAccountsQuotations(modulePermissions, accountsPermissionCtx) ? (
               <TabsTrigger value="approved" className="h-7 gap-1 px-2 text-[11px] font-semibold sm:px-3">
                 <UserPlus className="size-3.5 shrink-0" />
                 Vendor Outside
               </TabsTrigger>
+              ) : null}
             </TabsList>
             {activeTab === "subvendors" || activeTab === "approved" ? null : (
             <div className={cn("relative min-w-0 w-full", embedded ? "sm:w-64" : "sm:w-72")}>
@@ -7517,7 +7542,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                                       )}
                                       {getPaymentBankFees(payment) > 0 ? (
                                         <p className="text-muted-foreground">
-                                          Bank fees already subtracted: ₹
+                                          Bank fees taken from loan / bank remaining: ₹
                                           {getPaymentBankFees(payment).toLocaleString("en-IN")}
                                         </p>
                                       ) : null}
@@ -8573,7 +8598,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                       />
                   </div>
                     <p className="max-w-md text-[10px] leading-snug text-sky-800/70">
-                      Subtracts from subtotal · not counted as paid
+                      Subtracts from loan / bank remaining · not from cash · not counted as paid
                     </p>
                 </div>
                 </div>
@@ -9377,7 +9402,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                               void updatePaymentBankFees(activePayment.quotationId, draft)
                             }
                           }}
-                          title="Subtracts from subtotal. Not counted as paid."
+                          title="Subtracts from loan / bank remaining. Not from cash. Not counted as paid."
                         />
                       </div>
                       ) : null}
@@ -9691,7 +9716,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                               void updatePaymentBankFees(activePayment.quotationId, draft)
                             }
                           }}
-                          title="Subtracts from subtotal. Not counted as paid."
+                          title="Subtracts from loan / bank remaining. Not from cash. Not counted as paid."
                         />
                       </div>
                     ) : null}

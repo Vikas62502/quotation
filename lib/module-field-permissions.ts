@@ -52,6 +52,8 @@ export type ModulePermissionRule = {
   level: ModulePermissionLevel
   scope: ModulePermissionScope
   selectedUserIds: string[]
+  /** Accounts only — show Cost of site and Profit when true. */
+  showSiteProfit?: boolean
 }
 
 export type ModuleFieldPermissions = Partial<Record<WorkflowModuleKey, ModulePermissionRule>>
@@ -156,10 +158,16 @@ export function normalizeModulePermissionRule(raw: unknown): ModulePermissionRul
   const selectedUserIds = Array.isArray(selectedRaw)
     ? selectedRaw.map((id) => String(id || "").trim()).filter(Boolean)
     : []
+  const showSiteProfit =
+    o.showSiteProfit === true ||
+    o.show_site_profit === true ||
+    o.showSiteProfit === "true" ||
+    o.show_site_profit === "true"
   return {
     level: normalizeModulePermissionLevel(o.level ?? o.access ?? o.permission),
     scope: normalizeModulePermissionScope(o.scope),
     selectedUserIds,
+    ...(showSiteProfit ? { showSiteProfit: true } : {}),
   }
 }
 
@@ -311,6 +319,7 @@ export function syncModuleFieldPermissionsWithAccess(
           level: isAlwaysReadOnlyWorkflowModule(mod) ? "read" : "write",
           scope: current?.scope || "everyone",
           selectedUserIds: current?.selectedUserIds || [],
+          ...(current?.showSiteProfit ? { showSiteProfit: true } : {}),
         }
       } else if (isAlwaysReadOnlyWorkflowModule(mod) && current.level === "write") {
         next[mod] = { ...current, level: "read" }

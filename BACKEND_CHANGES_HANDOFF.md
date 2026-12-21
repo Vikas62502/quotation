@@ -1,6 +1,6 @@
 # Backend changes handoff (May 2026)
 
-Action items for the backend team from recent frontend work. Full detail lives in `BACKEND_CHANGES_REQUIRED.md` (**§7.8**, **§7.9**, dealer calling queue **§E / §E.1 / §E.2 / §H / §J**, **§J.1**, **§X**, **§Z**). **Calling queue:** current lead until Submit — **§4.5.1** / **§E.1**; **reschedule 500** — **§4.5.2** / **§E.2**. **Calling Reports:** echo Social vs Calling data source — **§64** / **§BR**; Filter `source` / `connection` / `search` — **§65** / **§BS**. **Vendor Outside bill ₹0 → GST / profit / remaining ₹0** — **§66** / **§BT**. **Jaipur/Ajmer sheet + 10-min pull + 2-hour write-back** — **§67** / **§BU**. **Approve proposal amount (loan / cash+loan; cash = subtotal)** — **§68** / **§BV**. **Fast list GETs (`includeMedia=false`)** — **§69** / **§BW**. **Bank fees (loan / cash+loan; DB not localStorage)** — **§70** / **§BX**. **Bank fees Submit must persist (refresh)** — **§104** / **§DI**. **Custom calling lead source** — **§105** / **§DJ**. **Customer Journey complete flow** — **§106** / **§DK**. **Customer Journey approved only + calling history** — **§107** / **§DL**. **Accounts Vendor expenses and Others** — **§108** / **§DM**. **Users access stays after reload (Quotations, PI Upload)** — **§109** / **§DN**. **PI Upload Uploaded tab + Send to uploaded** — **§110** / **§DO**. **IFSC saved as typed** — **§111** / **§DP**. **Customer Journey calling data by name** — **§112** / **§DQ**. **Approve proposal 400 even when filled** — **§71** / **§BY**. **SMS + approval email (proposal PDF)** — **§72** / **§BZ**. **Approval OTP + consent on file login** — **§73** / **§CA**. **Dealer Payments — all agent approved files** — **§74** / **§CB**. **Status timeline OTP approver name** — **§75** / **§CC**. **Dealer Payments remaining = Accounts** — **§76** / **§CD**. **Proposal PDF system Chrome (consent email)** — **§77** / **§CE**. **Dealer current quotation → Admin** — **§78** / **§CF**. **Consent email from Actions (Done / resend)** — **§79** / **§CG**. **HDGI structure** — **§80** / **§CH**. **File login unlock OTP** — **§81** / **§CI**. **Dealer custom calling lead** — **§82** / **§CJ**. **Calling Reports approved quotations** — **§83** / **§CK**. **Quotation Ad Source** — **§84** / **§CL**. **ACDB/DCDB catalog** — **§85** / **§CN**. **Admin load performance** — **§86** / **§CQ**. **Subvendor fileCostPerKw allow 0** — **§87** / **§CR**. **Accounts Expenses / cost of site addition** — **§88** / **§CS**. **Calling Submit → different next lead** — **§89** / **§CT**. Reference implementations: `BACKEND_ADMIN_QUOTATION_STATUS.ts` (HR uploads, `patchDealerCallingQueueAction`), `lib/quotation-pdf-display.ts` (PDF wording), `lib/calling-remark-payload.ts` (remark PATCH body), `lib/api.ts` (HR/admin calling-actions query params), `BACKEND_CALLING_SOCIAL_SOURCE.ts`, `lib/visit-report.ts` (admin visit list mapping). **Admin Demap date range, not-connected and not-interested only** — **§120**.
+Action items for the backend team from recent frontend work. Full detail lives in `BACKEND_CHANGES_REQUIRED.md` (**§7.8**, **§7.9**, dealer calling queue **§E / §E.1 / §E.2 / §H / §J**, **§J.1**, **§X**, **§Z**). **Calling queue:** current lead until Submit — **§4.5.1** / **§E.1**; **reschedule 500** — **§4.5.2** / **§E.2**. **Calling Reports:** echo Social vs Calling data source — **§64** / **§BR**; Filter `source` / `connection` / `search` — **§65** / **§BS**. **Vendor Outside bill ₹0 → GST / profit / remaining ₹0** — **§66** / **§BT**. **Jaipur/Ajmer sheet + 10-min pull + 2-hour write-back** — **§67** / **§BU**. **Approve proposal amount (loan / cash+loan; cash = subtotal)** — **§68** / **§BV**. **Fast list GETs (`includeMedia=false`)** — **§69** / **§BW**. **Bank fees (loan / cash+loan; DB not localStorage)** — **§70** / **§BX**. **Bank fees Submit must persist (refresh)** — **§104** / **§DI**. **Custom calling lead source** — **§105** / **§DJ**. **Customer Journey complete flow** — **§106** / **§DK**. **Customer Journey approved only + calling history** — **§107** / **§DL**. **Accounts Vendor expenses and Others** — **§108** / **§DM**. **Users access stays after reload (Quotations, PI Upload)** — **§109** / **§DN**. **PI Upload Uploaded tab + Send to uploaded** — **§110** / **§DO**. **IFSC saved as typed** — **§111** / **§DP**. **Customer Journey calling data by name** — **§112** / **§DQ**. **Approve proposal 400 even when filled** — **§71** / **§BY**. **SMS + approval email (proposal PDF)** — **§72** / **§BZ**. **Approval OTP + consent on file login** — **§73** / **§CA**. **Dealer Payments — all agent approved files** — **§74** / **§CB**. **Status timeline OTP approver name** — **§75** / **§CC**. **Dealer Payments remaining = Accounts** — **§76** / **§CD**. **Proposal PDF system Chrome (consent email)** — **§77** / **§CE**. **Dealer current quotation → Admin** — **§78** / **§CF**. **Consent email from Actions (Done / resend)** — **§79** / **§CG**. **HDGI structure** — **§80** / **§CH**. **File login unlock OTP** — **§81** / **§CI**. **Dealer custom calling lead** — **§82** / **§CJ**. **Calling Reports approved quotations** — **§83** / **§CK**. **Quotation Ad Source** — **§84** / **§CL**. **ACDB/DCDB catalog** — **§85** / **§CN**. **Admin load performance** — **§86** / **§CQ**. **Subvendor fileCostPerKw allow 0** — **§87** / **§CR**. **Accounts Expenses / cost of site addition** — **§88** / **§CS**. **Calling Submit → different next lead** — **§89** / **§CT**. Reference implementations: `BACKEND_ADMIN_QUOTATION_STATUS.ts` (HR uploads, `patchDealerCallingQueueAction`), `lib/quotation-pdf-display.ts` (PDF wording), `lib/calling-remark-payload.ts` (remark PATCH body), `lib/api.ts` (HR/admin calling-actions query params), `BACKEND_CALLING_SOCIAL_SOURCE.ts`, `lib/visit-report.ts` (admin visit list mapping). **Admin Demap date range, not-connected and not-interested only** — **§120**. **Accounts Which to access + profit checkbox** — **§121** / **§EA**. **Bank fees deduct from loan remaining, not cash** — **§122** / **§EB**. **Accounts profit and cost locked like admin, ₹0 visible** — **§123** / **§EC**.
 
 ---
 
@@ -5178,6 +5178,7 @@ inventorybackend is already patched — **redeploy** if live still rejects HDGI 
 4. 4-digit OTP, 30 min TTL, never return OTP digits.
 5. No new route for single vs all — SPA chooses which amounts to reveal after verify.
 6. **Dec 11:** ₹0 Cost of site and Profit are shown without OTP. Amounts **> ₹0** stay locked until the same verify. Accounts list/detail must keep echoing numeric cost of site and profit, including `0`. Do not omit, null, or mask zeros. No new route.
+7. **Dec 21 §EC / §123:** a checked non-admin Accounts user uses this same OTP lock. Auth stays admin or Accounts access.
 
 **Copy-paste:** `BACKEND_ACCOUNTS_PROFIT_UNLOCK_OTP.ts` · REQUIRED **§DC** · related `BACKEND_APPROVAL_OTP.ts` / `BACKEND_FILE_LOGIN_UNLOCK_OTP.ts`
 
@@ -5589,3 +5590,52 @@ inventorybackend is already patched — **redeploy** if live still rejects HDGI 
 **Copy-paste:** `BACKEND_DEMAP_LEADS.ts`
 
 Dark theme Accounts hover and summary-card contrast are frontend only. No API change.
+
+---
+
+## 121. Accounts Which to access and profit checkbox (**§EA**) — Dec 21 2026
+
+**Frontend (shipped):** Users → Accounts **Which to access**. Everyone shows other dealers and Vendor Outside. Selected one and Only there hide outsider rows. **Show profit and cost of site** is stored on `accounts.showSiteProfit`.
+
+**Backend (must):**
+
+1. `GET /api/account-management/quotations?status=approved` filters by the viewer’s `accounts` scope. Everyone returns every approved dealer. Selected one returns only `selectedUserIds`. Only there returns that office, or the viewer’s own dealer when the quotation office is empty. `level: none` returns no rows.
+2. Accounts Excel export uses the same scope.
+3. Create/update user and login echo `moduleFieldPermissions.accounts.showSiteProfit`. User update validation must keep this flag. Missing or false means hidden.
+4. Approved list rows include `dealerId` and `officeLocation`.
+5. Admin is not scoped. A dealer or account user with Accounts **Everyone** gets every approved dealer. **Selected one** returns only those `dealerId`s. **Only there** returns that office, or the viewer’s own dealer when the quotation office is empty.
+
+**Accept:** Selected one does not show other dealers. Everyone does. Cost of site and Profit show only when the checkbox is checked. When checked, they lock like admin (**§123**).
+
+---
+
+## 122. Bank fees deduct from loan remaining, not cash (**§EB**) — Dec 21 2026
+
+**Frontend (shipped):** Bank fees reduce the loan / bank amount left. Cash remaining is cash amount minus cash paid.
+
+**Backend (must):**
+
+1. `loanRemaining` = max(0, loanAmount − bankFees − loan paid).
+2. `cashRemaining` = max(0, cashAmount − cash paid). Do not subtract bank fees from cash.
+3. Echo `loanRemaining` / `loan_remaining` and `cashRemaining` / `cash_remaining` on admin quotation list and detail.
+4. Total remaining stays `max(0, subtotal − discountAmount − bankFees − paid)`. Paid is installment paid only.
+
+**Accept:** Cash + loan ₹70,000 loan + ₹30,000 cash with ₹2,000 bank fees shows loan remaining ₹2,000 lower and cash remaining unchanged.
+
+---
+
+## 123. Accounts profit and cost locked like admin (**§EC**) — Dec 21 2026
+
+**Frontend (shipped):** With **Show profit and cost of site** checked, Accounts shows Cost of site and Profit locked like admin. **₹0** stays visible. Amounts above ₹0 need the profit OTP. **Unlock all** and per-row unlock use the same OTP. Unchecked hides the columns.
+
+**Backend (must):**
+
+1. `POST /api/approval-otp/send` and `/verify` with `purpose` / `otpPurpose` `accounts_profit_unlock` and `quotationId` `ACCOUNTS-SITE-PROFIT` allow a non-admin login that has **Accounts** access. Same recipients as admin: Kamlesh, Sunil, Mohan Sir.
+2. Accounts list, detail, and ledger keep returning numeric Cost of site and the amounts used for Profit, including `0`. Do not omit, null, or mask `0`. Do not blank a non-zero amount because the browser has it locked.
+3. Login and user GET keep echoing `accounts.showSiteProfit`.
+4. No new route and no server lock flag. Unlock all vs one row, ₹0 visible, and 1 min idle re-lock stay in the browser.
+
+**Accept:** A checked Accounts user can unlock with the same OTP as admin. ₹0 comes back as `0`. Non-zero amounts still come back as numbers.
+
+
+

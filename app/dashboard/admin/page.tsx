@@ -2191,6 +2191,7 @@ export default function AdminPanelPage() {
     thisMonthKw: null,
   })
   const [isAdminDataLoading, setIsAdminDataLoading] = useState(false)
+  const [usersDirectoryLoading, setUsersDirectoryLoading] = useState(false)
   const [adminLoadError, setAdminLoadError] = useState<string | null>(null)
   const [dealers, setDealers] = useState<Dealer[]>([])
   const [visitors, setVisitors] = useState<Visitor[]>([])
@@ -3558,7 +3559,6 @@ export default function AdminPanelPage() {
       "customers",
       "customer-journey",
       "demap",
-      "dealers",
       "hr",
       "catalog",
     ].includes(activeTab)
@@ -4116,7 +4116,7 @@ export default function AdminPanelPage() {
                     state: "",
                     pincode: "",
                   },
-                  isActive: d.isActive ?? false,
+                  isActive: d.isActive ?? true,
                   createdAt: d.createdAt,
                   emailVerified: d.emailVerified ?? false,
                   access: accessGrantsFromRecord(d),
@@ -4740,7 +4740,7 @@ export default function AdminPanelPage() {
                 state: "",
                 pincode: "",
               },
-              isActive: d.isActive ?? false,
+              isActive: d.isActive ?? true,
               createdAt: d.createdAt,
               emailVerified: d.emailVerified ?? false,
               access: accessGrantsFromRecord(d),
@@ -4992,6 +4992,121 @@ export default function AdminPanelPage() {
       if (!isStale()) setIsAdminDataLoading(false)
     }
   }
+
+  const loadUsersDirectory = useCallback(async () => {
+    if (!useApi || !isFullAdmin) return
+    setUsersDirectoryLoading(true)
+    try {
+      const dealerRows: any[] = []
+      const firstDealersResponse: any = await api.admin.dealers.getAll({
+        page: 1,
+        limit: 1000,
+        includeInactive: true,
+      })
+      dealerRows.push(...(firstDealersResponse?.dealers || []))
+      const totalPages = Number(firstDealersResponse?.pagination?.totalPages || 1)
+      for (let page = 2; page <= totalPages; page += 1) {
+        const pageResponse: any = await api.admin.dealers.getAll({
+          page,
+          limit: 1000,
+          includeInactive: true,
+        })
+        dealerRows.push(...(pageResponse?.dealers || []))
+      }
+      const dealersList: Dealer[] = Array.from(
+        new Map(dealerRows.map((row) => [String(row?.id || row?._id || ""), row])).values(),
+      )
+        .filter((row) => String(row?.id || row?._id || "").trim())
+        .map((d: any) => ({
+          id: d.id || d._id,
+          username: d.username,
+          firstName: d.firstName,
+          lastName: d.lastName,
+          email: d.email,
+          mobile: d.mobile,
+          gender: d.gender || "",
+          dateOfBirth: d.dateOfBirth || "",
+          fatherName: d.fatherName || "",
+          fatherContact: d.fatherContact || "",
+          governmentIdType: d.governmentIdType || "",
+          governmentIdNumber: d.governmentIdNumber || "",
+          address: d.address || { street: "", city: "", state: "", pincode: "" },
+          isActive: d.isActive ?? true,
+          createdAt: d.createdAt,
+          emailVerified: d.emailVerified ?? false,
+          access: accessGrantsFromRecord(d),
+          permissions: accessGrantsFromRecord(d),
+          moduleFieldPermissions: modulePermissionsFromApiRow(d),
+          modulePermissions: modulePermissionsFromApiRow(d),
+        }))
+      setDealers(dealersList)
+
+      try {
+        const visitorsResponse = await api.admin.visitors.getAll()
+        const visitorsList = visitorsResponse.visitors || []
+        setVisitors(
+          visitorsList.map((v: any) => ({
+            id: v.id,
+            username: v.username || "",
+            password: "",
+            firstName: v.firstName || "",
+            lastName: v.lastName || "",
+            email: v.email || "",
+            mobile: v.mobile || "",
+            employeeId: v.employeeId,
+            isActive: v.isActive ?? true,
+            createdBy: v.createdBy,
+            createdAt: v.createdAt,
+            updatedAt: v.updatedAt,
+            visitCount: v.visitCount || 0,
+            access: accessGrantsFromRecord(v),
+            permissions: accessGrantsFromRecord(v),
+            moduleFieldPermissions: modulePermissionsFromApiRow(v),
+            modulePermissions: modulePermissionsFromApiRow(v),
+          })),
+        )
+      } catch (visitorsError) {
+        console.error("Error loading visitors:", visitorsError)
+      }
+
+      try {
+        const accountManagersResponse = await api.admin.accountManagers.getAll()
+        const accountManagersList = accountManagersResponse.accountManagers || accountManagersResponse || []
+        const roleOverrides = getOperationsRoleOverrides()
+        setAccountManagers(
+          accountManagersList.map((am: any) => ({
+            id: am.id,
+            username: am.username || "",
+            firstName: am.firstName || "",
+            lastName: am.lastName || "",
+            email: am.email || "",
+            mobile: am.mobile || "",
+            role: am.role || roleOverrides[String(am.username || "").toLowerCase()] || "account-management",
+            isActive: am.isActive ?? true,
+            emailVerified: am.emailVerified ?? false,
+            createdAt: am.createdAt,
+            loginCount: am.loginCount || 0,
+            lastLogin: am.lastLogin,
+            access: accessGrantsFromRecord(am),
+            permissions: accessGrantsFromRecord(am),
+            moduleFieldPermissions: modulePermissionsFromApiRow(am),
+            modulePermissions: modulePermissionsFromApiRow(am),
+          })),
+        )
+      } catch (error) {
+        console.error("Error loading account managers:", error)
+      }
+    } catch (error) {
+      console.error("Error loading users:", error)
+    } finally {
+      setUsersDirectoryLoading(false)
+    }
+  }, [useApi, isFullAdmin])
+
+  useEffect(() => {
+    if (!isAuthenticated || activeTab !== "dealers") return
+    void loadUsersDirectory()
+  }, [activeTab, isAuthenticated, loadUsersDirectory])
 
   const buildVisitorReportApiFilters = useCallback(() => {
     let startDate: string | undefined
@@ -5386,10 +5501,10 @@ export default function AdminPanelPage() {
 
   const filteredManagedUsers = useMemo(() => {
     const search = dealerSearchTerm.trim().toLowerCase()
-    // Default: only Active users (Pending/Inactive hidden unless toggled).
+    // Active users, plus newly registered dealers waiting to be activated.
     const base = showInactiveManagedUsers
       ? managedUsers
-      : managedUsers.filter((u) => u.isActive !== false)
+      : managedUsers.filter((u) => u.isActive !== false || u.kind === "dealer")
     if (!search) return base
     return base.filter((u) => u.searchText?.includes(search))
   }, [managedUsers, dealerSearchTerm, showInactiveManagedUsers])
@@ -7429,6 +7544,31 @@ export default function AdminPanelPage() {
           }
         } else {
           await api.admin.quotations.updateStatus(quotationId, status)
+          if (status === "pending") {
+            const current = quotations.find((q) => q.id === quotationId)
+            const inMetering = current
+              ? getMeteringWorkflowStage(current as unknown as Record<string, unknown>) !== null ||
+                Boolean((current as any).mcoAt || (current as any).mco_at)
+              : false
+            if (inMetering) {
+              try {
+                for (let step = 0; step < 4; step++) {
+                  await api.metering.updateStatus(quotationId, "move_back")
+                  const detail = await api.quotations.getById(quotationId, { suppressErrorLog: true })
+                  const row = ((detail as any)?.data?.quotation || (detail as any)?.quotation || detail) as Record<string, unknown>
+                  const stage = String(row?.meteringStage || row?.meteringStatus || row?.metering_stage || "").toLowerCase()
+                  if (stage === "pending_metering" || stage === "metering_in_progress" || stage === "processing") break
+                }
+              } catch {
+                try {
+                  await api.admin.quotations.updateOperationalStatus(quotationId, "pending_metering")
+                } catch {
+                  // List classification still shows Meter Pending while status stays pending.
+                }
+              }
+              applyAdminMeteringStageLocal(quotationId, "processing")
+            }
+          }
         }
         await loadData()
       } else {
@@ -8019,6 +8159,12 @@ export default function AdminPanelPage() {
       installation_status: "pending_metering",
       meteringStatus: "pending_metering",
       metering_status: "pending_metering",
+      meteringStage: "pending_metering",
+      metering_stage: "pending_metering",
+      mcoStatus: "",
+      mco_status: "",
+      mcoAt: null,
+      mco_at: null,
     } as Quotation
   }
 
@@ -8052,6 +8198,8 @@ export default function AdminPanelPage() {
   function getAdminMeteringStage(quotation: Quotation): "processing" | "approved" | "meter_install" | "mco" | null {
     if (isAdminMeteringRetrievedLocal(quotation.id)) return null
     const fromWorkflow = getMeteringWorkflowStage(quotation as unknown as Record<string, unknown>)
+    // Quotation status Pending keeps the meter file in Meter Pending, even if a later local step is stored.
+    if (fromWorkflow && String(quotation.status || "").trim().toLowerCase() === "pending") return "processing"
     const override = adminMeteringStageOverride[quotation.id]
     if (!override) return fromWorkflow
     if (!fromWorkflow) return override
@@ -9121,7 +9269,18 @@ export default function AdminPanelPage() {
       } else {
         if (!confirmSave(`Move ${quotation.id} back to Meter Pending?`)) return
         applyMeteringWccAfterDiscomLocal(quotation.id, false)
-        await api.metering.updateStatus(quotation.id, "move_back")
+        // One move_back from Final Step only returns to Meter in Discom. Repeat until Meter Pending.
+        for (let step = 0; step < 4; step++) {
+          await api.metering.updateStatus(quotation.id, "move_back")
+          try {
+            const detail = await api.quotations.getById(quotation.id, { suppressErrorLog: true })
+            const row = ((detail as any)?.data?.quotation || (detail as any)?.quotation || detail) as Record<string, unknown>
+            const stage = String(row?.meteringStage || row?.meteringStatus || row?.metering_stage || "").toLowerCase()
+            if (stage === "pending_metering" || stage === "metering_in_progress" || stage === "processing") break
+          } catch {
+            break
+          }
+        }
         applyAdminMeteringStageLocal(quotation.id, "processing")
         setOperationalProgressTab("pending")
         await loadData()
@@ -15586,7 +15745,12 @@ export default function AdminPanelPage() {
               </CardHeader>
               <CardContent className="p-3 pt-0 sm:px-5 sm:pb-4">
                 <div className="space-y-1.5">
-                  {filteredManagedUsers.length === 0 ? (
+                  {usersDirectoryLoading && managedUsers.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-fuchsia-200/80 bg-fuchsia-50/30 py-10 text-center text-muted-foreground">
+                      <Loader2 className="mx-auto mb-3 size-8 animate-spin text-fuchsia-500" />
+                      <p className="text-sm font-medium text-fuchsia-950/80">Loading users…</p>
+                    </div>
+                  ) : filteredManagedUsers.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-fuchsia-200/80 bg-fuchsia-50/30 py-10 text-center text-muted-foreground">
                       <Users className="mx-auto mb-3 size-10 text-fuchsia-400/50" />
                       <p className="text-sm font-medium text-fuchsia-950/80">No users found</p>
@@ -18804,8 +18968,10 @@ export default function AdminPanelPage() {
                   Quotations, Project Estimated Cost, PI Upload, and the other admin sections include field read/write
                   and &quot;Which to access&quot; on the same row. Visitor Reports and Calling
                   Reports are always <span className="font-medium">Read only</span> with the same &quot;Which to
-                  access&quot; / Selected one controls. Dealer is checkbox only — dealers always get full access when
-                  that box is checked.
+                  access&quot; / Selected one controls. Accounts <span className="font-medium">Everyone</span> shows
+                  other dealers and Vendor Outside; Selected one and Only there stay on that scope. Check
+                  &quot;Show profit and cost of site&quot; to show those amounts for that user, locked like admin. ₹0 stays visible. Unlock with OTP. Dealer is checkbox only —
+                  dealers always get full access when that box is checked.
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {ASSIGNABLE_USER_ACCESS_OPTIONS.map((opt) => {
@@ -19681,7 +19847,7 @@ export default function AdminPanelPage() {
                             }
                           })
                         } else {
-                          await loadData()
+                          await loadUsersDirectory()
                         }
                       } else {
                         // localStorage fallback — mirror previous behaviour for ops; dealers/visitors too

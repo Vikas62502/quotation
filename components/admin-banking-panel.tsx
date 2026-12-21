@@ -853,12 +853,15 @@ export function AdminBankingPanel({
                   accept="image/*,.pdf,application/pdf"
                   onChange={(e) => {
                     const list = Array.from(e.target.files || [])
-                    if (list.length === 0) return
-                    setDocs((prev) => [
-                      ...prev,
-                      ...list.map((file) => ({ file, url: URL.createObjectURL(file), name: file.name })),
-                    ])
                     e.target.value = ""
+                    if (list.length === 0) return
+                    void import("@/lib/compress-upload-file").then(async ({ compressUploadFiles }) => {
+                      const compressed = await compressUploadFiles(list)
+                      setDocs((prev) => [
+                        ...prev,
+                        ...compressed.map((file) => ({ file, url: URL.createObjectURL(file), name: file.name })),
+                      ])
+                    })
                   }}
                 />
                 {docs.length === 0 ? (

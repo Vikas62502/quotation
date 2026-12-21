@@ -891,8 +891,20 @@ export function deriveMeteringWorkflowStageFromFields(
 ): MeteringWorkflowTab | null {
   const meteringRaw = getMeteringWorkflowRaw(q)
   const installStored = String(q.installationStatus || q.installation_status || "").toLowerCase()
+  const explicitMeterStage =
+    meteringRaw === "pending_metering" ||
+    meteringRaw === "metering_in_progress" ||
+    meteringRaw === "metering_approved" ||
+    meteringRaw === "approved" ||
+    meteringRaw === "meter_installation_pending" ||
+    meteringRaw === "meter_install_pending" ||
+    meteringRaw.includes("meter_install")
 
-  if (meteringRaw === "mco" || meteringRaw.includes("mco") || installStored === "mco" || q.mcoAt || q.mco_at) {
+  if (meteringRaw === "mco" || meteringRaw.includes("mco") || installStored === "mco") {
+    return "mco"
+  }
+  // A leftover mcoAt must not override the current meter stage after a move back to pending.
+  if (!explicitMeterStage && (q.mcoAt || q.mco_at)) {
     return "mco"
   }
 
@@ -930,6 +942,11 @@ export function deriveMeteringWorkflowStageFromFields(
   return null
 }
 
+/** Quotation was set back to Pending while the file is already in metering. */
+export function isQuotationReturnedToMeterPending(q: OperationalQuotationRecord): boolean {
+  return String(q.status || "").trim().toLowerCase() === "pending"
+}
+
 export function getMeteringWorkflowStage(q: OperationalQuotationRecord): MeteringWorkflowTab | null {
   const id = String(q.id || "").trim()
   if (id && isAdminMeteringRetrievedLocal(id)) return null
@@ -945,19 +962,24 @@ export function getMeteringWorkflowStage(q: OperationalQuotationRecord): Meterin
     ? METERING_PROGRESS_RANK[fromFields]
     : 0
   const persistedRank = persisted ? METERING_PROGRESS_RANK[persisted] : 0
+  let stage: MeteringWorkflowTab | null = null
   if (persistedRank >= fieldRank && persistedTab) {
-    return persistedTab
+    stage = persistedTab
+  } else if (fromFields) {
+    stage = fromFields
+  } else if (persisted && persisted !== "processing") {
+    // Handoff / installer-approved only place a row in Meter Pending when it has not
+    // already been confirmed into a later step.
+    stage = persistedTab
+  } else if (id && isAdminMeteringHandoffLocal(id)) {
+    stage = "processing"
   }
-  if (fromFields) return fromFields
-
-  // Handoff / installer-approved only place a row in Meter Pending when it has not
-  // already been confirmed into a later step.
-  if (persisted && persisted !== "processing") return persistedTab
-
-  if (id && isAdminMeteringHandoffLocal(id)) return "processing"
   // installer_approved waiting for Send to Metering belongs on Installation / Quotations,
   // not Meter Pending. Only local handoff or API pending_metering keep a row here.
-  return null
+
+  // Status Pending restarts the meter file. Stale mco / mcoAt must not keep it in Final Step.
+  if (stage && isQuotationReturnedToMeterPending(q)) return "processing"
+  return stage
 }
 
 /** Workflow stages after Complete & Mark as Approved (not metering, not payment). */

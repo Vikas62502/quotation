@@ -34,6 +34,9 @@ export function patchModuleFieldPermission(
   if (isAlwaysReadOnlyWorkflowModule(module) && next.level === "write") {
     next.level = "read"
   }
+  if (module !== "accounts") {
+    delete next.showSiteProfit
+  }
   return {
     ...permissions,
     [module]: next,
@@ -158,6 +161,27 @@ export function WorkflowModuleInlineControls({
           </Select>
         </div>
       </div>
+      {module === "accounts" && enabled && (alwaysReadOnly || level !== "none") ? (
+        <label className="flex items-start gap-2 sm:ml-6 cursor-pointer">
+          <Checkbox
+            checked={rule.showSiteProfit === true}
+            onCheckedChange={(next) =>
+              onChange(
+                patchModuleFieldPermission(permissions, module, {
+                  showSiteProfit: next === true,
+                }),
+              )
+            }
+            className="mt-0.5"
+          />
+          <span className="min-w-0">
+            <span className="block text-xs font-medium">Show profit and cost of site</span>
+            <span className="block text-[10px] text-muted-foreground">
+              Checked: Cost of site and Profit show on Accounts, locked like admin. ₹0 stays visible. Unlock with OTP. Unchecked: they stay hidden.
+            </span>
+          </span>
+        </label>
+      ) : null}
       {enabled && rule.scope === "selected_users" && (alwaysReadOnly || level !== "none") ? (
         <div className="space-y-1 max-h-28 overflow-y-auto rounded border border-border/40 p-2 sm:ml-6">
           <p className="text-[10px] text-muted-foreground">Selected one</p>

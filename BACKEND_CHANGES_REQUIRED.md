@@ -7881,7 +7881,7 @@ Honor `includeMedia=false` / `includeVisits=false`, lean list projection, always
 | Auth | `account-management` \| `admin` \| `superadmin` |
 | Unlock all vs single row | **SPA only** after the same verify — no extra BE route / no per-row OTP id |
 | Idle lock | SPA-only (1 min) — **no** backend lock route |
-| ₹0 vs above ₹0 (Dec 11) | **SPA only.** ₹0 Cost of site / Profit is shown with no OTP. Values **> ₹0** stay locked until the same verify. Keep returning real numbers, including `0`. Do not omit, null, or mask `0`. No lock flag and no new route. |
+| ₹0 vs above ₹0 (Dec 11) | **SPA only.** ₹0 Cost of site / Profit is shown with no OTP. Values **> ₹0** stay locked until the same verify. Keep returning real numbers, including `0`. Do not omit, null, or mask `0`. No lock flag and no new route. **Dec 21 §EC:** the same lock applies to a checked non-admin Accounts user. |
 
 **Copy-paste:** `BACKEND_ACCOUNTS_PROFIT_UNLOCK_OTP.ts` · related `BACKEND_APPROVAL_OTP.ts` / `BACKEND_FILE_LOGIN_UNLOCK_OTP.ts`
 
@@ -8325,3 +8325,50 @@ The SPA connects to the API origin at `/socket.io` (namespace `/`). Saves need t
 **Accept:** Demap for the selected range shows only not-connected and not-interested leads. Follow-up and interested stay out. Demap needs no OTP, and a re-upload continues the journey from the saved stage.
 
 Accounts dark-theme hover and summary cards are frontend only. No backend change.
+
+---
+
+## §EA — Accounts Which to access + profit checkbox — Dec 21 2026
+
+**Frontend (shipped):** Admin → Users → Accounts. **Everyone** shows other dealers and Vendor Outside. **Selected one** and **Only there** hide those outsider rows. Checkbox **Show profit and cost of site** (`accounts.showSiteProfit`) shows Cost of site and Profit only when checked. When checked, those amounts use the admin OTP lock (**§EC**).
+
+| # | Deliverable |
+|---|-------------|
+| **A** | `GET /api/account-management/quotations?status=approved` applies the viewer’s `accounts` scope. `everyone` returns all approved dealers. `selected_users` returns only `dealerId` in `selectedUserIds`. `office_only` returns that office, or the viewer’s own dealer rows when the quotation has no office. `level: none` returns `[]` |
+| **B** | Same scope on the Accounts Excel export |
+| **C** | Persist and echo `moduleFieldPermissions.accounts.showSiteProfit` on user create/update and login. User update validation must keep this flag. Missing or false means hidden |
+| **D** | Approved list rows echo `officeLocation` / `office_location` and `dealerId` |
+
+**Accept:** A user with Accounts **Selected one** sees only the selected dealer’s customers. **Everyone** sees other dealers. Cost of site and Profit appear only when that user’s checkbox is checked. When checked, non-zero amounts stay locked like admin until OTP, and ₹0 stays visible.
+
+---
+
+## §EB — Bank fees deduct from loan / bank remaining, not cash — Dec 21 2026
+
+**Frontend (shipped):** Accounts and dealer Payments. On cash+loan and loan files, bank fees reduce **Loan remaining**. Cash remaining stays the cash amount minus cash paid.
+
+| # | Deliverable |
+|---|-------------|
+| **A** | `loanRemaining` = max(0, loanAmount − bankFees − loan paid). `cashRemaining` = max(0, cashAmount − cash paid). Do not subtract bank fees from cash |
+| **B** | Echo `loanRemaining` / `loan_remaining` and `cashRemaining` / `cash_remaining` on admin quotation list and detail |
+| **C** | Total remaining stays `max(0, subtotal − discountAmount − bankFees − paid)`. Paid is installment paid only |
+
+**Accept:** Cash + loan ₹70,000 loan + ₹30,000 cash with ₹2,000 bank fees shows loan remaining ₹2,000 lower and cash remaining unchanged, until those sides are paid.
+
+---
+
+## §EC — Accounts profit and cost locked like admin — Dec 21 2026
+
+**Frontend (shipped):** A user with Accounts **Show profit and cost of site** checked sees Cost of site and Profit locked the same way admin does. **₹0** stays visible. Amounts above ₹0 stay hidden until the same `accounts_profit_unlock` OTP. **Unlock all** and per-row unlock are available. Unchecked still hides the columns. Idle 1 min re-lock stays in the browser.
+
+| # | Deliverable |
+|---|-------------|
+| **A** | `POST /api/approval-otp/send` and `/verify` with `purpose` `accounts_profit_unlock` and `quotationId` `ACCOUNTS-SITE-PROFIT` accept any login with **Accounts** access, including a non-admin. Admin-only auth is not enough |
+| **B** | Accounts list, detail, and ledger keep returning numeric Cost of site, site cost inputs, and profit inputs, including `0`. Do not omit, replace with null, or mask `0`. Do not blank a non-zero amount for a locked viewer |
+| **C** | Login and user GET keep echoing `moduleFieldPermissions.accounts.showSiteProfit` |
+| **D** | No new route and no lock flag. Which rows clear after verify, the ₹0 rule, and the 1 min idle lock stay in the browser |
+
+**Accept:** A checked Accounts user can send and verify the profit OTP. The API still returns ₹0 and the real non-zero amounts. The browser shows ₹0 and keeps non-zero amounts locked until OTP.
+
+
+

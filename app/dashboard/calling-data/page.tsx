@@ -26,6 +26,7 @@ import {
 import { extractCallingActionList, journeyMobilesMatch } from "@/lib/journey-calling-actions"
 import { onRealtime, realtimeTouches } from "@/lib/realtime"
 import { DashboardNav } from "@/components/dashboard-nav"
+import { DeepcallCallMeta, deepcallRecordingLinks } from "@/components/deepcall/deepcall-call-meta"
 import { MotivationalLoader } from "@/components/motivational-loader"
 import { DealerPageHero } from "@/components/dealer-page-hero"
 import { DEALER_PORTAL_PAGE_BG } from "@/lib/dealer-portal-ui"
@@ -182,6 +183,10 @@ type CallingLead = {
   raw?: Record<string, string>
   externalId?: string
   eligibleDealerIds?: string[]
+  callAt?: string
+  callDuration?: number
+  talkDuration?: number
+  recordings?: Array<{ url: string }>
 }
 
 type ActionLogItem = {
@@ -1637,6 +1642,19 @@ export default function CallingDataPage() {
       firstCallResponse: String(source?.firstCallResponse || source?.first_call_response || "").trim() || undefined,
       secondCallResponse: String(source?.secondCallResponse || source?.second_call_response || "").trim() || undefined,
       formAnswers: formAnswers.length > 0 ? formAnswers : undefined,
+      callAt: String(source?.callAt || source?.call_at || "").trim() || undefined,
+      callDuration: (() => {
+        const raw = source?.callDuration ?? source?.call_duration ?? source?.talkDuration ?? source?.talk_duration
+        const n = Number(raw)
+        return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : undefined
+      })(),
+      talkDuration: (() => {
+        const n = Number(source?.talkDuration ?? source?.talk_duration)
+        return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : undefined
+      })(),
+      recordings: deepcallRecordingLinks(source?.recordings).length
+        ? deepcallRecordingLinks(source?.recordings)
+        : deepcallRecordingLinks(source?.recordingUrl || source?.recording_url ? [source.recordingUrl || source.recording_url] : []),
       raw: rawJson,
       externalId: String(source?.externalId || source?.external_id || "").trim() || undefined,
       eligibleDealerIds: (() => {
@@ -4669,6 +4687,13 @@ export default function CallingDataPage() {
                                     <div className="min-w-0">
                                       <p className="font-semibold break-words leading-snug">{lead.name || "—"}</p>
                                       <p className="text-xs text-muted-foreground tabular-nums">{lead.mobile || "No mobile"}</p>
+                                      {deepcallLead ? (
+                                        <DeepcallCallMeta
+                                          callAt={lead.callAt}
+                                          durationSeconds={lead.callDuration ?? lead.talkDuration}
+                                          recordings={lead.recordings}
+                                        />
+                                      ) : null}
                                     </div>
                                     <div className="flex flex-wrap items-center gap-1.5">
                                       <Badge variant="outline" className="h-5 px-1.5 text-[10px] border-violet-200 bg-violet-50 text-violet-800">
@@ -4864,6 +4889,13 @@ export default function CallingDataPage() {
                             </span>
                           </div>
                         </div>
+                        {deepcallLead ? (
+                          <DeepcallCallMeta
+                            callAt={lead.callAt}
+                            durationSeconds={lead.callDuration ?? lead.talkDuration}
+                            recordings={lead.recordings}
+                          />
+                        ) : null}
                         <p className="truncate text-[11px] text-muted-foreground">
                           {[
                             lead.kNumber ? `K ${lead.kNumber}` : null,
@@ -5876,6 +5908,11 @@ export default function CallingDataPage() {
                           </Badge>
                         </div>
                         <p className="text-[11px] text-muted-foreground">{lead.mobile || "No mobile"}</p>
+                        <DeepcallCallMeta
+                          callAt={lead.callAt}
+                          durationSeconds={lead.callDuration ?? lead.talkDuration}
+                          recordings={lead.recordings}
+                        />
                       </div>
                     ))
                   )}

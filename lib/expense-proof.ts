@@ -1,4 +1,5 @@
 import { api } from "@/lib/api"
+import { compressUploadFile } from "@/lib/compress-upload-file"
 import { preferPublicMediaHref, resolvePublicMediaOpenHref } from "@/lib/resolve-public-media-url"
 
 const ALLOWED = /\.(pdf|png|jpe?g|webp|gif|heic|heif)$/i
@@ -13,7 +14,8 @@ export async function uploadExpenseProof(quotationId: string, file: File): Promi
   if (!isExpenseProofFile(file)) {
     throw new Error("Proof must be an image or a PDF.")
   }
-  const stored = await api.quotations.uploadQuotationDocumentFile(quotationId, "expenseProof", file)
+  const compressed = await compressUploadFile(file)
+  const stored = await api.quotations.uploadQuotationDocumentFile(quotationId, "expenseProof", compressed)
   const publicUrl = await resolvePublicMediaOpenHref(stored, quotationId).catch(() => "")
   return preferPublicMediaHref(publicUrl || stored) || stored
 }

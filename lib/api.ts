@@ -1,5 +1,6 @@
 // API Configuration and Service Layer
 import { API_CONFIG } from "./api-config"
+import { compressFormDataFiles } from "./compress-upload-file"
 import { buildFinalConfirmationDocumentsFormData } from "./final-confirmation-documents"
 import { parseQuotationDocumentUploadUrl } from "./quotation-documents-form"
 import {
@@ -655,12 +656,13 @@ function isMulterUnexpectedFileError(error: unknown): boolean {
 async function multipartRequest<T = any>(endpoint: string, method: "POST" | "PATCH", formData: FormData): Promise<T> {
   const token = getAuthToken()
   const url = `${getApiBaseUrl()}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`
+  const body = await compressFormDataFiles(formData)
   const response = await fetch(url, {
     method,
     headers: {
       Authorization: token ? `Bearer ${token}` : "",
     },
-    body: formData,
+    body,
   })
 
   const contentType = response.headers.get("content-type")
@@ -2571,12 +2573,13 @@ export const api = {
     updateDocuments: async (quotationId: string, formData: FormData) => {
       const token = getAuthToken()
       const url = `${getApiBaseUrl()}/quotations/${quotationId}/documents`
+      const body = await compressFormDataFiles(formData)
       const response = await fetch(url, {
         method: "PATCH",
         headers: {
           Authorization: token ? `Bearer ${token}` : "",
         },
-        body: formData,
+        body,
       })
 
       const raw = await response.text().catch(() => "")
@@ -2632,6 +2635,7 @@ export const api = {
       const formData = new FormData()
       formData.append("field", field)
       formData.append("file", file)
+      const body = await compressFormDataFiles(formData)
       const token = getAuthToken()
       const url = `${getApiBaseUrl()}/quotations/${quotationId}/documents/upload`
       const response = await fetch(url, {
@@ -2639,7 +2643,7 @@ export const api = {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: formData,
+        body,
       })
 
       const raw = await response.text().catch(() => "")
@@ -5968,7 +5972,7 @@ export const api = {
       if (params?.from) queryParams.set("from", params.from)
       if (params?.to) queryParams.set("to", params.to)
       const query = queryParams.toString()
-      return apiRequest(`/deepcall/account${query ? `?${query}` : ""}`)
+      return apiRequest(`/deepcall/account${query ? `?${query}` : ""}`, { suppressErrorLog: true })
     },
     assignAgentDealer: async (agentId: number, dealerId: string | null) => {
       return apiRequest(`/deepcall/agents/${agentId}/dealer`, {

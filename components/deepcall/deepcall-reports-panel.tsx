@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { MotivationalLoaderFallback } from "@/components/motivational-loader"
 import { customLeadSourceLabel } from "@/lib/calling-follow-up"
+import { DeepcallCallMeta, deepcallRecordingLinks } from "@/components/deepcall/deepcall-call-meta"
 
 type DeepcallReportRow = {
   id: string
@@ -19,7 +20,10 @@ type DeepcallReportRow = {
   followUpStage: number | null
   callStatus: number | null
   talkDuration: number | null
+  callDuration: number | null
+  callAt: string | null
   receivedAt: string | null
+  recordings: Array<{ url: string }>
   agentName: string | null
 }
 
@@ -107,7 +111,10 @@ function parseReports(payload: unknown): { reports: DeepcallReportRow[]; total: 
         followUpStage: num(report.followUpStage),
         callStatus: num(report.callStatus),
         talkDuration: num(report.talkDuration),
+        callDuration: num(report.callDuration) ?? num(report.talkDuration),
+        callAt: text(report.callAt) || text(report.receivedAt),
         receivedAt: text(report.receivedAt),
+        recordings: deepcallRecordingLinks(report.recordings),
         agentName: text(agent?.name) || text(report.agentName),
       }
     }),
@@ -140,13 +147,6 @@ function formatWhen(value: string | null) {
     minute: "2-digit",
     hour12: true,
   })
-}
-
-function formatTalk(seconds: number | null) {
-  const total = Math.max(0, Math.floor(seconds || 0))
-  const mins = Math.floor(total / 60)
-  const secs = total % 60
-  return `${mins}:${String(secs).padStart(2, "0")}`
 }
 
 const DEEPCALL_DEALER_MOBILES = ["9251005606", "7014814733", "9672120012"]
@@ -359,6 +359,11 @@ export function DeepcallReportsPanel({
                 <p className="truncate text-[11px] text-muted-foreground">
                   {[report.cNumber, report.agentName ? `Agent ${report.agentName}` : null].filter(Boolean).join(" · ")}
                 </p>
+                <DeepcallCallMeta
+                  callAt={report.callAt || report.receivedAt}
+                  durationSeconds={report.callDuration ?? report.talkDuration}
+                  recordings={report.recordings}
+                />
               </div>
             ))}
           </div>
@@ -398,15 +403,17 @@ export function DeepcallReportsPanel({
                       {report.followUpStage ? ` ${report.followUpStage}` : ""}
                     </Badge>
                   ) : null}
-                  <span className="ml-auto whitespace-nowrap text-[10.5px] font-medium text-muted-foreground">
-                    {formatWhen(report.receivedAt)}
-                  </span>
                 </div>
                 <p className="truncate text-[11px] text-muted-foreground">
-                  {[report.cNumber, report.agentName ? `Agent ${report.agentName}` : "DeepCall", `Talk ${formatTalk(report.talkDuration)}`]
+                  {[report.cNumber, report.agentName ? `Agent ${report.agentName}` : "DeepCall"]
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
+                <DeepcallCallMeta
+                  callAt={report.callAt || report.receivedAt}
+                  durationSeconds={report.callDuration ?? report.talkDuration}
+                  recordings={report.recordings}
+                />
                 {report.nextFollowUpAt ? (
                   <p className="text-[11px] text-sky-800 dark:text-sky-200">Follow-up {formatWhen(report.nextFollowUpAt)}</p>
                 ) : null}

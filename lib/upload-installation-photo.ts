@@ -1,4 +1,5 @@
 import { api } from "@/lib/api"
+import { compressUploadFile } from "@/lib/compress-upload-file"
 import { toPublicOpenHref } from "@/lib/media-url"
 
 export type InstallationImmediateUpload = {
@@ -36,7 +37,8 @@ export async function uploadInstallationPhotoNow(args: {
   caller?: "admin" | "installer"
   existingUrlsByField?: Record<string, string[]>
 }): Promise<string> {
-  const url = await api.installer.uploadCompletionAsset(args.quotationId, args.fieldKey, args.file, {
+  const file = await compressUploadFile(args.file)
+  const url = await api.installer.uploadCompletionAsset(args.quotationId, args.fieldKey, file, {
     caller: args.caller,
     existingUrlsByField: args.existingUrlsByField,
   })
@@ -62,7 +64,7 @@ export async function uploadInstallationPhotosNow(args: {
         [args.fieldKey]: uploaded.map((item) => item.url).filter((itemUrl) => isRemoteUrl(itemUrl)),
       },
     })
-    uploaded.push({ name: file.name, url })
+    uploaded.push({ name: file.name, url, localFile: file })
   }
   return uploaded
 }

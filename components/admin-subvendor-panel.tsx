@@ -1225,9 +1225,16 @@ export function AdminSubvendorPanel({
   }
 
   const saveVendorBillsForVendor = async (vendorId: string, nextBills: SubvendorVendorBill[]) => {
+    const { compressUploadDataUrl } = await import("@/lib/compress-upload-file")
+    const compressedBills = await Promise.all(
+      nextBills.map(async (row) => ({
+        ...row,
+        billFileDataUrl: await compressUploadDataUrl(row.billFileDataUrl || "", row.billFileName || "bill"),
+      })),
+    )
     const all = [
       ...vendorBills.filter((row) => row.vendorId !== vendorId),
-      ...nextBills.filter((row) => row.vendorId === vendorId),
+      ...compressedBills.filter((row) => row.vendorId === vendorId),
     ]
     const saved = writeVendorBills(all)
     if (!saved) {
@@ -1241,7 +1248,7 @@ export function AdminSubvendorPanel({
     setVendorBills(all)
     if (!useApi) return
     try {
-      await api.admin.subvendors.bills.replace(vendorId, vendorBillsToApiBody(vendorId, nextBills))
+      await api.admin.subvendors.bills.replace(vendorId, vendorBillsToApiBody(vendorId, compressedBills))
     } catch (error) {
       toast({
         title: "Bills saved on this device",
@@ -1911,16 +1918,18 @@ function emptyBillDraft(customerId?: string): VendorBillDraft {
   }
 }
 
-function readVendorBillFile(file: File): Promise<{ name: string; dataUrl: string }> {
+async function readVendorBillFile(file: File): Promise<{ name: string; dataUrl: string }> {
+  const { compressUploadFile } = await import("@/lib/compress-upload-file")
+  const compressed = await compressUploadFile(file)
   return new Promise((resolve, reject) => {
-    if (file.size > 2.5 * 1024 * 1024) {
+    if (compressed.size > 2.5 * 1024 * 1024) {
       reject(new Error("Bill file must be under 2.5 MB"))
       return
     }
     const reader = new FileReader()
-    reader.onload = () => resolve({ name: file.name, dataUrl: String(reader.result || "") })
+    reader.onload = () => resolve({ name: compressed.name, dataUrl: String(reader.result || "") })
     reader.onerror = () => reject(new Error("Could not read bill file"))
-    reader.readAsDataURL(file)
+    reader.readAsDataURL(compressed)
   })
 }
 

@@ -921,24 +921,26 @@ export default function ProductModal({ product, onClose, onSave }: ProductModalP
     prevStockToAddRef.current = stockToAdd
   }, [stockToAdd, formData.category, product?.id, existingStock, assignedSerialNumbers.length])
 
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (file) {
       if (!file.type.startsWith("image/")) {
         setError("Please select an image file")
         return
       }
-      if (file.size > 5 * 1024 * 1024) {
+      const { compressUploadFile } = await import("@/lib/compress-upload-file")
+      const compressed = await compressUploadFile(file)
+      if (compressed.size > 5 * 1024 * 1024) {
         setError("Image size must be less than 5MB")
         return
       }
-      setImageFile(file)
+      setImageFile(compressed)
       setError(null)
       const reader = new FileReader()
       reader.onloadend = () => {
         setImagePreview(reader.result as string)
       }
-      reader.readAsDataURL(file)
+      reader.readAsDataURL(compressed)
     }
   }
 

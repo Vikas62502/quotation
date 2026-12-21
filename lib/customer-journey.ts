@@ -441,6 +441,11 @@ export function resolveMeteringJourneyStatus(quotation: Quotation): JourneyStage
 
   const stage = getMeteringWorkflowStage(q)
 
+  // Quotation set back to Pending restarts metering, even if old mco fields remain.
+  if (stage === "processing") {
+    return "pending"
+  }
+
   // Final Step → Complete
   if (stage === "mco" || combined === "mco" || combined.includes("mco")) {
     return "completed"

@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react"
 import { toast } from "@/hooks/use-toast"
 import { api } from "@/lib/api"
+import { compressUploadFile } from "@/lib/compress-upload-file"
 
 const MAX_PDF_SIZE_BYTES = 30 * 1024 * 1024
 
@@ -23,8 +24,9 @@ export function useQuotationDocumentFileUpload(
         updateDocumentsForm(quotationId, { [field]: null })
         return
       }
-      const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")
-      if (isPdf && file.size > MAX_PDF_SIZE_BYTES) {
+      const compressed = await compressUploadFile(file)
+      const isPdf = compressed.type === "application/pdf" || compressed.name.toLowerCase().endsWith(".pdf")
+      if (isPdf && compressed.size > MAX_PDF_SIZE_BYTES) {
         toast({
           title: "PDF too large",
           description: "Please upload a PDF up to 30 MB.",
@@ -33,14 +35,14 @@ export function useQuotationDocumentFileUpload(
         return
       }
       if (!useApi) {
-        updateDocumentsForm(quotationId, { [field]: file })
+        updateDocumentsForm(quotationId, { [field]: compressed })
         return
       }
       // Show immediate preview/link while S3 upload is in progress.
-      updateDocumentsForm(quotationId, { [field]: file })
+      updateDocumentsForm(quotationId, { [field]: compressed })
       setUploadingField(field)
       try {
-        const url = await api.quotations.uploadQuotationDocumentFile(quotationId, field, file)
+        const url = await api.quotations.uploadQuotationDocumentFile(quotationId, field, compressed)
         updateDocumentsForm(quotationId, { [field]: url })
       } catch (error: unknown) {
         const message = error instanceof Error ? error.message : "Upload failed"

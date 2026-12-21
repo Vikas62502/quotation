@@ -182,6 +182,8 @@ class ApiClient {
       // Handle FormData separately to avoid Content-Type header issues
       const token = this.getToken()
       const url = `${this.baseUrl}${endpoint}`
+      const { compressFormDataFiles } = await import("@/lib/compress-upload-file")
+      const body = await compressFormDataFiles(data as FormData)
 
       const headers: HeadersInit = {}
       if (token) {
@@ -192,7 +194,7 @@ class ApiClient {
       const config: RequestInit = {
         method: "POST",
         headers,
-        body: data as FormData,
+        body,
       }
 
       try {
@@ -251,6 +253,8 @@ class ApiClient {
       // Handle FormData separately to avoid Content-Type header issues
       const token = this.getToken()
       const url = `${this.baseUrl}${endpoint}`
+      const { compressFormDataFiles } = await import("@/lib/compress-upload-file")
+      const body = await compressFormDataFiles(data as FormData)
 
       const headers: HeadersInit = {}
       if (token) {
@@ -261,7 +265,7 @@ class ApiClient {
       const config: RequestInit = {
         method: "PUT",
         headers,
-        body: data as FormData,
+        body,
       }
 
       try {

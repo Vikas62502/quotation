@@ -288,7 +288,12 @@ function createInventoryFetch(
     if (options.body && !(options.body instanceof FormData)) {
       headers["Content-Type"] = "application/json"
     }
-    const res = await fetch(`${apiBaseUrl}${path}`, { ...options, headers })
+    let body = options.body
+    if (body instanceof FormData) {
+      const { compressFormDataFiles } = await import("@/lib/compress-upload-file")
+      body = await compressFormDataFiles(body)
+    }
+    const res = await fetch(`${apiBaseUrl}${path}`, { ...options, body, headers })
     if (!res.ok) {
       let msg = `API error ${res.status}`
       try {
@@ -2338,7 +2343,16 @@ function ApprovalModal({ request, products, onClose, onSuccess, fetch: apiFetch 
             <input
               type="file"
               accept="image/*"
-              onChange={(e) => setDispatchImage(e.target.files?.[0] ?? null)}
+              onChange={(e) => {
+                const file = e.target.files?.[0] ?? null
+                if (!file) {
+                  setDispatchImage(null)
+                  return
+                }
+                void import("@/lib/compress-upload-file").then(async ({ compressUploadFile }) => {
+                  setDispatchImage(await compressUploadFile(file))
+                })
+              }}
               className="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-muted file:px-3 file:py-1.5 file:text-sm file:text-foreground hover:file:bg-muted"
             />
           </div>
