@@ -8288,3 +8288,40 @@ Dealers schedule a site visit with or without a quotation. The assigned visitor 
 
 ---
 
+
+## Live UI socket (instant refresh) � Dec 15 2026
+
+**Status: frontend shipped** � `lib/realtime.ts` � `BACKEND_REALTIME_UI.ts`
+
+The SPA connects to the API origin at `/socket.io` (namespace `/`). Saves need the API to emit, or the other browser stays stale until a manual reload.
+
+| # | Deliverable |
+|---|-------------|
+| **A** | Socket.IO stays on path `/socket.io`, namespace `/`. Not under `/api` |
+| **B** | `realtime:subscribe` joins `stream:backend`, `stream:admin`, `stream:hr`, `stream:dealers`. Handshake `auth.token` is the REST JWT |
+| **C** | After a successful POST/PUT/PATCH/DELETE, emit `backend:mutation` `{ domain, path, method, reason: "mutation" }` to those four rooms. Skip GET, `/auth/*`, `/health`, and status >= 400 |
+| **D** | Same response also emits `quotation:updated` + `quotations:updated` for quotation / file-login / PI / installation / office-outside / payment paths |
+| **E** | `dealer:directory-updated` for dealer, account-manager, visitor, and user writes |
+| **F** | `calling:actions-updated` for calling writes; `calling:uploads-updated` for sheet sync and lead CSV upload |
+
+**Accept:** Second browser on Admin Users, Accounts, or Calling data updates within a second of a save in the first browser. No refresh click.
+
+**Copy-paste:** `BACKEND_REALTIME_UI.ts`
+
+---
+
+## Admin Demap (date range, not-connected and not-interested only, no OTP, resume on re-upload) — Dec 21 2026
+
+**Status: frontend shipped** — Admin **Demap** menu. Backend contract: `BACKEND_DEMAP_LEADS.ts`. HANDOFF **§120**.
+
+| # | Deliverable |
+|---|-------------|
+| **A** | `GET /api/admin/leads/demap?fromDate=&toDate=` lists demapped rows for that range |
+| **B** | List and demap only **not connected** and **connected + not interested**. Use the latest calling action. No call yet counts as not connected |
+| **C** | Do not list or demap connected **follow-up** or connected **interested**. Reject those mobiles with `400` `DEMAP_NOT_ELIGIBLE` |
+| **D** | `POST /api/admin/leads/demap` demaps the selected eligible leads. No OTP. Keep the journey snapshot |
+| **E** | CSV re-upload of a demapped mobile restores the lead and continues the same journey stage. Return `resumed`. Do not treat it as `LEAD_003` |
+
+**Accept:** Demap for the selected range shows only not-connected and not-interested leads. Follow-up and interested stay out. Demap needs no OTP, and a re-upload continues the journey from the saved stage.
+
+Accounts dark-theme hover and summary cards are frontend only. No backend change.

@@ -34,7 +34,35 @@ export function MetaLeadTable({
   }
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-sky-100 bg-white">
+    <>
+    <div className="space-y-2 md:hidden">
+      {leads.map((lead) => (
+        <article key={lead.id} className="rounded-xl border border-sky-100 bg-white p-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-medium leading-snug text-sky-950">{displayMetaLeadValue(lead.fullName)}</p>
+              {lead.phoneNumber ? <p className="mt-0.5 text-sm text-sky-900">{lead.phoneNumber}</p> : null}
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 shrink-0 gap-1 border-sky-200 px-2 text-[11px] text-sky-900"
+              onClick={() => onViewDetails(lead)}
+            >
+              <Eye className="size-3.5" />
+              View
+            </Button>
+          </div>
+          {lead.email ? <p className="mt-1 truncate text-xs text-muted-foreground">{lead.email}</p> : null}
+          <p className="mt-1 text-xs leading-snug text-muted-foreground">
+            {[lead.formName || lead.campaignName, lead.priority, lead.assignedDealerName].filter(Boolean).join(" · ") || "—"}
+          </p>
+          <p className="mt-1 text-[11px] text-muted-foreground">{formatMetaLeadDate(lead.createdTime || lead.createdAt)}</p>
+        </article>
+      ))}
+    </div>
+    <div className="hidden overflow-x-auto rounded-lg border border-sky-100 bg-white md:block">
       <Table className="min-w-[720px] table-fixed">
         <TableHeader>
           <TableRow className="border-sky-100 bg-sky-50/80 hover:bg-sky-50/80">
@@ -91,5 +119,6 @@ export function MetaLeadTable({
         </TableBody>
       </Table>
     </div>
+    </>
   )
 }

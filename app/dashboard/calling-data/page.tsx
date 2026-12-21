@@ -24,7 +24,7 @@ import {
   type StoredDealerCallingAction,
 } from "@/lib/dealer-calling-action-history"
 import { extractCallingActionList, journeyMobilesMatch } from "@/lib/journey-calling-actions"
-import { getRealtime } from "@/lib/realtime"
+import { onRealtime, realtimeTouches } from "@/lib/realtime"
 import { DashboardNav } from "@/components/dashboard-nav"
 import { MotivationalLoader } from "@/components/motivational-loader"
 import { DealerPageHero } from "@/components/dealer-page-hero"
@@ -2926,37 +2926,26 @@ export default function CallingDataPage() {
 
   useEffect(() => {
     if (!authReady || !isAuthenticated || !useApi) return
-    const socket = getRealtime()
-    if (!socket) return
 
     const refresh = () => {
       refreshCallingQueue()
     }
 
-    const onBackendMutation = (evt: any) => {
-      const domain = String(evt?.domain || "").toLowerCase()
-      const path = String(evt?.path || "").toLowerCase()
-      if (
-        domain === "hr" ||
-        domain === "dealer" ||
-        domain === "dealers" ||
-        path.includes("leads") ||
-        path.includes("calling")
-      ) {
+    const onBackendMutation = (evt: unknown) => {
+      if (realtimeTouches(evt, ["hr", "dealer", "lead", "calling", "sheet", "upload"])) {
         refresh()
       }
     }
 
-    socket.on("calling:uploads-updated", refresh)
-    socket.on("calling:actions-updated", refresh)
-    socket.on("dealer:directory-updated", refresh)
-    socket.on("backend:mutation", onBackendMutation)
+    const offs = [
+      onRealtime("calling:uploads-updated", refresh),
+      onRealtime("calling:actions-updated", refresh),
+      onRealtime("dealer:directory-updated", refresh),
+      onRealtime("backend:mutation", onBackendMutation),
+    ]
 
     return () => {
-      socket.off("calling:uploads-updated", refresh)
-      socket.off("calling:actions-updated", refresh)
-      socket.off("dealer:directory-updated", refresh)
-      socket.off("backend:mutation", onBackendMutation)
+      offs.forEach((off) => off())
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, isAuthenticated, useApi])

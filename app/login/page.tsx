@@ -136,9 +136,8 @@ function LoginForm() {
   }
 
   return (
-    <div className="dealer-portal-canvas flex flex-col">
-      {/* Header */}
-      <header className="border-b border-border bg-background">
+    <div className="dealer-portal-canvas min-h-dvh flex flex-col">
+      <header className="hidden md:block border-b border-border bg-background">
         <div className="container mx-auto px-4 py-4">
           <button onClick={() => router.push("/")} className="flex items-center">
             <SolarLogo size="md" />
@@ -146,8 +145,11 @@ function LoginForm() {
         </div>
       </header>
 
-      <main className="flex-1 flex items-center justify-center p-4">
+      <main className="flex-1 flex items-center justify-center px-5 py-8">
         <div className="w-full max-w-md space-y-4">
+          <button type="button" onClick={() => router.push("/")} className="md:hidden mx-auto mb-2 flex">
+            <SolarLogo size="lg" />
+          </button>
           {registered && (
             <div className="p-4 bg-green-50 border border-green-200 rounded-xl text-green-700 text-sm text-center flex items-center justify-center gap-2">
               <Check className="w-4 h-4" />
@@ -155,7 +157,7 @@ function LoginForm() {
             </div>
           )}
 
-          <Card className="shadow-sm border-border bg-card">
+          <Card className="border-0 bg-transparent shadow-none md:border md:border-border md:bg-card md:shadow-sm">
             <CardHeader className="text-center pb-4">
               <CardTitle className="text-2xl">Welcome Back</CardTitle>
               <CardDescription>Login as Dealer, Admin, or Visitor</CardDescription>

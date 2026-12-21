@@ -60,13 +60,20 @@ type VisitStatusTab = VisitStatus | "all"
 
 const VISIT_STATUS_TAB_OPTIONS: Array<{ value: VisitStatusTab; label: string }> = [
   { value: "pending", label: "Pending" },
-  { value: "approved", label: "Approved" },
   { value: "completed", label: "Completed" },
-  { value: "incomplete", label: "Incomplete" },
   { value: "rescheduled", label: "Rescheduled" },
   { value: "rejected", label: "Rejected" },
   { value: "all", label: "All" },
 ]
+
+const visitorDisplayStatus = (status?: VisitStatus): VisitStatus =>
+  status === "approved" ? "pending" : status || "pending"
+
+const visitMatchesStatusTab = (status: VisitStatus, tab: VisitStatusTab) => {
+  if (tab === "all") return true
+  if (tab === "pending") return status === "pending" || status === "approved"
+  return status === tab
+}
 
 const DEFAULT_VISITOR_DATE_FILTER = "thisMonth"
 
@@ -470,14 +477,12 @@ export default function VisitorDashboardPage() {
   const [rejectionReason, setRejectionReason] = useState("")
   const [searchTerm, setSearchTerm] = useState("")
   const [agentFilter, setAgentFilter] = useState("all")
-  const [statusFilter, setStatusFilter] = useState<VisitStatus | "all">("all")
   const [dateFilter, setDateFilter] = useState(DEFAULT_VISITOR_DATE_FILTER)
   const [activeStatusTab, setActiveStatusTab] = useState<VisitStatusTab>("pending")
   const [currentPage, setCurrentPage] = useState(1)
   const VISITS_PER_PAGE = 10
   const [mobileStatusMenuOpen, setMobileStatusMenuOpen] = useState(false)
   const [approveOutcome, setApproveOutcome] = useState<"completed" | "incomplete" | "rescheduled" | null>(null)
-  const [approvedVisits, setApprovedVisits] = useState<Set<string>>(new Set())
   const [expenseVisit, setExpenseVisit] = useState<VisitWithQuotation | null>(null)
   const [completeDialogOpen, setCompleteDialogOpen] = useState(false)
   const [incompleteRescheduleDialogOpen, setIncompleteRescheduleDialogOpen] = useState(false)
@@ -510,7 +515,7 @@ export default function VisitorDashboardPage() {
 
   useEffect(() => {
     setCurrentPage(1)
-  }, [searchTerm, agentFilter, statusFilter, dateFilter, activeStatusTab])
+  }, [searchTerm, agentFilter, dateFilter, activeStatusTab])
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -840,6 +845,11 @@ export default function VisitorDashboardPage() {
     }
   }
 
+  const ensureVisitAccepted = async (visit: VisitWithQuotation) => {
+    if (normalizeVisitStatus(visit.status) !== "pending" || !useApi) return
+    await api.visits.approve(visit.id)
+  }
+
   const handleApproveOutcomeClick = (
     outcome: "completed" | "incomplete" | "rescheduled",
     visit?: VisitWithQuotation,
@@ -953,6 +963,17 @@ export default function VisitorDashboardPage() {
     }
 
     if (!(await requestOtpForVisit(selectedVisit, "Complete visit"))) return
+
+    try {
+      await ensureVisitAccepted(selectedVisit)
+    } catch (error) {
+      toast({
+        title: "Could not start visit",
+        description: error instanceof ApiError ? error.message : "Failed to accept the visit before completing it.",
+        variant: "destructive",
+      })
+      return
+    }
 
     setIsCompletingVisit(true)
     try {
@@ -1083,6 +1104,9 @@ export default function VisitorDashboardPage() {
       let syncedWithApi = false
       if (useApi) {
         try {
+          if (effectiveDecision === "rescheduled") {
+            await ensureVisitAccepted(selectedVisit)
+          }
           if (effectiveDecision === "incomplete") {
             await api.visits.incomplete(selectedVisit.id, reason.trim())
           } else if (effectiveDecision === "rejected") {
@@ -1342,8 +1366,6 @@ export default function VisitorDashboardPage() {
 
   const getStatusColor = (status?: VisitStatus) => {
     switch (status) {
-      case "approved":
-        return "bg-gradient-to-r from-emerald-50/80 via-white to-teal-50/40 border-emerald-200 border-l-emerald-400"
       case "completed":
         return "bg-gradient-to-r from-sky-50/80 via-white to-cyan-50/40 border-sky-200 border-l-sky-400"
       case "incomplete":
@@ -1359,8 +1381,6 @@ export default function VisitorDashboardPage() {
 
   const getStatusBadge = (status?: VisitStatus) => {
     switch (status) {
-      case "approved":
-        return <Badge variant="outline" className="border-emerald-300 bg-emerald-100 text-emerald-800">Approved</Badge>
       case "completed":
         return <Badge variant="outline" className="border-sky-300 bg-sky-100 text-sky-800">Completed</Badge>
       case "incomplete":
@@ -1438,13 +1458,12 @@ export default function VisitorDashboardPage() {
                       className="pl-9 border-violet-200 bg-gradient-to-r from-white to-violet-50/60 focus-visible:ring-violet-200"
                     />
                   </div>
-                  {(searchTerm.trim() || agentFilter !== "all" || statusFilter !== "all" || dateFilter !== DEFAULT_VISITOR_DATE_FILTER || activeStatusTab !== "pending") && (
+                  {(searchTerm.trim() || agentFilter !== "all" || dateFilter !== DEFAULT_VISITOR_DATE_FILTER || activeStatusTab !== "pending") && (
                     <Button
                       variant="outline"
                       onClick={() => {
                         setSearchTerm("")
                         setAgentFilter("all")
-                        setStatusFilter("all")
                         setDateFilter(DEFAULT_VISITOR_DATE_FILTER)
                         setActiveStatusTab("pending")
                         setCurrentPage(1)
@@ -1473,20 +1492,6 @@ export default function VisitorDashboardPage() {
                             {agent.name}
                           </SelectItem>
                         ))}
-                    </SelectContent>
-                  </Select>
-                  <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as VisitStatus | "all")}>
-                    <SelectTrigger className="w-full sm:w-48">
-                      <SelectValue placeholder="Status" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Status</SelectItem>
-                      <SelectItem value="pending">Pending</SelectItem>
-                      <SelectItem value="approved">Approved</SelectItem>
-                      <SelectItem value="completed">Completed</SelectItem>
-                      <SelectItem value="incomplete">Incomplete</SelectItem>
-                      <SelectItem value="rescheduled">Rescheduled</SelectItem>
-                      <SelectItem value="rejected">Rejected</SelectItem>
                     </SelectContent>
                   </Select>
                   <Select value={dateFilter} onValueChange={setDateFilter}>
@@ -1564,14 +1569,9 @@ export default function VisitorDashboardPage() {
               if (!matchesSearch) return false
             }
 
-            // Filter by status
+            // Filter by status tab. Approved visits stay in Pending.
             const currentStatus = normalizeVisitStatus(visit.status)
-            if (statusFilter !== "all") {
-              if (currentStatus !== statusFilter) return false
-            }
-            if (activeStatusTab !== "all") {
-              if (currentStatus !== activeStatusTab) return false
-            }
+            if (!visitMatchesStatusTab(currentStatus, activeStatusTab)) return false
 
             // Filter by date
             if (dateFilter !== "all") {
@@ -1624,17 +1624,16 @@ export default function VisitorDashboardPage() {
                 <CardContent className="py-12 text-center text-violet-900/60">
                   <Calendar className="w-12 h-12 mx-auto mb-4 text-violet-300" />
                   <p>
-                    {searchTerm.trim() || agentFilter !== "all" || statusFilter !== "all" || dateFilter !== DEFAULT_VISITOR_DATE_FILTER || activeStatusTab !== "pending"
+                    {searchTerm.trim() || agentFilter !== "all" || dateFilter !== DEFAULT_VISITOR_DATE_FILTER || activeStatusTab !== "pending"
                       ? "No visits found matching your search/filters"
                       : "No visits assigned to you yet"}
                   </p>
-                  {(searchTerm.trim() || agentFilter !== "all" || statusFilter !== "all" || dateFilter !== DEFAULT_VISITOR_DATE_FILTER || activeStatusTab !== "pending") && (
+                  {(searchTerm.trim() || agentFilter !== "all" || dateFilter !== DEFAULT_VISITOR_DATE_FILTER || activeStatusTab !== "pending") && (
                     <Button
                       variant="link"
                       onClick={() => {
                         setSearchTerm("")
                         setAgentFilter("all")
-                        setStatusFilter("all")
                         setDateFilter(DEFAULT_VISITOR_DATE_FILTER)
                         setActiveStatusTab("pending")
                         setCurrentPage(1)
@@ -1659,12 +1658,13 @@ export default function VisitorDashboardPage() {
               {pagedVisits.map((visit) => {
                 const isPast = isPastVisit(visit)
                 const visitStatus = normalizeVisitStatus(visit.status)
+                const displayStatus = visitorDisplayStatus(visitStatus)
 
                 return (
                   <Card
                     key={visit.id}
                     className={`rounded-2xl border-l-4 shadow-sm ${
-                      visit.status ? getStatusColor(visit.status) : isPast ? "border-slate-200 bg-gradient-to-r from-slate-50 to-white" : "border-violet-200 border-l-violet-400 bg-gradient-to-r from-violet-50/70 to-white"
+                      visit.status ? getStatusColor(displayStatus) : isPast ? "border-slate-200 bg-gradient-to-r from-slate-50 to-white" : "border-violet-200 border-l-violet-400 bg-gradient-to-r from-violet-50/70 to-white"
                     }`}
                   >
                     <CardContent className="py-4">
@@ -1674,7 +1674,7 @@ export default function VisitorDashboardPage() {
                             <p className="text-sm sm:text-base font-semibold truncate">
                               {visit.quotation?.customer?.firstName || ""} {visit.quotation?.customer?.lastName || ""}
                             </p>
-                            {getStatusBadge(visit.status)}
+                            {getStatusBadge(displayStatus)}
                             {isPast ? <Badge variant="outline" className="text-xs">Past Visit</Badge> : null}
                           </div>
                           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -1739,59 +1739,14 @@ export default function VisitorDashboardPage() {
                             </Button>
                           ) : null}
 
-                          {visitStatus !== "approved" &&
-                            visitStatus !== "completed" &&
-                            visitStatus !== "incomplete" &&
-                            visitStatus !== "rejected" &&
-                            visitStatus !== "rescheduled" && (
+                          {(visitStatus === "pending" ||
+                            visitStatus === "approved" ||
+                            visitStatus === "rescheduled" ||
+                            visitStatus === "incomplete") && (
                             <div className="space-y-2">
-                              {!approvedVisits.has(visit.id) ? (
-                                <div className="grid grid-cols-2 gap-2">
-                                  <Button
-                                    size="sm"
-                                    onClick={() => handleStatusAction(visit, "approve")}
-                                    className="border border-emerald-200 bg-gradient-to-r from-emerald-100 to-teal-50 text-emerald-900 hover:from-emerald-200 hover:to-teal-100"
-                                  >
-                                    Approve
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
-                                    onClick={() => handleStatusAction(visit, "reject")}
-                                  >
-                                    Reject
-                                  </Button>
-                                </div>
-                              ) : (
-                                <>
-                                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                    <Button size="sm" onClick={() => handleApproveOutcomeClick("completed", visit)} className="border border-sky-200 bg-gradient-to-r from-sky-100 to-cyan-50 text-sky-900 hover:from-sky-200 hover:to-cyan-100">
-                                      Complete
-                                    </Button>
-                                    <Button size="sm" onClick={() => handleApproveOutcomeClick("incomplete", visit)} className="border border-orange-200 bg-gradient-to-r from-orange-100 to-amber-50 text-orange-900 hover:from-orange-200 hover:to-amber-100">
-                                      Incomplete
-                                    </Button>
-                                    <Button size="sm" onClick={() => handleApproveOutcomeClick("rescheduled", visit)} className="border border-violet-200 bg-gradient-to-r from-violet-100 to-fuchsia-50 text-violet-900 hover:from-violet-200 hover:to-fuchsia-100">
-                                      Reschedule
-                                    </Button>
-                                  </div>
-                                  <Button size="sm" variant="outline" onClick={() => handleStatusAction(visit, "reject")} className="w-full border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100">
-                                    Reject
-                                  </Button>
-                                </>
-                              )}
-                            </div>
-                          )}
-
-                          {(visitStatus === "approved" || visitStatus === "rescheduled") && (
-                            <div className="space-y-2">
-                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                 <Button size="sm" onClick={() => handleApproveOutcomeClick("completed", visit)} className="border border-sky-200 bg-gradient-to-r from-sky-100 to-cyan-50 text-sky-900 hover:from-sky-200 hover:to-cyan-100">
                                   Complete
-                                </Button>
-                                <Button size="sm" onClick={() => handleApproveOutcomeClick("incomplete", visit)} className="border border-orange-200 bg-gradient-to-r from-orange-100 to-amber-50 text-orange-900 hover:from-orange-200 hover:to-amber-100">
-                                  Incomplete
                                 </Button>
                                 <Button size="sm" onClick={() => handleApproveOutcomeClick("rescheduled", visit)} className="border border-violet-200 bg-gradient-to-r from-violet-100 to-fuchsia-50 text-violet-900 hover:from-violet-200 hover:to-fuchsia-100">
                                   Reschedule
@@ -1885,7 +1840,7 @@ export default function VisitorDashboardPage() {
           {visitDetails ? (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-2">
-                {getStatusBadge(visitDetails.status)}
+                {getStatusBadge(visitorDisplayStatus(normalizeVisitStatus(visitDetails.status)))}
                 <Badge variant="outline">{visitDetails.quotation.id}</Badge>
                 <Badge variant="secondary">{formatDate(visitDetails.date)}</Badge>
                 <Badge variant="secondary">{formatTime(visitDetails.time)}</Badge>
@@ -2574,7 +2529,6 @@ export default function VisitorDashboardPage() {
                   <SelectContent>
                     <SelectItem value="rescheduled">Reschedule</SelectItem>
                     <SelectItem value="completed">Complete</SelectItem>
-                    <SelectItem value="incomplete">Incomplete</SelectItem>
                     <SelectItem value="rejected">Reject</SelectItem>
                   </SelectContent>
                 </Select>
@@ -2642,11 +2596,9 @@ export default function VisitorDashboardPage() {
                     <Calendar className="w-4 h-4 mr-2" />
                     {rescheduleDecision === "completed"
                       ? "Mark as Complete"
-                      : rescheduleDecision === "incomplete"
-                        ? "Mark as Incomplete"
-                        : rescheduleDecision === "rejected"
-                          ? "Reject Visit"
-                          : "Reschedule"}
+                      : rescheduleDecision === "rejected"
+                        ? "Reject Visit"
+                        : "Reschedule"}
                   </>
                 )}
               </Button>

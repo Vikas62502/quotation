@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node ./scripts/next-build.cjs",
     "build:docker": "node ./scripts/next-build.cjs",
-    "dev": "NODE_OPTIONS=--max-old-space-size=4096 next dev --turbo",
+    "dev": "node ./scripts/next-dev.cjs",
     "dev:webpack": "next dev --turbo=false",
     "lint": "eslint .",
     "start": "next start",
@@ -13,7 +13,7 @@
     "android:sync": "npx cap sync android",
     "android:copy": "npx cap copy android",
     "android:open": "npx cap open android",
-    "android:apk": "bash scripts/build-apk.sh"
+    "android:apk": "node ./scripts/build-apk.cjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.2.0",

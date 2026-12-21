@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { api, ApiError } from "@/lib/api"
-import { getRealtime, initRealtime } from "@/lib/realtime"
+import { onRealtime, realtimeTouches } from "@/lib/realtime"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -289,36 +289,22 @@ export function HrSocialMediaSheetsPanel({
   // Live refresh: backend cron / manual sync emits calling:uploads-updated (also driven by parent realtimeTick).
   useEffect(() => {
     if (typeof window === "undefined") return
-    const token = localStorage.getItem("authToken")
-    const socket = (token ? initRealtime(token) : null) || getRealtime()
-    if (!socket) return
 
     const refreshFromSocket = () => {
       void refreshSourcesAndLeads()
     }
 
-    const onUploadsUpdated = () => {
-      refreshFromSocket()
-    }
-
-    const onBackendMutation = (evt?: { domain?: string; path?: string; reason?: string }) => {
-      const domain = String(evt?.domain || "").toLowerCase()
-      const path = String(evt?.path || "").toLowerCase()
-      const reason = String(evt?.reason || "").toLowerCase()
-      if (
-        domain === "hr" ||
-        path.includes("sheet") ||
-        path.includes("leads") ||
-        path.includes("calling") ||
-        reason.includes("sheet")
-      ) {
+    const onBackendMutation = (evt: unknown) => {
+      if (realtimeTouches(evt, ["hr", "sheet", "lead", "calling"])) {
         refreshFromSocket()
       }
     }
 
-    socket.on("calling:uploads-updated", onUploadsUpdated)
-    socket.on("calling:actions-updated", refreshFromSocket)
-    socket.on("backend:mutation", onBackendMutation)
+    const offs = [
+      onRealtime("calling:uploads-updated", refreshFromSocket),
+      onRealtime("calling:actions-updated", refreshFromSocket),
+      onRealtime("backend:mutation", onBackendMutation),
+    ]
 
     const onVisible = () => {
       if (document.visibilityState !== "visible") return
@@ -332,9 +318,7 @@ export function HrSocialMediaSheetsPanel({
     document.addEventListener("visibilitychange", onVisible)
 
     return () => {
-      socket.off("calling:uploads-updated", onUploadsUpdated)
-      socket.off("calling:actions-updated", refreshFromSocket)
-      socket.off("backend:mutation", onBackendMutation)
+      offs.forEach((off) => off())
       document.removeEventListener("visibilitychange", onVisible)
     }
   }, [refreshSourcesAndLeads, runAutoSyncAll])

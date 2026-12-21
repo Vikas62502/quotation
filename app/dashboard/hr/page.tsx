@@ -1030,6 +1030,7 @@ export function HrWorkspace({
       const parsed = Number(result?.parsed || result?.total || csvRows.length)
       const created = Number(result?.created || result?.inserted || 0)
       const skippedDuplicate = Number(result?.skippedDuplicate || result?.skipped || 0)
+      const resumed = Number(result?.resumed || result?.resumedDemapped || result?.data?.resumed || 0)
       const assignedAtUpload = Number(
         result?.assignedAtUpload ?? result?.assigned ?? result?.data?.assignedAtUpload ?? created ?? 0,
       )
@@ -1042,7 +1043,7 @@ export function HrWorkspace({
       setRealtimeTick((prev) => prev + 1)
       toast({
         title: "Saved to database",
-        description: `Parsed ${parsed}, created ${created}, assigned at upload ${assignedAtUpload}, queued at upload ${queuedAtUpload}, duplicates ${skippedDuplicate}${uploadId ? ` (batch ${String(uploadId).slice(0, 8)}…)` : ""}.`,
+        description: `Parsed ${parsed}, created ${created}, assigned at upload ${assignedAtUpload}, queued at upload ${queuedAtUpload}, duplicates ${skippedDuplicate}${resumed ? `, resumed journey ${resumed}` : ""}${uploadId ? ` (batch ${String(uploadId).slice(0, 8)}…)` : ""}.`,
       })
     } catch (error) {
       let message = "Failed to assign leads in database."

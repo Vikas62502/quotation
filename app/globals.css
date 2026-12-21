@@ -192,7 +192,7 @@
   [class~="hover:bg-stone-50"],
   [class~="hover:bg-muted"],
   .sidebar-nav-item
-):hover:not(:disabled):not([aria-current="page"]) {
+):hover:not(:disabled):not([aria-current="page"]):not(.group) {
   background-color: #ffffff !important;
   color: #0a0a0a !important;
 }
@@ -223,7 +223,7 @@
   [class~="hover:bg-stone-50"],
   [class~="hover:bg-muted"],
   .sidebar-nav-item
-):hover:not(:disabled):not([aria-current="page"])
+):hover:not(:disabled):not([aria-current="page"]):not(.group)
   :is(svg, [class*="text-"]) {
   color: #0a0a0a !important;
   stroke: currentColor !important;
@@ -709,9 +709,12 @@
 .dark [class*="text-violet-900/"],
 .dark [class*="text-violet-800/"],
 .dark [class*="text-sky-900/"],
+.dark [class*="text-sky-800/"],
 .dark [class*="text-emerald-900/"],
+.dark [class*="text-emerald-800/"],
 .dark [class*="text-cyan-900/"],
 .dark [class*="text-amber-900/"],
+.dark [class*="text-amber-800/"],
 .dark [class*="text-fuchsia-900/"] {
   color: #d4d4d8 !important;
 }
@@ -974,4 +977,30 @@
 
 .motivational-loader-ring {
   animation: motivational-loader-spin 2.8s linear infinite;
+}
+
+/*
+ * Dark theme data rows stay dark on hover.
+ * Light text remaps would disappear on the white hover used for small chips.
+ */
+.dark .group[class*="hover:bg-"]:hover {
+  background-color: #2a2a2a !important;
+  color: #f4f4f5 !important;
+}
+.dark .group:hover [class*="group-hover:bg-"],
+.dark .group:hover [class*="group-hover:xl:bg-"] {
+  background-color: #2a2a2a !important;
+  color: #f4f4f5 !important;
+}
+.dark .group:hover :is([class*="text-slate-"], [class*="text-gray-"], [class*="text-zinc-"], [class*="text-neutral-"]) {
+  color: #f4f4f5 !important;
+}
+.dark .accounts-summary-card {
+  background-color: #1c1c1c !important;
+  background-image: none !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: none !important;
+}
+.dark .accounts-summary-card :is([class*="text-amber-"], [class*="text-rose-"], [class*="text-emerald-"], [class*="text-violet-"], [class*="text-sky-"], [class*="text-red-"]) {
+  color: #f4f4f5 !important;
 }

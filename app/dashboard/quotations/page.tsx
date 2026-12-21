@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
+import { onRealtime, realtimeTouches } from "@/lib/realtime"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
 import { DashboardNav } from "@/components/dashboard-nav"
@@ -300,6 +301,32 @@ export default function QuotationsPage() {
       setIsLoading(false)
     }
   }
+
+  useEffect(() => {
+    if (!isAuthenticated || !dealer?.id) return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const refresh = () => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => {
+        void loadQuotations()
+      }, 300)
+    }
+    const onMutation = (evt: unknown) => {
+      if (realtimeTouches(evt, ["quot", "visit", "install", "dealer", "payment", "file-login"])) refresh()
+    }
+    const offs = [
+      onRealtime("backend:mutation", onMutation),
+      onRealtime("quotation:updated", refresh),
+      onRealtime("quotations:updated", refresh),
+      onRealtime("calling:actions-updated", refresh),
+    ]
+    return () => {
+      if (timer) clearTimeout(timer)
+      offs.forEach((off) => off())
+    }
+    // loadQuotations closes over the current dealer; re-subscribe when that dealer changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated, dealer?.id])
 
   const loadVisitsForQuotations = async (quotationList: Quotation[]) => {
     const visitsMap: Record<string, any[]> = {}

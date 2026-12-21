@@ -4114,6 +4114,8 @@ export const api = {
         if (assignAll) {
           formData.append("assignmentMode", "round_robin_all")
         }
+        formData.append("resumeDemapped", "true")
+        formData.append("resumeJourneyOnReupload", "true")
 
         if (config.dealerMode === "array-brackets") {
           ids.forEach((dealerId) => formData.append("dealerIds[]", dealerId))
@@ -5973,6 +5975,83 @@ export const api = {
         method: "PUT",
         body: { dealerId },
       })
+    },
+
+    demapLeads: {
+      list: async (date: string, range?: { fromDate?: string; toDate?: string }): Promise<{ mobiles: string[]; rows: unknown[] }> => {
+        const queryParams = new URLSearchParams()
+        queryParams.set("date", date)
+        if (range?.fromDate) queryParams.set("fromDate", range.fromDate)
+        if (range?.toDate) queryParams.set("toDate", range.toDate)
+        const query = `?${queryParams.toString()}`
+        const endpoints = [`/admin/leads/demap${query}`, `/hr/leads/demap${query}`]
+        let lastError: unknown = null
+        for (const endpoint of endpoints) {
+          try {
+            const payload = await apiRequest(endpoint, { requiresAuth: true, suppressErrorLog: true })
+            const root = (payload as { data?: unknown })?.data ?? payload
+            const record = root && typeof root === "object" ? (root as Record<string, unknown>) : {}
+            const raw = Array.isArray(record.mobiles)
+              ? record.mobiles
+              : Array.isArray(record.rows)
+                ? record.rows
+                : Array.isArray(record.leads)
+                  ? record.leads
+                  : []
+            const mobiles = raw
+              .map((item) => {
+                if (typeof item === "string") return item
+                if (item && typeof item === "object") {
+                  const row = item as Record<string, unknown>
+                  return String(row.mobile || row.customerMobile || row.phone || "")
+                }
+                return ""
+              })
+              .map((value) => value.replace(/\D/g, "").slice(-10))
+              .filter(Boolean)
+            return { mobiles, rows: raw }
+          } catch (error) {
+            lastError = error
+            const missing =
+              error instanceof ApiError &&
+              (error.code === "HTTP_404" || error.code === "HTTP_405" || error.code === "HTTP_501")
+            if (!missing) throw error
+          }
+        }
+        throw lastError
+      },
+      demap: async (body: { date: string; fromDate?: string; toDate?: string; leadIds: string[]; mobiles: string[] }): Promise<{ demapped: number }> => {
+        const endpoints = ["/admin/leads/demap", "/hr/leads/demap"]
+        let lastError: unknown = null
+        for (const endpoint of endpoints) {
+          try {
+            const payload = await apiRequest(endpoint, {
+              method: "POST",
+              requiresAuth: true,
+              body: {
+                date: body.date,
+                fromDate: body.fromDate || body.date,
+                toDate: body.toDate || body.date,
+                leadIds: body.leadIds,
+                mobiles: body.mobiles,
+                otpRequired: false,
+                resumeJourneyOnReupload: true,
+              },
+            })
+            const root = (payload as { data?: unknown })?.data ?? payload
+            const record = root && typeof root === "object" ? (root as Record<string, unknown>) : {}
+            const demapped = Number(record.demapped ?? record.count ?? body.mobiles.length)
+            return { demapped: Number.isFinite(demapped) ? demapped : body.mobiles.length }
+          } catch (error) {
+            lastError = error
+            const missing =
+              error instanceof ApiError &&
+              (error.code === "HTTP_404" || error.code === "HTTP_405" || error.code === "HTTP_501")
+            if (!missing) throw error
+          }
+        }
+        throw lastError
+      },
     },
   },
 

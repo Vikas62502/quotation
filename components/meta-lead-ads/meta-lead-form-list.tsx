@@ -24,7 +24,7 @@ export function MetaLeadFormList({
   }
 
   return (
-    <div className="flex gap-1.5 overflow-x-auto pb-0.5 md:max-h-[28rem] md:flex-col md:overflow-y-auto md:overflow-x-visible md:pb-0">
+    <div className="flex w-full min-w-0 gap-1.5 overflow-x-auto pb-0.5 md:max-h-[28rem] md:flex-col md:overflow-y-auto md:overflow-x-visible md:pb-0">
       {forms.map((form) => {
         const selected = form.id === selectedFormId
         return (
@@ -34,7 +34,7 @@ export function MetaLeadFormList({
             disabled={disabled}
             onClick={() => onSelect(form.id)}
             className={cn(
-              "min-w-[10rem] rounded-lg border px-2.5 py-1.5 text-left transition-colors md:min-w-0",
+              "min-w-[10rem] shrink-0 rounded-lg border px-2.5 py-1.5 text-left transition-colors md:min-w-0 md:shrink",
               selected
                 ? "border-sky-300 bg-sky-50 shadow-sm ring-1 ring-sky-200/70"
                 : "border-sky-100 bg-white hover:border-sky-200 hover:bg-sky-50/50",

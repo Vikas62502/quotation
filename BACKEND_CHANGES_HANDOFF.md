@@ -1,6 +1,6 @@
 # Backend changes handoff (May 2026)
 
-Action items for the backend team from recent frontend work. Full detail lives in `BACKEND_CHANGES_REQUIRED.md` (**§7.8**, **§7.9**, dealer calling queue **§E / §E.1 / §E.2 / §H / §J**, **§J.1**, **§X**, **§Z**). **Calling queue:** current lead until Submit — **§4.5.1** / **§E.1**; **reschedule 500** — **§4.5.2** / **§E.2**. **Calling Reports:** echo Social vs Calling data source — **§64** / **§BR**; Filter `source` / `connection` / `search` — **§65** / **§BS**. **Vendor Outside bill ₹0 → GST / profit / remaining ₹0** — **§66** / **§BT**. **Jaipur/Ajmer sheet + 10-min pull + 2-hour write-back** — **§67** / **§BU**. **Approve proposal amount (loan / cash+loan; cash = subtotal)** — **§68** / **§BV**. **Fast list GETs (`includeMedia=false`)** — **§69** / **§BW**. **Bank fees (loan / cash+loan; DB not localStorage)** — **§70** / **§BX**. **Bank fees Submit must persist (refresh)** — **§104** / **§DI**. **Custom calling lead source** — **§105** / **§DJ**. **Customer Journey complete flow** — **§106** / **§DK**. **Customer Journey approved only + calling history** — **§107** / **§DL**. **Accounts Vendor expenses and Others** — **§108** / **§DM**. **Users access stays after reload (Quotations, PI Upload)** — **§109** / **§DN**. **PI Upload Uploaded tab + Send to uploaded** — **§110** / **§DO**. **IFSC saved as typed** — **§111** / **§DP**. **Customer Journey calling data by name** — **§112** / **§DQ**. **Approve proposal 400 even when filled** — **§71** / **§BY**. **SMS + approval email (proposal PDF)** — **§72** / **§BZ**. **Approval OTP + consent on file login** — **§73** / **§CA**. **Dealer Payments — all agent approved files** — **§74** / **§CB**. **Status timeline OTP approver name** — **§75** / **§CC**. **Dealer Payments remaining = Accounts** — **§76** / **§CD**. **Proposal PDF system Chrome (consent email)** — **§77** / **§CE**. **Dealer current quotation → Admin** — **§78** / **§CF**. **Consent email from Actions (Done / resend)** — **§79** / **§CG**. **HDGI structure** — **§80** / **§CH**. **File login unlock OTP** — **§81** / **§CI**. **Dealer custom calling lead** — **§82** / **§CJ**. **Calling Reports approved quotations** — **§83** / **§CK**. **Quotation Ad Source** — **§84** / **§CL**. **ACDB/DCDB catalog** — **§85** / **§CN**. **Admin load performance** — **§86** / **§CQ**. **Subvendor fileCostPerKw allow 0** — **§87** / **§CR**. **Accounts Expenses / cost of site addition** — **§88** / **§CS**. **Calling Submit → different next lead** — **§89** / **§CT**. Reference implementations: `BACKEND_ADMIN_QUOTATION_STATUS.ts` (HR uploads, `patchDealerCallingQueueAction`), `lib/quotation-pdf-display.ts` (PDF wording), `lib/calling-remark-payload.ts` (remark PATCH body), `lib/api.ts` (HR/admin calling-actions query params), `BACKEND_CALLING_SOCIAL_SOURCE.ts`, `lib/visit-report.ts` (admin visit list mapping).
+Action items for the backend team from recent frontend work. Full detail lives in `BACKEND_CHANGES_REQUIRED.md` (**§7.8**, **§7.9**, dealer calling queue **§E / §E.1 / §E.2 / §H / §J**, **§J.1**, **§X**, **§Z**). **Calling queue:** current lead until Submit — **§4.5.1** / **§E.1**; **reschedule 500** — **§4.5.2** / **§E.2**. **Calling Reports:** echo Social vs Calling data source — **§64** / **§BR**; Filter `source` / `connection` / `search` — **§65** / **§BS**. **Vendor Outside bill ₹0 → GST / profit / remaining ₹0** — **§66** / **§BT**. **Jaipur/Ajmer sheet + 10-min pull + 2-hour write-back** — **§67** / **§BU**. **Approve proposal amount (loan / cash+loan; cash = subtotal)** — **§68** / **§BV**. **Fast list GETs (`includeMedia=false`)** — **§69** / **§BW**. **Bank fees (loan / cash+loan; DB not localStorage)** — **§70** / **§BX**. **Bank fees Submit must persist (refresh)** — **§104** / **§DI**. **Custom calling lead source** — **§105** / **§DJ**. **Customer Journey complete flow** — **§106** / **§DK**. **Customer Journey approved only + calling history** — **§107** / **§DL**. **Accounts Vendor expenses and Others** — **§108** / **§DM**. **Users access stays after reload (Quotations, PI Upload)** — **§109** / **§DN**. **PI Upload Uploaded tab + Send to uploaded** — **§110** / **§DO**. **IFSC saved as typed** — **§111** / **§DP**. **Customer Journey calling data by name** — **§112** / **§DQ**. **Approve proposal 400 even when filled** — **§71** / **§BY**. **SMS + approval email (proposal PDF)** — **§72** / **§BZ**. **Approval OTP + consent on file login** — **§73** / **§CA**. **Dealer Payments — all agent approved files** — **§74** / **§CB**. **Status timeline OTP approver name** — **§75** / **§CC**. **Dealer Payments remaining = Accounts** — **§76** / **§CD**. **Proposal PDF system Chrome (consent email)** — **§77** / **§CE**. **Dealer current quotation → Admin** — **§78** / **§CF**. **Consent email from Actions (Done / resend)** — **§79** / **§CG**. **HDGI structure** — **§80** / **§CH**. **File login unlock OTP** — **§81** / **§CI**. **Dealer custom calling lead** — **§82** / **§CJ**. **Calling Reports approved quotations** — **§83** / **§CK**. **Quotation Ad Source** — **§84** / **§CL**. **ACDB/DCDB catalog** — **§85** / **§CN**. **Admin load performance** — **§86** / **§CQ**. **Subvendor fileCostPerKw allow 0** — **§87** / **§CR**. **Accounts Expenses / cost of site addition** — **§88** / **§CS**. **Calling Submit → different next lead** — **§89** / **§CT**. Reference implementations: `BACKEND_ADMIN_QUOTATION_STATUS.ts` (HR uploads, `patchDealerCallingQueueAction`), `lib/quotation-pdf-display.ts` (PDF wording), `lib/calling-remark-payload.ts` (remark PATCH body), `lib/api.ts` (HR/admin calling-actions query params), `BACKEND_CALLING_SOCIAL_SOURCE.ts`, `lib/visit-report.ts` (admin visit list mapping). **Admin Demap date range, not-connected and not-interested only** — **§120**.
 
 ---
 
@@ -5548,3 +5548,44 @@ inventorybackend is already patched — **redeploy** if live still rejects HDGI 
 4. Queue order is in-progress, then Social Media, then normal Calling Data, then DeepCall. While a Social Media or normal lead is open, `currentLead` stays on that lead.
 
 **Accept:** Harshita's calling queue returns `deepcallCount` 30 and 30 `deepcallLeads` with `leadSource: "deepcall"`. A DeepCall follow-up appears in `scheduledLeads` with `leadSource: "deepcall"`.
+
+---
+
+## 116. Live UI socket (instant refresh) � Dec 15 2026
+
+**Frontend (shipped):** The SPA connects to the API origin at `/socket.io` (namespace `/`), sends the JWT in the handshake, and subscribes to `stream:backend`, `stream:hr`, `stream:admin`, and `stream:dealers`. Pages refresh from `backend:mutation`, `quotation:updated`, `quotations:updated`, `calling:actions-updated`, `calling:uploads-updated`, and `dealer:directory-updated`. FE: `lib/realtime.ts`.
+
+**Backend (must):**
+
+1. Keep Socket.IO on path `/socket.io`, namespace `/`. Do not mount it under `/api`.
+2. On `realtime:subscribe`, join `stream:backend`, `stream:admin`, `stream:hr`, and `stream:dealers`. Handshake `auth.token` is the REST JWT.
+3. After a successful POST/PUT/PATCH/DELETE, emit `backend:mutation` `{ domain, path, method, reason: "mutation" }` to those four rooms. Skip GET, `/auth/*`, `/health`, and status >= 400.
+4. The same response also emits `quotation:updated` and `quotations:updated` for quotation, file-login, PI, installation, office-outside, and payment paths.
+5. Emit `dealer:directory-updated` for dealer, account-manager, visitor, and user writes. Emit `calling:actions-updated` for calling writes and `calling:uploads-updated` for sheet sync and lead CSV upload.
+
+**Accept:** A second browser on Admin Users, Accounts, or Calling data updates within a second of a save in the first browser. No refresh click.
+
+**Copy-paste:** `BACKEND_REALTIME_UI.ts`
+
+---
+
+## 120. Admin Demap — date range, not-connected and not-interested only, no OTP, resume on re-upload — Dec 21 2026
+
+**Frontend (shipped):** Admin menu **Demap**. Pick From/To, list only not-connected leads and connected leads marked not interested, download CSV, and Demap with no OTP. Follow-up and interested leads are not listed. FE: `components/admin-demap-panel.tsx`, `lib/demap-leads.ts`, `api.admin.demapLeads`.
+
+**Backend (must):**
+
+1. `GET /api/admin/leads/demap?fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD` (alias `/api/hr/leads/demap`, `date` still accepted) returns demapped mobiles/rows for that range.
+2. The list, and `POST /api/admin/leads/demap`, include only:
+   - **Not connected** — no calling action yet, or the latest call is a not-connected status (`Call Unanswered`, `Switched Off`, `Not Reachable`, `Busy / Line Busy`, `Call Disconnected`, `Wrong Number`, `Invalid Number`, `Number Does Not Exist`, `Duplicate Lead`, `Invalid Lead`, `Out of Service Area`, `Incoming Not Available`, or action `start`).
+   - **Connected + not interested** — latest connected outcome is not interested (`Not Interested`, `Not Interested Currently`, lost reasons, or action `not_interested`).
+3. Do **not** list or demap connected **follow-up** (`Callback Later`, `Follow-up Required`, `Callback Scheduled`, `Follow-up Pending`, `Not Picking on Follow-up`, `Rescheduled`, action `follow_up` / `rescheduled`) or connected **interested** (interested statuses, quotation already created, action that is not a not-interested outcome). Judge by the latest calling action on that mobile.
+4. `POST /api/admin/leads/demap` body `{ date, fromDate, toDate, leadIds, mobiles, otpRequired: false, resumeJourneyOnReupload: true }`. Do not require OTP. If a sent mobile is follow-up or interested, reject it with `400` `DEMAP_NOT_ELIGIBLE`.
+5. Demap unmaps those leads from the dealer queue and keeps the journey snapshot (calling, quotation, installation, metering, final confirmation).
+6. `POST /api/hr/leads/upload-csv` receives `resumeDemapped=true`. If the mobile was demapped, restore the lead and continue from the saved stage. Do not skip it as `LEAD_003` / `skippedDuplicate`. Return `resumed`.
+
+**Accept:** For the selected range, Demap shows only not-connected and not-interested leads. Follow-up and interested do not appear. Demap needs no OTP. A later upload of the same mobile continues the same journey from the stage it was on.
+
+**Copy-paste:** `BACKEND_DEMAP_LEADS.ts`
+
+Dark theme Accounts hover and summary-card contrast are frontend only. No API change.

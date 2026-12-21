@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
+import { onRealtime, realtimeTouches } from "@/lib/realtime"
 import { Button } from "@/components/ui/button"
 import {
   ArrowLeft,
@@ -3290,6 +3291,34 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
       loadApprovedQuotations()
     }
   }, [isAuthenticated, role, dealer, access, router, isInitialLoad, loadApprovedQuotations])
+
+  const loadApprovedQuotationsRef = useRef(loadApprovedQuotations)
+  loadApprovedQuotationsRef.current = loadApprovedQuotations
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const refresh = () => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => {
+        void loadApprovedQuotationsRef.current()
+      }, 300)
+    }
+    const onMutation = (evt: unknown) => {
+      if (realtimeTouches(evt, ["quot", "account", "payment", "install", "bank", "pi", "dealer", "admin", "office"])) {
+        refresh()
+      }
+    }
+    const offs = [
+      onRealtime("backend:mutation", onMutation),
+      onRealtime("quotation:updated", refresh),
+      onRealtime("quotations:updated", refresh),
+    ]
+    return () => {
+      if (timer) clearTimeout(timer)
+      offs.forEach((off) => off())
+    }
+  }, [isAuthenticated])
 
   useEffect(() => {
     let cancelled = false
@@ -6886,7 +6915,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                         : "grid-cols-2 sm:grid-cols-4",
                     )}
                   >
-                    <div className="min-w-0 rounded-xl border border-amber-200/80 bg-gradient-to-br from-amber-50 via-white to-orange-50/80 px-2 py-1.5 shadow-sm">
+                    <div className="accounts-summary-card min-w-0 rounded-xl border border-amber-200/80 bg-gradient-to-br from-amber-50 via-white to-orange-50/80 px-2 py-1.5 shadow-sm">
                       <div className="flex items-center gap-1.5">
                         <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-orange-600 text-white shadow-sm">
                           <IndianRupee className="size-3.5" />
@@ -6900,7 +6929,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                       </div>
                     </div>
 
-                    <div className="min-w-0 rounded-xl border border-rose-200/80 bg-gradient-to-br from-rose-50 via-white to-orange-50/70 px-2 py-1.5 shadow-sm">
+                    <div className="accounts-summary-card min-w-0 rounded-xl border border-rose-200/80 bg-gradient-to-br from-rose-50 via-white to-orange-50/70 px-2 py-1.5 shadow-sm">
                       <div className="flex items-center gap-1.5">
                         <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-rose-400 to-orange-500 text-white shadow-sm">
                           <Clock className="size-3.5" />
@@ -6925,7 +6954,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                         })
                       }}
                       className={cn(
-                        "min-w-0 rounded-xl border bg-gradient-to-br px-2 py-1.5 text-left shadow-sm transition-colors",
+                        "accounts-summary-card min-w-0 rounded-xl border bg-gradient-to-br px-2 py-1.5 text-left shadow-sm transition-colors",
                         fileStatusFilter === "installation:completed"
                           ? "border-emerald-400 from-emerald-100 via-white to-teal-50 ring-2 ring-emerald-300/60"
                           : "border-emerald-200/80 from-emerald-50 via-white to-teal-50/70",
@@ -6947,7 +6976,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                     </button>
 
                     {showAccountsSiteProfit ? (
-                      <div className="min-w-0 rounded-xl border border-violet-200/80 bg-gradient-to-br from-violet-50 via-white to-fuchsia-50/70 px-2 py-1.5 shadow-sm">
+                      <div className="accounts-summary-card min-w-0 rounded-xl border border-violet-200/80 bg-gradient-to-br from-violet-50 via-white to-fuchsia-50/70 px-2 py-1.5 shadow-sm">
                         <div className="flex items-center gap-1.5">
                           <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-violet-400 to-fuchsia-600 text-white shadow-sm">
                             <TrendingUp className="size-3.5" />
@@ -6979,7 +7008,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                       </div>
                     ) : null}
 
-                    <div className="min-w-0 rounded-xl border border-sky-200/80 bg-gradient-to-br from-sky-50 via-white to-indigo-50/70 px-2 py-1.5 shadow-sm">
+                    <div className="accounts-summary-card min-w-0 rounded-xl border border-sky-200/80 bg-gradient-to-br from-sky-50 via-white to-indigo-50/70 px-2 py-1.5 shadow-sm">
                       <div className="flex items-center gap-1.5">
                         <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-sky-400 to-indigo-600 text-white shadow-sm">
                           <Users className="size-3.5" />

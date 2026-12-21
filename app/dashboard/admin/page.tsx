@@ -102,6 +102,7 @@ import {
   Shield,
   UserRound,
   IdCard,
+  Unlink,
 } from "lucide-react"
 import type { FileLoginStatus, Quotation, QuotationStatus, StatusHistoryEntry } from "@/lib/quotation-context"
 import type { Dealer, Visitor, AccountManager } from "@/lib/auth-context"
@@ -281,6 +282,13 @@ const FullCustomerJourneyPanel = dynamic(
   () =>
     import("@/components/full-customer-journey-panel").then((m) => ({
       default: m.FullCustomerJourneyPanel,
+    })),
+  { ssr: false, loading: AdminPanelChunkFallback },
+)
+const AdminDemapPanel = dynamic(
+  () =>
+    import("@/components/admin-demap-panel").then((m) => ({
+      default: m.AdminDemapPanel,
     })),
   { ssr: false, loading: AdminPanelChunkFallback },
 )
@@ -925,6 +933,7 @@ const ADMIN_SIDEBAR_GROUPS: { label: string; items: AdminSidebarItem[] }[] = [
     items: [
       { value: "overview", label: "Overview", icon: LayoutDashboard, activeClass: "bg-orange-100 text-orange-800 border-orange-200/80 dark:bg-orange-500/15 dark:text-orange-200 dark:border-orange-400/30", iconClass: "text-orange-500" },
       { value: "customer-journey", label: "Customer Journey", icon: Route, activeClass: "bg-teal-100 text-teal-800 border-teal-200/80 dark:bg-teal-500/15 dark:text-teal-200 dark:border-teal-400/30", iconClass: "text-teal-500" },
+      { value: "demap", label: "Demap", icon: Unlink, activeClass: "bg-orange-100 text-orange-800 border-orange-200/80 dark:bg-orange-500/15 dark:text-orange-200 dark:border-orange-400/30", iconClass: "text-orange-500" },
       { value: "calling-reports", label: "Calling Reports", icon: Phone, activeClass: "bg-rose-100 text-rose-800 border-rose-200/80 dark:bg-rose-500/15 dark:text-rose-200 dark:border-rose-400/30", iconClass: "text-rose-500" },
       { value: "deepcall", label: "DeepCall", icon: PhoneCall, activeClass: "bg-orange-100 text-orange-800 border-orange-200/80 dark:bg-orange-500/15 dark:text-orange-200 dark:border-orange-400/30", iconClass: "text-orange-500" },
       { value: "visitor-reports", label: "Visitor Reports", icon: Eye, activeClass: "bg-violet-100 text-violet-800 border-violet-200/80 dark:bg-violet-500/15 dark:text-violet-200 dark:border-violet-400/30", iconClass: "text-violet-500" },
@@ -3548,6 +3557,7 @@ export default function AdminPanelPage() {
       "subvendor",
       "customers",
       "customer-journey",
+      "demap",
       "dealers",
       "hr",
       "catalog",
@@ -3569,6 +3579,7 @@ export default function AdminPanelPage() {
       reportTabFromUrl === "deepcall" ||
       reportTabFromUrl === "visitor-reports" ||
       reportTabFromUrl === "banking" ||
+      reportTabFromUrl === "demap" ||
       accessKeyForAdminPanelTab(reportTabFromUrl)
     ) {
       setActiveTab(reportTabFromUrl)
@@ -11439,6 +11450,13 @@ export default function AdminPanelPage() {
                   mobile: getDealerMobile(dealerId, quotation),
                 }
               }}
+            />
+          </TabsContent>
+
+          <TabsContent value="demap" className="space-y-4">
+            <AdminDemapPanel
+              quotations={quotations}
+              dealerIds={(dealers as Dealer[]).map((item) => item.id).filter(Boolean)}
             />
           </TabsContent>
 
