@@ -5472,3 +5472,79 @@ inventorybackend is already patched — **redeploy** if live still rejects HDGI 
 3. Each `visit:updated` alert is stored as its own `user_notifications` row for the dealer and each assignee. `GET /api/notifications` returns up to 50 rows, newest first, with `type` `visit`, and optional `?type=`. `PATCH /api/notifications/:id/read` and `PATCH /api/notifications/read-all` mark them read. Calling notifications stay on `GET /api/dealers/me/calling-queue/notifications` as separate new-lead and follow-up rows.
 
 **Accept:** Upload meter and geotag photos, then complete the visit. Two visit assignments create two notification rows. `GET /api/notifications` returns both.
+
+## 115. Meta Lead Ads incremental lead refresh (**§DT**) — Dec 20 2026
+
+**Frontend (shipped):** Meta Lead Ads keeps the current table while it checks for new leads. The poll sends the last `revision` and `checkedAt`. An unchanged response leaves the rows in place. A delta response adds only the new or changed leads.
+
+**Backend (must):**
+
+1. `GET /api/meta/lead-forms/:formId/leads` still accepts `page` and `limit` and returns `leads` plus `pagination`. Every response also includes `revision`, `checkedAt`, `unchanged`, and `delta`.
+2. When `revision` matches the current form fingerprint, return `unchanged: true`, `delta: false`, the same `revision`, and `leads: []`. The fingerprint covers stored lead count and timestamps plus calling assignment changes.
+3. When `since` is sent with `page=1` and the revision changed, return `delta: true` and only leads whose stored row or calling assignment changed after `since`. `pagination.total` stays the full form count. If more than 100 leads changed, return the normal page with `delta: false`.
+4. Sync and webhook upsert leave an existing lead untouched when the mapped fields are the same, and the sync result includes `unchanged`.
+
+**Accept:** A second `GET` with the same `revision` returns `unchanged: true` and no lead rows. After one new stored lead, the same `revision` plus `since` returns that lead with `delta: true`. A repeat sync of identical leads reports `unchanged` and does not bump `updatedAt`.
+
+## 116. DeepCall calling reports and follow-up (**§DU**) — Dec 21 2026
+
+**Frontend (shipped):** Admin Calling Reports shows a DeepCall panel with customer name, DeepCall label, and follow-up. Source filter includes DeepCall, Reference, and Whats app ads. Matching calling-action rows use the DeepCall name, and follow-up rows keep the follow-up badge and time.
+
+**Backend (must):**
+
+1. `GET /api/deepcall/reports` returns `customerName`, `leadSource`, `nextFollowUpAt`, and `followUpStage` by matching the report mobile to a calling lead. When the lead has no stored source, `leadSource` is `deepcall`.
+2. `followUp=true` returns only DeepCall reports whose matched calling lead has a current `nextFollowUpAt`. `pagination.total` is that follow-up count.
+3. `GET /api/admin/calling-actions` and `GET /api/hr/calling-actions` accept `source=deepcall`, `source=reference`, and `source=whatsapp_ads`. A calling-data row whose mobile is on a DeepCall report returns `leadSource: "deepcall"`. Social Media, Reference, and Whats app ads keep their own source.
+4. `source=normal` returns Calling data only. DeepCall, Reference, Whats app ads, and Social Media are left out. Summary counts follow the same `source` filter.
+
+**Accept:** `GET /api/admin/calling-actions?source=deepcall&limit=5` returns rows with `leadSource: "deepcall"`. `GET /api/deepcall/reports?followUp=true` returns follow-up rows with the customer name and `nextFollowUpAt`.
+
+## 117. DeepCall login, call totals, and dealer assignment (**§DV**) — Dec 21 2026
+
+**Frontend (shipped):** Calling Reports DeepCall panel shows the logged-in DeepCall user id, the total calls, and each DeepCall agent id with the assigned dealer.
+
+**Backend (must):**
+
+1. Log in to DeepCall with the server-side user id and password. Do not return the password, session id, or token.
+2. `GET /api/deepcall/account` returns `loggedIn`, `userId`, `totalCalls`, and `agents[]` with `agentId`, `name`, `dealerId`, `dealerName`, and `totalCalls`.
+3. Match each DeepCall agent id to a dealer by mobile, then by first name. `PUT /api/deepcall/agents/:agentId/dealer` saves a manual dealer assignment.
+4. `totalCalls` is the DeepCall call-report count for the requested dates. This account's broadcast call log is stored on the business id, and DeepCall ignores an agent-id filter on that count. Each agent row still returns the dealer assigned to that agent id.
+
+**Accept:** `GET /api/deepcall/account` returns the DeepCall user id, a total call count, and agent ids assigned to dealers.
+
+## 118. DeepCall calls on dealer Calling Data (**§DW**) — Dec 21 2026
+
+**Frontend (shipped):** Dealer Calling Data analytics show a DeepCall count beside Social and Normal. DeepCall stays in the source filter, and a DeepCall current lead shows Lead source DeepCall. Assigned DeepCall customers waiting behind the current lead are listed on the New customer tab.
+
+**Backend (must):**
+
+1. A stored DeepCall report with a `masterAgent` and a customer mobile is added to Calling Data for the dealer mapped to that DeepCall agent id.
+2. A mobile with no calling lead is created with `leadSource: "deepcall"` and assigned to that dealer.
+3. A lead already completed, or open with another dealer, stays with its current assignment. An unassigned lead is assigned to the mapped dealer.
+4. The same import runs when a new DeepCall webhook report is stored.
+
+**Accept:** After an answered DeepCall report whose `masterAgent` is mapped to a dealer, that dealer's calling queue includes the customer with `leadSource: "deepcall"`.
+
+## 119. DeepCall menu and dealer mobiles (**§DX**) — Dec 21 2026
+
+**Frontend (shipped):** Admin has a DeepCall menu separate from Calling Reports. That tab has dealer tabs for Harshita `9251005606`, Sanju `7014814733`, and Himani `9672120012`. A DeepCall follow-up stays in the follow-up list and shows source DeepCall.
+
+**Backend (must):**
+1. Map each DeepCall agent to the dealer whose mobile matches that agent.
+2. A report with no `masterAgent` still belongs to a dealer when the agent mobile matches that dealer, or when exactly one mapped agent is on the call.
+3. `GET /api/deepcall/reports?dealerId=` returns that dealer's DeepCall reports.
+
+**Accept:** Opening DeepCall and choosing Harshita, Sanju, or Himani shows only that dealer's DeepCall calls.
+
+## 120. Dealer Calling Data DeepCall tab (**§DY**) — Dec 21 2026
+
+**Frontend (shipped):** Dealer Calling Data has a **DeepCall** tab beside **Not Connected**. New DeepCall customers assigned to that dealer are listed there. A DeepCall follow-up stays on Follow-up today and Follow-up list, labeled DeepCall.
+
+**Backend (must):**
+
+1. `GET /api/dealers/me/calling-queue/next` and `GET /api/dealers/me/calling-queue/current` return `deepcallLeads` (alias `deepcall_leads`) and `deepcallCount` (alias `deepcall_count`).
+2. `deepcallLeads` is every open assignment for that dealer with `leadSource: "deepcall"` and no follow-up. Each row includes `id`, `name`, `mobile`, `status`, and `leadSource: "deepcall"`.
+3. A DeepCall customer with `nextFollowUpAt`, status `rescheduled`, or action `follow_up` stays in `scheduledLeads` with `leadSource: "deepcall"`. That row is left out of `deepcallLeads`.
+4. Queue order is in-progress, then Social Media, then normal Calling Data, then DeepCall. While a Social Media or normal lead is open, `currentLead` stays on that lead.
+
+**Accept:** Harshita's calling queue returns `deepcallCount` 30 and 30 `deepcallLeads` with `leadSource: "deepcall"`. A DeepCall follow-up appears in `scheduledLeads` with `leadSource: "deepcall"`.

@@ -1283,7 +1283,7 @@ export const api = {
         limit?: number
         dealerId?: string
         search?: string
-        source?: "all" | "social" | "normal"
+        source?: "all" | "social" | "normal" | "deepcall" | "reference" | "whatsapp_ads"
         connection?: "all" | "connected" | "not_connected"
         startDate?: string
         endDate?: string
@@ -3950,7 +3950,7 @@ export const api = {
         limit?: number
         dealerId?: string
         search?: string
-        source?: "all" | "social" | "normal"
+        source?: "all" | "social" | "normal" | "deepcall" | "reference" | "whatsapp_ads"
         connection?: "all" | "connected" | "not_connected"
         startDate?: string
         endDate?: string
@@ -4569,11 +4569,16 @@ export const api = {
     getLeadForms: async () => {
       return apiRequest("/meta/lead-forms")
     },
-    getFormLeads: async (formId: string, params?: { page?: number; limit?: number }) => {
+    getFormLeads: async (
+      formId: string,
+      params?: { page?: number; limit?: number; revision?: string | null; since?: string | null },
+    ) => {
       const safeFormId = encodeURIComponent(String(formId || "").trim())
       const queryParams = new URLSearchParams()
       queryParams.set("page", String(params?.page ?? 1))
       queryParams.set("limit", String(params?.limit ?? 20))
+      if (params?.revision) queryParams.set("revision", params.revision)
+      if (params?.since) queryParams.set("since", params.since)
       return apiRequest(`/meta/lead-forms/${safeFormId}/leads?${queryParams.toString()}`)
     },
     syncLeads: async () => {
@@ -4617,7 +4622,7 @@ export const api = {
         limit?: number
         dealerId?: string
         search?: string
-        source?: "all" | "social" | "normal"
+        source?: "all" | "social" | "normal" | "deepcall" | "reference" | "whatsapp_ads"
         connection?: "all" | "connected" | "not_connected"
         startDate?: string
         endDate?: string
@@ -4676,7 +4681,7 @@ export const api = {
         toDate?: string
         range?: "daily" | "weekly" | "monthly" | "last_month" | "all" | "custom"
         dealerId?: string
-        source?: "all" | "social" | "normal"
+        source?: "all" | "social" | "normal" | "deepcall" | "reference" | "whatsapp_ads"
       }): Promise<{ totalCalls: number; connected: number; notConnected: number } | null> => {
         const queryParams = new URLSearchParams()
         if (params) {
@@ -5923,6 +5928,50 @@ export const api = {
     getProducts: async () => {
       return apiRequest("/config/products", {
         requiresAuth: true,
+      })
+    },
+  },
+
+  deepcall: {
+    getReports: async (params?: {
+      from?: string
+      to?: string
+      page?: number
+      limit?: number
+      cNumber?: string
+      followUp?: boolean
+      dealerId?: string
+      masterAgent?: number
+    }) => {
+      const queryParams = new URLSearchParams()
+      if (params?.from) queryParams.set("from", params.from)
+      if (params?.to) queryParams.set("to", params.to)
+      queryParams.set("page", String(params?.page ?? 1))
+      queryParams.set("limit", String(params?.limit ?? 50))
+      if (params?.cNumber) queryParams.set("cNumber", params.cNumber)
+      if (params?.followUp) queryParams.set("followUp", "true")
+      if (params?.dealerId) queryParams.set("dealerId", params.dealerId)
+      if (params?.masterAgent) queryParams.set("masterAgent", String(params.masterAgent))
+      return apiRequest(`/deepcall/reports?${queryParams.toString()}`)
+    },
+    getReportsSummary: async (params?: { from?: string; to?: string }) => {
+      const queryParams = new URLSearchParams()
+      if (params?.from) queryParams.set("from", params.from)
+      if (params?.to) queryParams.set("to", params.to)
+      const query = queryParams.toString()
+      return apiRequest(`/deepcall/reports/summary${query ? `?${query}` : ""}`)
+    },
+    getAccount: async (params?: { from?: string; to?: string }) => {
+      const queryParams = new URLSearchParams()
+      if (params?.from) queryParams.set("from", params.from)
+      if (params?.to) queryParams.set("to", params.to)
+      const query = queryParams.toString()
+      return apiRequest(`/deepcall/account${query ? `?${query}` : ""}`)
+    },
+    assignAgentDealer: async (agentId: number, dealerId: string | null) => {
+      return apiRequest(`/deepcall/agents/${agentId}/dealer`, {
+        method: "PUT",
+        body: { dealerId },
       })
     },
   },

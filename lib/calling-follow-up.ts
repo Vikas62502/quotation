@@ -46,7 +46,25 @@ export function customLeadSourceLabel(value?: string | null) {
   const key = String(value || "")
     .trim()
     .toLowerCase()
+    .replace(/[\s-]+/g, "_")
   return CUSTOM_LEAD_SOURCE_OPTIONS.find((row) => row.value === key)?.label || ""
+}
+
+export function callingLeadSourceKey(lead: FollowUpLeadLike | null | undefined) {
+  const source = String(lead?.leadSource || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_")
+  if (source === "deepcall" || source === "reference" || source === "whatsapp_ads") return source
+  if (isSocialFollowUpLead(lead) || source === "social_media" || source === "social") return "social_media"
+  return "calling_data"
+}
+
+export function callingLeadSourceLabel(lead: FollowUpLeadLike | null | undefined) {
+  const key = callingLeadSourceKey(lead)
+  if (key === "social_media") return "Social Media"
+  if (key === "calling_data") return "Calling data"
+  return customLeadSourceLabel(key) || "Calling data"
 }
 
 export function isSocialFollowUpLead(lead: FollowUpLeadLike | null | undefined) {

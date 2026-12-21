@@ -8208,3 +8208,83 @@ Dealers schedule a site visit with or without a quotation. The assigned visitor 
 
 ---
 
+## §DT — Meta Lead Ads incremental lead refresh — Dec 20 2026
+
+**Status: frontend shipped** — HANDOFF **§115**
+
+| # | Deliverable |
+|---|-------------|
+| **A** | `GET /api/meta/lead-forms/:formId/leads` returns `revision`, `checkedAt`, `unchanged`, and `delta` with the existing `leads` and `pagination` |
+| **B** | The same `revision` returns `unchanged: true` and `leads: []` so the table is not replaced |
+| **C** | `since` on page 1 returns only new or changed leads with `delta: true`. A repeat sync leaves identical leads unchanged |
+
+**Accept:** An unchanged poll returns no lead rows. A newly stored lead comes back on the delta request. Identical sync data does not rewrite the stored lead.
+
+---
+
+## §DU — DeepCall calling reports and follow-up — Dec 21 2026
+
+**Status: frontend shipped** — HANDOFF **§116**
+
+| # | Deliverable |
+|---|-------------|
+| **A** | `GET /api/deepcall/reports` returns customer name, `leadSource`, `nextFollowUpAt`, and `followUpStage` |
+| **B** | `followUp=true` returns DeepCall reports that have a calling follow-up, and `pagination.total` is that count |
+| **C** | Calling actions accept `source=deepcall`, `reference`, and `whatsapp_ads`. Matched DeepCall mobiles return `leadSource: "deepcall"`. `source=normal` stays Calling data only |
+
+**Accept:** DeepCall calling-action rows come back with `leadSource: "deepcall"`, and a DeepCall follow-up report includes the customer name and follow-up time.
+
+---
+
+## §DV — DeepCall login, call totals, and dealer assignment — Dec 21 2026
+
+**Status: frontend shipped** — HANDOFF **§117**
+
+| # | Deliverable |
+|---|-------------|
+| **A** | Server logs in to DeepCall with the configured user id and password |
+| **B** | `GET /api/deepcall/account` returns the DeepCall call-report total and each agent id with its dealer |
+| **C** | Agent ids match dealers by mobile, then first name. Manual assignment is saved |
+
+**Accept:** The account response includes the DeepCall user id, total calls, and dealer names for the matched agent ids.
+
+---
+
+## §DW — DeepCall calls on dealer Calling Data — Dec 21 2026
+
+**Status: frontend shipped** — HANDOFF **§118**
+
+| # | Deliverable |
+|---|-------------|
+| **A** | An answered DeepCall report with a mapped agent id is assigned to that dealer in Calling Data |
+| **B** | The new calling lead uses `leadSource: "deepcall"` |
+| **C** | A completed lead, or a lead open with another dealer, keeps its current assignment |
+
+**Accept:** The mapped dealer's calling queue includes the DeepCall customer with `leadSource: "deepcall"`.
+
+## §DX — DeepCall menu and dealer mobiles — Dec 21 2026
+
+**Status: frontend shipped** — HANDOFF **§119**
+
+| # | Deliverable |
+|---|-------------|
+| **A** | DeepCall agents map to dealers by mobile: Harshita `9251005606`, Sanju `7014814733`, Himani `9672120012` |
+| **B** | `GET /api/deepcall/reports?dealerId=` returns that dealer's reports |
+| **C** | A DeepCall follow-up stays a follow-up and keeps `leadSource: "deepcall"` |
+
+**Accept:** Each of those dealers receives the DeepCall calls for their mobile.
+
+## §DY — Dealer Calling Data DeepCall tab — Dec 21 2026
+
+**Status: frontend shipped** — HANDOFF **§120**
+
+| # | Deliverable |
+|---|-------------|
+| **A** | `GET /api/dealers/me/calling-queue/next` and `/current` return `deepcallLeads` and `deepcallCount` for that dealer's open DeepCall customers |
+| **B** | Each `deepcallLeads` row has `leadSource: "deepcall"` and is a new DeepCall customer |
+| **C** | A DeepCall follow-up stays in `scheduledLeads` with `leadSource: "deepcall"` |
+
+**Accept:** The dealer's DeepCall tab can be filled from `deepcallLeads`, and a DeepCall follow-up still comes back on the follow-up list with source DeepCall.
+
+---
+

@@ -53,6 +53,80 @@ function errorMessage(error: unknown): string {
   return apiErrorToUserMessage(error)
 }
 
+function sameMetaLead(a: MetaLeadAdLead, b: MetaLeadAdLead): boolean {
+  return (
+    a.id === b.id &&
+    a.metaLeadId === b.metaLeadId &&
+    a.fullName === b.fullName &&
+    a.phoneNumber === b.phoneNumber &&
+    a.email === b.email &&
+    a.formName === b.formName &&
+    a.campaignName === b.campaignName &&
+    a.priority === b.priority &&
+    a.assignedDealerId === b.assignedDealerId &&
+    a.assignedDealerName === b.assignedDealerName &&
+    a.createdTime === b.createdTime &&
+    a.updatedAt === b.updatedAt
+  )
+}
+
+function mergeLeadPage(previous: MetaLeadAdLead[], incoming: MetaLeadAdLead[]): MetaLeadAdLead[] {
+  if (previous.length === incoming.length && previous.every((lead, index) => sameMetaLead(lead, incoming[index]))) {
+    return previous
+  }
+  const previousById = new Map(previous.map((lead) => [lead.id, lead]))
+  return incoming.map((lead) => {
+    const existing = previousById.get(lead.id)
+    return existing && sameMetaLead(existing, lead) ? existing : lead
+  })
+}
+
+function leadSortTime(lead: MetaLeadAdLead): number {
+  const value = lead.createdTime || lead.createdAt || lead.updatedAt
+  const time = value ? new Date(value).getTime() : 0
+  return Number.isFinite(time) ? time : 0
+}
+
+function applyLeadDelta(previous: MetaLeadAdLead[], incoming: MetaLeadAdLead[], limit: number): MetaLeadAdLead[] {
+  if (!incoming.length) return previous
+  const incomingById = new Map(incoming.map((lead) => [lead.id, lead]))
+  const previousIds = new Set(previous.map((lead) => lead.id))
+  const added = incoming
+    .filter((lead) => !previousIds.has(lead.id))
+    .sort((left, right) => leadSortTime(right) - leadSortTime(left))
+  const updated = previous.map((lead) => {
+    const next = incomingById.get(lead.id)
+    if (!next || sameMetaLead(lead, next)) return lead
+    return next
+  })
+  const merged = added.length ? [...added, ...updated] : updated
+  const unchanged =
+    merged.length === previous.length && merged.every((lead, index) => lead === previous[index])
+  if (unchanged) return previous
+  return merged.length > limit ? merged.slice(0, limit) : merged
+}
+
+function sameForms(previous: MetaLeadForm[], incoming: MetaLeadForm[]): boolean {
+  return (
+    previous.length === incoming.length &&
+    previous.every(
+      (form, index) =>
+        form.id === incoming[index]?.id &&
+        form.name === incoming[index]?.name &&
+        form.status === incoming[index]?.status,
+    )
+  )
+}
+
+function samePagination(previous: MetaLeadPagination, incoming: MetaLeadPagination): boolean {
+  return (
+    previous.page === incoming.page &&
+    previous.limit === incoming.limit &&
+    previous.total === incoming.total &&
+    previous.totalPages === incoming.totalPages
+  )
+}
+
 function isAdminDealerRow(row: Record<string, unknown>, name: string): boolean {
   const username = String(row.username || "")
     .trim()
@@ -87,6 +161,7 @@ export function MetaLeadAdsPanel() {
   const [search, setSearch] = useState("")
   const [loadingStatus, setLoadingStatus] = useState(true)
   const [loadingLeads, setLoadingLeads] = useState(false)
+  const [refreshingLeads, setRefreshingLeads] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [permissionDenied, setPermissionDenied] = useState(false)
@@ -99,6 +174,9 @@ export function MetaLeadAdsPanel() {
   const [savingAssignment, setSavingAssignment] = useState(false)
   const leadsRequestRef = useRef(0)
   const selectedFormIdRef = useRef(selectedFormId)
+  const loadedLeadsKeyRef = useRef("")
+  const leadsRevisionRef = useRef("")
+  const leadsSinceRef = useRef("")
   selectedFormIdRef.current = selectedFormId
 
   const visibleLeads = useMemo(
@@ -107,41 +185,69 @@ export function MetaLeadAdsPanel() {
   )
 
   const loadLeads = useCallback(
-    async (formId: string, nextPage: number, nextLimit: number) => {
+    async (formId: string, nextPage: number, nextLimit: number, options?: { silent?: boolean }) => {
       if (!formId) {
         setLeads([])
+        loadedLeadsKeyRef.current = ""
+        leadsRevisionRef.current = ""
+        leadsSinceRef.current = ""
         return
       }
+      const leadsKey = `${formId}:${nextPage}:${nextLimit}`
+      const silent = Boolean(options?.silent) && loadedLeadsKeyRef.current === leadsKey
       const requestId = ++leadsRequestRef.current
-      setLoadingLeads(true)
+      if (silent) setRefreshingLeads(true)
+      else setLoadingLeads(true)
       try {
-        const response = await api.metaLeadAds.getFormLeads(formId, { page: nextPage, limit: nextLimit })
+        const response = await api.metaLeadAds.getFormLeads(formId, {
+          page: nextPage,
+          limit: nextLimit,
+          revision: silent ? leadsRevisionRef.current || undefined : undefined,
+          since: silent && nextPage === 1 ? leadsSinceRef.current || undefined : undefined,
+        })
         if (requestId !== leadsRequestRef.current) return
         const parsed = parseMetaLeadFormLeadsResponse(response)
-        setLeads(parsed.leads)
-        setPagination(parsed.pagination)
+        if (parsed.revision) leadsRevisionRef.current = parsed.revision
+        if (parsed.checkedAt) leadsSinceRef.current = parsed.checkedAt
+        if (!(silent && parsed.unchanged)) {
+          setLeads((previous) => {
+            if (!silent) return parsed.leads
+            if (parsed.delta) return applyLeadDelta(previous, parsed.leads, nextLimit)
+            return mergeLeadPage(previous, parsed.leads)
+          })
+        }
+        setPagination((previous) => (samePagination(previous, parsed.pagination) ? previous : parsed.pagination))
+        loadedLeadsKeyRef.current = leadsKey
         setError(null)
         setPermissionDenied(false)
       } catch (err) {
         if (requestId !== leadsRequestRef.current) return
-        setLeads([])
+        if (!silent) {
+          setLeads([])
+          loadedLeadsKeyRef.current = ""
+          leadsRevisionRef.current = ""
+          leadsSinceRef.current = ""
+        }
         if (isMetaLeadPermissionError(err)) {
           setPermissionDenied(true)
           setError(null)
-        } else {
+        } else if (!silent) {
           setError(errorMessage(err))
         }
       } finally {
-        if (requestId === leadsRequestRef.current) setLoadingLeads(false)
+        if (requestId === leadsRequestRef.current) {
+          setLoadingLeads(false)
+          setRefreshingLeads(false)
+        }
       }
     },
     [],
   )
 
   const loadOverview = useCallback(
-    async (preferredFormId?: string) => {
-      setLoadingStatus(true)
-      setError(null)
+    async (preferredFormId?: string, quiet = false) => {
+      if (!quiet) setLoadingStatus(true)
+      if (!quiet) setError(null)
       try {
         const [authResponse, formsResponse] = await Promise.all([
           api.metaLeadAds.getPageAuth(),
@@ -149,27 +255,38 @@ export function MetaLeadAdsPanel() {
         ])
         const nextAuth = parseMetaLeadPageAuthResponse(authResponse)
         const nextForms = parseMetaLeadFormsResponse(formsResponse).forms
-        setPageAuth(nextAuth)
-        setForms(nextForms)
+        setPageAuth((previous) =>
+          previous &&
+          previous.configured === nextAuth.configured &&
+          previous.authenticated === nextAuth.authenticated &&
+          previous.pageName === nextAuth.pageName &&
+          previous.pageId === nextAuth.pageId &&
+          previous.reason === nextAuth.reason
+            ? previous
+            : nextAuth,
+        )
+        setForms((previous) => (sameForms(previous, nextForms) ? previous : nextForms))
         setPermissionDenied(false)
         const preferred = preferredFormId && nextForms.some((form) => form.id === preferredFormId)
           ? preferredFormId
           : nextForms[0]?.id || ""
-        setSelectedFormId(preferred)
+        setSelectedFormId((current) => (current === preferred ? current : preferred))
         return preferred
       } catch (err) {
-        setPageAuth(null)
-        setForms([])
-        setSelectedFormId("")
-        setLeads([])
+        if (!quiet) {
+          setPageAuth(null)
+          setForms([])
+          setSelectedFormId("")
+          setLeads([])
+        }
         if (isMetaLeadPermissionError(err)) {
           setPermissionDenied(true)
-        } else {
+        } else if (!quiet) {
           setError(errorMessage(err))
         }
-        return ""
+        return quiet ? preferredFormId || "" : ""
       } finally {
-        setLoadingStatus(false)
+        if (!quiet) setLoadingStatus(false)
       }
     },
     [],
@@ -264,8 +381,9 @@ export function MetaLeadAdsPanel() {
   useEffect(() => {
     if (!authReady || !isAuthenticated || !allowed) return
     const timer = window.setInterval(() => {
+      void loadOverview(selectedFormIdRef.current, true)
       const formId = selectedFormIdRef.current
-      if (formId) void loadLeads(formId, page, limit)
+      if (formId) void loadLeads(formId, page, limit, { silent: true })
     }, 30_000)
     return () => window.clearInterval(timer)
   }, [authReady, isAuthenticated, allowed, loadOverview, loadLeads, page, limit])
@@ -273,6 +391,10 @@ export function MetaLeadAdsPanel() {
   const handleSelectForm = (formId: string) => {
     setSearch("")
     setPage(1)
+    setLeads([])
+    loadedLeadsKeyRef.current = ""
+    leadsRevisionRef.current = ""
+    leadsSinceRef.current = ""
     setSelectedFormId(formId)
   }
 
@@ -295,7 +417,7 @@ export function MetaLeadAdsPanel() {
         title: "Dealer pool saved",
         description: `Assigned ${parsed.assigned} lead(s) at random to available dealers. ${parsed.unassigned} waiting.`,
       })
-      await loadLeads(selectedFormId, page, limit)
+      await loadLeads(selectedFormId, page, limit, { silent: true })
     } catch (err) {
       toast({
         title: "Assign failed",
@@ -318,10 +440,9 @@ export function MetaLeadAdsPanel() {
         title: "Meta leads synced",
         description: `Fetched ${result.fetched}, inserted ${result.inserted}, updated ${result.updated}, failed ${result.failed}.`,
       })
-      const nextFormId = await loadOverview(selectedFormIdRef.current)
+      const nextFormId = await loadOverview(selectedFormIdRef.current, true)
       if (nextFormId) {
-        setPage(1)
-        await loadLeads(nextFormId, 1, limit)
+        await loadLeads(nextFormId, page, limit, { silent: true })
       }
     } catch (err) {
       if (isMetaLeadPermissionError(err)) {
@@ -521,12 +642,19 @@ export function MetaLeadAdsPanel() {
                   <p className="rounded-lg border border-dashed border-sky-200 bg-sky-50/30 px-3 py-6 text-center text-xs text-muted-foreground">
                     Select a lead form to view stored leads.
                   </p>
-                ) : loadingLeads ? (
+                ) : loadingLeads && leads.length === 0 ? (
                   <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
                     <Loader2 className="size-4 animate-spin" />
                     Loading stored leads…
                   </div>
                 ) : (
+                  <>
+                  {refreshingLeads ? (
+                    <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                      <Loader2 className="size-3.5 animate-spin" />
+                      Checking for new leads…
+                    </div>
+                  ) : null}
                   <MetaLeadTable
                     leads={visibleLeads}
                     emptyMessage={
@@ -536,6 +664,7 @@ export function MetaLeadAdsPanel() {
                     }
                     onViewDetails={setDetailLead}
                   />
+                  </>
                 )}
 
                 {selectedFormId ? (

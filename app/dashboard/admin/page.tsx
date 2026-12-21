@@ -350,6 +350,8 @@ import {
   normalizeSocialLeadsResponse,
 } from "@/lib/google-sheets-social-leads"
 import { filterActiveDealers } from "@/lib/active-dealers"
+import { callingLeadSourceKey, callingLeadSourceLabel } from "@/lib/calling-follow-up"
+import { DeepcallReportsPanel } from "@/components/deepcall/deepcall-reports-panel"
 import { AdminVisitDetailsDialog } from "@/components/admin-visit-details-dialog"
 import { loadAdminVisitorReportRows, loadAdminVisitRowsForOverview } from "@/lib/load-admin-visitor-reports"
 import { fetchAllPaginatedQuotationListPages } from "@/lib/fetch-paginated-quotation-list"
@@ -924,6 +926,7 @@ const ADMIN_SIDEBAR_GROUPS: { label: string; items: AdminSidebarItem[] }[] = [
       { value: "overview", label: "Overview", icon: LayoutDashboard, activeClass: "bg-orange-100 text-orange-800 border-orange-200/80 dark:bg-orange-500/15 dark:text-orange-200 dark:border-orange-400/30", iconClass: "text-orange-500" },
       { value: "customer-journey", label: "Customer Journey", icon: Route, activeClass: "bg-teal-100 text-teal-800 border-teal-200/80 dark:bg-teal-500/15 dark:text-teal-200 dark:border-teal-400/30", iconClass: "text-teal-500" },
       { value: "calling-reports", label: "Calling Reports", icon: Phone, activeClass: "bg-rose-100 text-rose-800 border-rose-200/80 dark:bg-rose-500/15 dark:text-rose-200 dark:border-rose-400/30", iconClass: "text-rose-500" },
+      { value: "deepcall", label: "DeepCall", icon: PhoneCall, activeClass: "bg-orange-100 text-orange-800 border-orange-200/80 dark:bg-orange-500/15 dark:text-orange-200 dark:border-orange-400/30", iconClass: "text-orange-500" },
       { value: "visitor-reports", label: "Visitor Reports", icon: Eye, activeClass: "bg-violet-100 text-violet-800 border-violet-200/80 dark:bg-violet-500/15 dark:text-violet-200 dark:border-violet-400/30", iconClass: "text-violet-500" },
     ],
   },
@@ -1282,6 +1285,7 @@ type CallingActionRecord = {
   customerNote?: string
   quotationId?: string
   fromApprovedQuotation?: boolean
+  leadSource?: string
 }
 
 function mergeJourneyCallingActionRecords(
@@ -1311,14 +1315,22 @@ function mergeJourneyCallingActionRecords(
   return [...byId.values()]
 }
 
-type CallingReportSourceFilter = "all" | "social" | "normal"
+type CallingReportSourceFilter = "all" | "social" | "normal" | "deepcall" | "reference" | "whatsapp_ads"
 
 function callingReportSourceLabel(item: CallingActionRecord) {
-  return isSocialMediaCallingLead(item) ? "Social Media" : "Calling data"
+  return callingLeadSourceLabel(item)
 }
 
-function callingReportSourceHint(socialCount: number, normalCount: number) {
-  return `Social ${socialCount} · Normal ${normalCount}`
+function callingReportMatchesSource(item: CallingActionRecord, filter: CallingReportSourceFilter) {
+  if (filter === "all") return true
+  const key = callingLeadSourceKey(item)
+  if (filter === "social") return key === "social_media"
+  if (filter === "normal") return key === "calling_data"
+  return key === filter
+}
+
+function callingReportSourceHint(socialCount: number, normalCount: number, deepcallCount = 0) {
+  return `Social ${socialCount} · DeepCall ${deepcallCount} · Normal ${normalCount}`
 }
 
 type CallingReportSocialLookup = {
@@ -2063,6 +2075,7 @@ function limitedAdminAccessView(
     return { key: "metering", title: "Metering" }
   }
   if (tab === "visitor-reports") return { key: "visitor_reports", title: "Visitor Reports" }
+  if (tab === "deepcall") return { key: "calling_reports", title: "DeepCall" }
   if (tab === "banking") return { key: "banking", title: "Banking" }
   if (tab === "hr") return { key: "hr", title: "HR" }
   const sectionKey = accessKeyForAdminPanelTab(tab)
@@ -2879,6 +2892,7 @@ export default function AdminPanelPage() {
       lead_status: String(item?.lead_status || lead?.lead_status || "").trim() || undefined,
       externalId: String(item?.externalId || item?.external_id || lead?.externalId || lead?.external_id || "").trim() || undefined,
       customerNote: String(item?.customerNote || lead?.customerNote || "").trim() || undefined,
+      leadSource: String(item?.leadSource || item?.lead_source || lead?.leadSource || lead?.lead_source || "").trim() || undefined,
     }
   }
 
@@ -2894,7 +2908,7 @@ export default function AdminPanelPage() {
         limit: number
         range?: "daily" | "weekly" | "monthly" | "last_month" | "all" | "custom"
         dealerId?: string
-        source?: "all" | "social" | "normal"
+        source?: "all" | "social" | "normal" | "deepcall" | "reference" | "whatsapp_ads"
         connection?: "all" | "connected" | "not_connected"
         startDate?: string
         endDate?: string
@@ -3552,6 +3566,7 @@ export default function AdminPanelPage() {
     }
     if (
       reportTabFromUrl === "calling-reports" ||
+      reportTabFromUrl === "deepcall" ||
       reportTabFromUrl === "visitor-reports" ||
       reportTabFromUrl === "banking" ||
       accessKeyForAdminPanelTab(reportTabFromUrl)
@@ -3569,7 +3584,7 @@ export default function AdminPanelPage() {
   useEffect(() => {
     if (!reportsOnlyAccess) return
     const allowed: string[] = []
-    if (access.includes("calling_reports")) allowed.push("calling-reports")
+    if (access.includes("calling_reports")) allowed.push("calling-reports", "deepcall")
     if (access.includes("visitor_reports")) allowed.push("visitor-reports")
     if (access.includes("banking")) allowed.push("banking")
     if (access.includes("installation") || access.includes("metering") || role === "installer" || role === "metering") {
@@ -7040,15 +7055,24 @@ export default function AdminPanelPage() {
   )
   const callingReportSourceSplit = (() => {
     const socialItems = filteredCallingActions.filter((item) => isSocialMediaCallingLead(item))
-    const normalItems = filteredCallingActions.filter((item) => !isSocialMediaCallingLead(item))
+    const deepcallItems = filteredCallingActions.filter(
+      (item) => !isSocialMediaCallingLead(item) && callingLeadSourceKey(item) === "deepcall",
+    )
+    const normalItems = filteredCallingActions.filter(
+      (item) => !isSocialMediaCallingLead(item) && callingLeadSourceKey(item) !== "deepcall",
+    )
     const socialConnected = socialItems.filter((item) => classifyCallingConnection(item) === "connected")
+    const deepcallConnected = deepcallItems.filter((item) => classifyCallingConnection(item) === "connected")
     const normalConnected = normalItems.filter((item) => classifyCallingConnection(item) === "connected")
     return {
       socialTotal: socialItems.length,
+      deepcallTotal: deepcallItems.length,
       normalTotal: normalItems.length,
       socialConnection: buildCallingConnectionSummary(socialItems),
+      deepcallConnection: buildCallingConnectionSummary(deepcallItems),
       normalConnection: buildCallingConnectionSummary(normalItems),
       socialOutcome: buildCallingActionSummary(socialConnected),
+      deepcallOutcome: buildCallingActionSummary(deepcallConnected),
       normalOutcome: buildCallingActionSummary(normalConnected),
     }
   })()
@@ -7105,10 +7129,7 @@ export default function AdminPanelPage() {
     if (callingConnectionFilter !== "all" && classifyCallingConnection(item) !== callingConnectionFilter) {
       return false
     }
-    if (callingSourceFilter !== "all") {
-      const social = isSocialMediaCallingLead(item)
-      if (callingSourceFilter === "social" ? !social : social) return false
-    }
+    if (!callingReportMatchesSource(item, callingSourceFilter)) return false
     const term = callingReportSearch.trim().toLowerCase()
     if (!term) return true
     const digits = term.replace(/\D/g, "")
@@ -11546,6 +11567,9 @@ export default function AdminPanelPage() {
                         <SelectContent>
                           <SelectItem value="all">All sources</SelectItem>
                           <SelectItem value="social">Social Media</SelectItem>
+                          <SelectItem value="deepcall">DeepCall</SelectItem>
+                          <SelectItem value="reference">Reference</SelectItem>
+                          <SelectItem value="whatsapp_ads">Whats app ads</SelectItem>
                           <SelectItem value="normal">Calling data</SelectItem>
                         </SelectContent>
                       </Select>
@@ -11608,7 +11632,7 @@ export default function AdminPanelPage() {
                       {
                         label: "Total calls",
                         value: filteredCallingActions.length,
-                        hint: callingReportSourceHint(callingReportSourceSplit.socialTotal, callingReportSourceSplit.normalTotal),
+                        hint: callingReportSourceHint(callingReportSourceSplit.socialTotal, callingReportSourceSplit.normalTotal, callingReportSourceSplit.deepcallTotal),
                         Icon: Phone,
                         box: "border-rose-200/80 from-white to-rose-50/80 dark:border-white/10 dark:bg-[#161616] dark:bg-none dark:from-transparent dark:to-transparent",
                         disc: "from-rose-400 to-rose-600 shadow-rose-300/50 dark:shadow-none",
@@ -11619,6 +11643,7 @@ export default function AdminPanelPage() {
                         hint: callingReportSourceHint(
                           callingReportSourceSplit.socialConnection.connected,
                           callingReportSourceSplit.normalConnection.connected,
+                          callingReportSourceSplit.deepcallConnection.connected,
                         ),
                         Icon: PhoneCall,
                         box: "border-emerald-200/80 from-white to-emerald-50/80 dark:border-white/10 dark:bg-[#161616] dark:bg-none dark:from-transparent dark:to-transparent",
@@ -11630,6 +11655,7 @@ export default function AdminPanelPage() {
                         hint: callingReportSourceHint(
                           callingReportSourceSplit.socialConnection.notConnected,
                           callingReportSourceSplit.normalConnection.notConnected,
+                          callingReportSourceSplit.deepcallConnection.notConnected,
                         ),
                         Icon: PhoneOff,
                         box: "border-slate-200 from-white to-slate-50 dark:border-white/10 dark:bg-[#161616] dark:bg-none dark:from-transparent dark:to-transparent",
@@ -11641,6 +11667,7 @@ export default function AdminPanelPage() {
                         hint: callingReportSourceHint(
                           callingReportSourceSplit.socialOutcome.interested,
                           callingReportSourceSplit.normalOutcome.interested,
+                          callingReportSourceSplit.deepcallOutcome.interested,
                         ),
                         Icon: ThumbsUp,
                         box: "border-teal-200/80 from-white to-teal-50/80 dark:border-white/10 dark:bg-[#161616] dark:bg-none dark:from-transparent dark:to-transparent",
@@ -11652,6 +11679,7 @@ export default function AdminPanelPage() {
                         hint: callingReportSourceHint(
                           callingReportSourceSplit.socialOutcome.followUp,
                           callingReportSourceSplit.normalOutcome.followUp,
+                          callingReportSourceSplit.deepcallOutcome.followUp,
                         ),
                         Icon: CalendarClock,
                         box: "border-sky-200/80 from-white to-sky-50/80 dark:border-white/10 dark:bg-[#161616] dark:bg-none dark:from-transparent dark:to-transparent",
@@ -11663,6 +11691,7 @@ export default function AdminPanelPage() {
                         hint: callingReportSourceHint(
                           callingReportSourceSplit.socialOutcome.notInterested,
                           callingReportSourceSplit.normalOutcome.notInterested,
+                          callingReportSourceSplit.deepcallOutcome.notInterested,
                         ),
                         Icon: ThumbsDown,
                         box: "border-orange-200/80 from-white to-orange-50/80 dark:border-white/10 dark:bg-[#161616] dark:bg-none dark:from-transparent dark:to-transparent",
@@ -11714,7 +11743,9 @@ export default function AdminPanelPage() {
                       const parsed = resolveCallingActionFields(item)
                       const connectionKind = classifyCallingConnection(item)
                       const summaryBucket = classifyCallingActionSummaryBucket(item)
-                      const socialLead = isSocialMediaCallingLead(item)
+                      const socialLead = callingLeadSourceKey(item) === "social_media"
+                      const deepcallLead = !socialLead && callingLeadSourceKey(item) === "deepcall"
+                      const sourceLabel = callingReportSourceLabel(item)
                       const when = item.actionAt
                         ? parseCallingActionAt(item.actionAt)?.toLocaleString("en-IN", {
                             day: "2-digit",
@@ -11740,6 +11771,8 @@ export default function AdminPanelPage() {
                             "min-w-0 space-y-1 rounded-xl border border-l-4 bg-gradient-to-r px-3 py-2 shadow-sm transition-all hover:-translate-y-px hover:shadow-md",
                             socialLead
                               ? "border-sky-200 border-l-sky-500 from-sky-50/80 to-white dark:border-white/10 dark:border-l-sky-500 dark:bg-[#161616] dark:bg-none"
+                              : deepcallLead
+                                ? "border-orange-200 border-l-orange-500 from-orange-50/80 to-white dark:border-white/10 dark:border-l-orange-500 dark:bg-[#161616] dark:bg-none"
                               : connectionKind === "connected"
                                 ? "border-emerald-200/80 border-l-emerald-500 from-emerald-50/60 to-white dark:border-white/10 dark:border-l-emerald-500 dark:bg-[#161616] dark:bg-none"
                                 : "border-rose-200/80 border-l-rose-400 from-rose-50/60 to-white dark:border-white/10 dark:border-l-rose-400 dark:bg-[#161616] dark:bg-none",
@@ -11750,13 +11783,18 @@ export default function AdminPanelPage() {
                             {socialLead ? (
                               <Badge variant="outline" className="h-5 shrink-0 gap-0.5 border-sky-200 bg-sky-50 px-1.5 text-[10px] text-sky-900">
                                 <Sparkles className="h-2.5 w-2.5" />
-                                Social
+                                Social Media
                               </Badge>
                             ) : (
                               <Badge variant="outline" className="h-5 shrink-0 border-orange-200 bg-orange-50 px-1.5 text-[10px] text-orange-800">
-                                Calling data
+                                {sourceLabel}
                               </Badge>
                             )}
+                            {item.nextFollowUpAt || item.action === "follow_up" || item.action === "rescheduled" ? (
+                              <Badge variant="outline" className="h-5 shrink-0 border-sky-200 bg-sky-50 px-1.5 text-[10px] text-sky-900">
+                                Follow-up
+                              </Badge>
+                            ) : null}
                             <Badge variant="outline" className={cn("h-5 shrink-0 px-1.5 text-[10px]", getCallingConnectionBadgeClass(connectionKind))}>
                               {CALLING_CONNECTION_LABELS[connectionKind]}
                             </Badge>
@@ -11779,6 +11817,18 @@ export default function AdminPanelPage() {
                             {parsed.status || item.action || "N/A"}
                             {parsed.remark ? <span className="text-muted-foreground dark:text-zinc-400"> · {parsed.remark}</span> : null}
                           </p>
+                          {item.nextFollowUpAt ? (
+                            <p className="text-[11px] text-sky-800 dark:text-sky-200">
+                              Follow-up{" "}
+                              {parseCallingActionAt(item.nextFollowUpAt)?.toLocaleString("en-IN", {
+                                day: "2-digit",
+                                month: "short",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                                hour12: true,
+                              }) || item.nextFollowUpAt}
+                            </p>
+                          ) : null}
                         </div>
                       )
                     })}
@@ -11786,6 +11836,19 @@ export default function AdminPanelPage() {
                 )}
               </CardContent>
             </Card>
+          </TabsContent>
+
+          <TabsContent value="deepcall" className="@container space-y-2.5">
+            <DeepcallReportsPanel
+              active={activeTab === "deepcall"}
+              dealers={dealers
+                .filter((dealer) => dealer.isActive !== false)
+                .map((dealer) => ({
+                  id: dealer.id,
+                  name: `${dealer.firstName || ""} ${dealer.lastName || ""}`.trim() || dealer.id,
+                  mobile: dealer.mobile,
+                }))}
+            />
           </TabsContent>
 
           <TabsContent value="visitor-reports" className="@container space-y-4">

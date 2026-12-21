@@ -118,6 +118,8 @@ import {
   followUpStageLabel,
   isFollowUpToday,
   isSocialFollowUpLead,
+  callingLeadSourceKey,
+  callingLeadSourceLabel,
   resolveFollowUpStage,
   toCachedFollowUp,
   rememberQuotationCallingLeadId,
@@ -213,6 +215,7 @@ type ActionLogItem = {
   leadStatus?: string
   lead_status?: string
   externalId?: string
+  leadSource?: string
   dealerId?: string
   dealerName?: string
   assignedDealerId?: string
@@ -571,15 +574,17 @@ function customLeadSourceLabel(value?: string | null) {
   return CUSTOM_LEAD_SOURCE_OPTIONS.find((row) => row.value === key)?.label || ""
 }
 
-type HistorySourceFilter = "all" | "social" | "normal"
+type HistorySourceFilter = "all" | "social" | "normal" | "deepcall" | "reference" | "whatsapp_ads"
 
 function matchesHistorySourceFilter(
-  item: Parameters<typeof isSocialMediaCallingLead>[0],
+  item: Parameters<typeof callingLeadSourceKey>[0],
   filter: HistorySourceFilter,
 ) {
   if (filter === "all") return true
-  const social = isSocialMediaCallingLead(item)
-  return filter === "social" ? social : !social
+  const key = callingLeadSourceKey(item)
+  if (filter === "social") return key === "social_media"
+  if (filter === "normal") return key === "calling_data"
+  return key === filter
 }
 
 function HistorySourceFilterSelect({
@@ -597,18 +602,21 @@ function HistorySourceFilterSelect({
       <SelectContent>
         <SelectItem value="all">All sources</SelectItem>
         <SelectItem value="social">Social Media</SelectItem>
+        <SelectItem value="deepcall">DeepCall</SelectItem>
+        <SelectItem value="reference">Reference</SelectItem>
+        <SelectItem value="whatsapp_ads">Whats app ads</SelectItem>
         <SelectItem value="normal">Calling data</SelectItem>
       </SelectContent>
     </Select>
   )
 }
 
-function sourceSplitHint(socialCount: number, normalCount: number) {
-  return `Social ${socialCount} · Normal ${normalCount}`
+function sourceSplitHint(socialCount: number, normalCount: number, deepcallCount = 0) {
+  return `Social ${socialCount} · DeepCall ${deepcallCount} · Normal ${normalCount}`
 }
 
-function callingSourceLabel(item: Parameters<typeof isSocialMediaCallingLead>[0]) {
-  return isSocialMediaCallingLead(item) ? "Social Media" : "Calling data"
+function callingSourceLabel(item: Parameters<typeof callingLeadSourceLabel>[0]) {
+  return callingLeadSourceLabel(item)
 }
 
 function formatReportDateTime(value?: string) {
@@ -998,6 +1006,7 @@ function scheduledLeadFromActionLog(item: ActionLogItem): CallingLead | null {
     nextFollowUpAt: item.nextFollowUpAt || item.actionAt,
     callRemark: item.callRemark,
     sourceType: item.sourceType,
+    leadSource: item.leadSource,
     sheetSourceId: item.sheetSourceId,
     uploadFileName: item.uploadFileName,
     platform: item.platform,
@@ -1030,6 +1039,7 @@ function actionLogFromScheduledLead(lead: CallingLead): ActionLogItem {
     campaignName: lead.campaignName,
     sheetLeadStatus: lead.sheetLeadStatus,
     externalId: lead.externalId,
+    leadSource: lead.leadSource,
   }
 }
 
@@ -1186,7 +1196,7 @@ export default function CallingDataPage() {
   const [flowPageSize, setFlowPageSize] = useState(10)
   const [editableLeadDetails, setEditableLeadDetails] = useState<EditableLeadDetails | null>(null)
   const [isEditingLead, setIsEditingLead] = useState(false)
-  const [flowTab, setFlowTab] = useState<"current_lead" | "today" | "scheduled" | "dialled" | "connected" | "not_connected">("current_lead")
+  const [flowTab, setFlowTab] = useState<"current_lead" | "today" | "scheduled" | "dialled" | "connected" | "not_connected" | "deepcall">("current_lead")
   const [analyticsRange, setAnalyticsRange] = useState<
     "daily" | "weekly" | "monthly" | "last_month" | "custom" | "all"
   >("daily")
@@ -1725,6 +1735,7 @@ export default function CallingDataPage() {
       leadStatus: String(entry?.leadStatus || lead?.leadStatus || "").trim() || undefined,
       lead_status: String(entry?.lead_status || lead?.lead_status || "").trim() || undefined,
       externalId: String(entry?.externalId || entry?.external_id || lead?.externalId || lead?.external_id || "").trim() || undefined,
+      leadSource: String(entry?.leadSource || entry?.lead_source || lead?.leadSource || lead?.lead_source || queueLead?.leadSource || "").trim() || undefined,
     }
   }
 
@@ -1809,6 +1820,7 @@ export default function CallingDataPage() {
           campaignName: newer.campaignName || older.campaignName,
           sheetLeadStatus: newer.sheetLeadStatus || older.sheetLeadStatus,
           externalId: newer.externalId || older.externalId,
+          leadSource: newer.leadSource || older.leadSource,
         }
         map.set(existingId, merged)
         for (const fingerprint of fingerprints) fingerprintMap.set(fingerprint, existingId)
@@ -2129,15 +2141,24 @@ export default function CallingDataPage() {
 
   const analyticsSourceSplit = useMemo(() => {
     const socialItems = rangeFilteredActionsForAnalytics.filter((item) => isSocialMediaCallingLead(item))
-    const normalItems = rangeFilteredActionsForAnalytics.filter((item) => !isSocialMediaCallingLead(item))
+    const deepcallItems = rangeFilteredActionsForAnalytics.filter(
+      (item) => !isSocialMediaCallingLead(item) && callingLeadSourceKey(item) === "deepcall",
+    )
+    const normalItems = rangeFilteredActionsForAnalytics.filter(
+      (item) => !isSocialMediaCallingLead(item) && callingLeadSourceKey(item) !== "deepcall",
+    )
     const socialConnected = socialItems.filter((item) => classifyCallingConnection(item) === "connected")
+    const deepcallConnected = deepcallItems.filter((item) => classifyCallingConnection(item) === "connected")
     const normalConnected = normalItems.filter((item) => classifyCallingConnection(item) === "connected")
     return {
       socialTotal: socialItems.length,
+      deepcallTotal: deepcallItems.length,
       normalTotal: normalItems.length,
       socialConnection: buildCallingConnectionSummary(socialItems),
+      deepcallConnection: buildCallingConnectionSummary(deepcallItems),
       normalConnection: buildCallingConnectionSummary(normalItems),
       socialOutcome: buildCallingActionSummary(socialConnected),
+      deepcallOutcome: buildCallingActionSummary(deepcallConnected),
       normalOutcome: buildCallingActionSummary(normalConnected),
     }
   }, [rangeFilteredActionsForAnalytics])
@@ -2244,6 +2265,8 @@ export default function CallingDataPage() {
       ...readArray(response?.queue),
       ...readArray(response?.pendingLeads),
       ...readArray(response?.assignedLeads),
+      ...readArray(response?.deepcallLeads),
+      ...readArray(response?.deepcall_leads),
       ...readArray(response?.currentQueue),
     ]
     const firstNonExcluded = (...candidates: unknown[]) => {
@@ -2582,6 +2605,8 @@ export default function CallingDataPage() {
         "queue",
         "pendingLeads",
         "assignedLeads",
+        "deepcallLeads",
+        "deepcall_leads",
         "currentQueue",
         "scheduledLeads",
         "upcomingFollowUps",
@@ -2623,7 +2648,7 @@ export default function CallingDataPage() {
         push((nextResponse as any)?.currentLead)
         push((nextResponse as any)?.activeLead)
         push((nextResponse as any)?.nextLead)
-        ;["leads", "queue", "pendingLeads", "assignedLeads", "currentQueue"].forEach((key) => {
+        ;["leads", "queue", "pendingLeads", "assignedLeads", "deepcallLeads", "deepcall_leads", "currentQueue"].forEach((key) => {
           push((currentResponse as any)?.[key])
           push((nextResponse as any)?.[key])
           push(mergedResponse[key])
@@ -3008,11 +3033,13 @@ export default function CallingDataPage() {
       })
       .sort((a, b) => {
         // Priority (product): Social Media before raw CSV — after finishing in_progress.
+        // DeepCall new customers stay on the DeepCall tab until social and calling data are done.
         // 1) in_progress (finish started call first)
         // 2) social / Google Sheet (assigned to me)
         // 3) social / Google Sheet (pool / claimable)
         // 4) other assigned (raw CSV)
         // 5) other pool unassigned
+        // 6) DeepCall
         // then FIFO by queuedAt / assignedAt
         const queueRank = (lead: CallingLead) => {
           const st = getNormalizedStatus(lead)
@@ -3021,6 +3048,7 @@ export default function CallingDataPage() {
           const assignedToMe = callingLeadAssignedToDealer(lead, currentDealerIdentity)
           if (social && assignedToMe) return 1
           if (social) return 2
+          if (callingLeadSourceKey(lead) === "deepcall") return 5
           if (assignedToMe) return 3
           return 4
         }
@@ -3088,14 +3116,19 @@ export default function CallingDataPage() {
       }),
     [derivedScheduledLeads],
   )
-  const todaySocialFollowUps = useMemo(
-    () => todayFollowUps.filter((lead) => isSocialFollowUpLead(lead)),
-    [todayFollowUps],
-  )
-  const todayCallingFollowUps = useMemo(
-    () => todayFollowUps.filter((lead) => !isSocialFollowUpLead(lead)),
-    [todayFollowUps],
-  )
+  const todayFollowUpGroups = useMemo(() => {
+    const order = ["Social Media", "DeepCall", "Reference", "Whats app ads", "Calling data"]
+    const grouped = new Map<string, CallingLead[]>()
+    for (const lead of todayFollowUps) {
+      const label = callingLeadSourceLabel(lead)
+      const rows = grouped.get(label) || []
+      rows.push(lead)
+      grouped.set(label, rows)
+    }
+    return order
+      .filter((label) => (grouped.get(label) || []).length > 0)
+      .map((label) => ({ title: `${label} follow-up`, rows: grouped.get(label) || [] }))
+  }, [todayFollowUps])
 
   useEffect(() => {
     const cached = derivedScheduledLeads
@@ -3207,6 +3240,17 @@ export default function CallingDataPage() {
   const isSocialMediaCurrentLead = useMemo(
     () => isSocialMediaCallingLead(currentLead),
     [currentLead],
+  )
+
+  const waitingDeepcallLeads = useMemo(
+    () =>
+      dealerAssignedQueue.filter(
+        (lead) =>
+          callingLeadSourceKey(lead) === "deepcall" &&
+          !isFollowUpCallingLead(lead) &&
+          !isJustSubmittedLeadId(lead.id),
+      ),
+    [dealerAssignedQueue],
   )
 
   const seenCurrentLeadIdRef = useRef<string | null>(null)
@@ -4416,7 +4460,11 @@ export default function CallingDataPage() {
               <AnalyticsStat
                 label="Total Calls"
                 value={rangeFilteredActionsForAnalytics.length}
-                hint={sourceSplitHint(analyticsSourceSplit.socialTotal, analyticsSourceSplit.normalTotal)}
+                hint={sourceSplitHint(
+                  analyticsSourceSplit.socialTotal,
+                  analyticsSourceSplit.normalTotal,
+                  analyticsSourceSplit.deepcallTotal,
+                )}
                 icon={PhoneCall}
                 tone="orange"
               />
@@ -4426,6 +4474,7 @@ export default function CallingDataPage() {
                 hint={sourceSplitHint(
                   analyticsSourceSplit.socialConnection.notConnected,
                   analyticsSourceSplit.normalConnection.notConnected,
+                  analyticsSourceSplit.deepcallConnection.notConnected,
                 )}
                 icon={PhoneMissed}
                 tone="slate"
@@ -4436,6 +4485,7 @@ export default function CallingDataPage() {
                 hint={sourceSplitHint(
                   analyticsSourceSplit.socialConnection.connected,
                   analyticsSourceSplit.normalConnection.connected,
+                  analyticsSourceSplit.deepcallConnection.connected,
                 )}
                 icon={PhoneIncoming}
                 tone="emerald"
@@ -4446,6 +4496,7 @@ export default function CallingDataPage() {
                 hint={sourceSplitHint(
                   analyticsSourceSplit.socialOutcome.notInterested,
                   analyticsSourceSplit.normalOutcome.notInterested,
+                  analyticsSourceSplit.deepcallOutcome.notInterested,
                 )}
                 icon={UserX}
                 tone="rose"
@@ -4456,6 +4507,7 @@ export default function CallingDataPage() {
                 hint={sourceSplitHint(
                   analyticsSourceSplit.socialOutcome.interested,
                   analyticsSourceSplit.normalOutcome.interested,
+                  analyticsSourceSplit.deepcallOutcome.interested,
                 )}
                 icon={HeartHandshake}
                 tone="emerald"
@@ -4466,6 +4518,7 @@ export default function CallingDataPage() {
                 hint={sourceSplitHint(
                   analyticsSourceSplit.socialOutcome.followUp,
                   analyticsSourceSplit.normalOutcome.followUp,
+                  analyticsSourceSplit.deepcallOutcome.followUp,
                 )}
                 icon={Clock3}
                 tone="sky"
@@ -4487,7 +4540,7 @@ export default function CallingDataPage() {
           <Tabs
             value={flowTab}
             onValueChange={(value) => {
-              setFlowTab(value as "current_lead" | "today" | "scheduled" | "dialled" | "connected" | "not_connected")
+              setFlowTab(value as "current_lead" | "today" | "scheduled" | "dialled" | "connected" | "not_connected" | "deepcall")
               setScheduledPage(1)
               setDialledPage(1)
               setConnectedPage(1)
@@ -4534,6 +4587,13 @@ export default function CallingDataPage() {
                 <PhoneMissed className="size-3" />
                 Not Connected
               </TabsTrigger>
+              <TabsTrigger
+                value="deepcall"
+                className="h-7 shrink-0 gap-1 px-2.5 text-[11px] data-[state=active]:!bg-orange-500 data-[state=active]:!text-white data-[state=active]:hover:!bg-orange-600 data-[state=active]:hover:!text-white sm:text-xs"
+              >
+                <PhoneCall className="size-3" />
+                DeepCall{waitingDeepcallLeads.length ? ` (${waitingDeepcallLeads.length})` : ""}
+              </TabsTrigger>
             </TabsList>
             <Button
               type="button"
@@ -4576,12 +4636,7 @@ export default function CallingDataPage() {
                     )
                   ) : (
                     <>
-                      {(
-                        [
-                          { title: "Social media follow-up", rows: todaySocialFollowUps },
-                          { title: "Calling data follow-up", rows: todayCallingFollowUps },
-                        ] as const
-                      ).map((group) => (
+                      {todayFollowUpGroups.map((group) => (
                         <div key={group.title} className="space-y-1.5">
                           <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                             {group.title} ({group.rows.length})
@@ -4592,7 +4647,9 @@ export default function CallingDataPage() {
                             group.rows.map((lead) => {
                               const lastMessage = followUpLastMessage(lead)
                               const stage = resolveFollowUpStage(lead)
-                              const socialLead = isSocialFollowUpLead(lead)
+                              const socialLead = callingLeadSourceKey(lead) === "social_media"
+                              const deepcallLead = callingLeadSourceKey(lead) === "deepcall"
+                              const sourceLabel = callingLeadSourceLabel(lead)
                               return (
                                 <div
                                   key={getScheduledLeadDedupeKey(lead)}
@@ -4602,6 +4659,8 @@ export default function CallingDataPage() {
                                     "w-full rounded-xl px-3 py-2 text-left text-sm space-y-1 border shadow-sm border-l-4",
                                     socialLead
                                       ? "border-sky-200 bg-gradient-to-b from-sky-50 to-white border-l-sky-500 text-zinc-950 hover:border-sky-400 hover:bg-sky-50 hover:text-zinc-950"
+                                      : deepcallLead
+                                        ? "border-orange-200 bg-gradient-to-b from-orange-50 to-white border-l-orange-500 text-zinc-950 hover:border-orange-400 hover:bg-orange-50 hover:text-zinc-950"
                                       : "border-violet-200 bg-gradient-to-b from-violet-50/80 to-white border-l-violet-500 text-zinc-950 hover:border-violet-400 hover:bg-violet-50 hover:text-zinc-950",
                                   )}
                                   onClick={() => {
@@ -4637,7 +4696,7 @@ export default function CallingDataPage() {
                                             : "h-5 px-1.5 text-[10px] border-orange-200 bg-orange-50 text-orange-800"
                                         }
                                       >
-                                        {socialLead ? "Social" : "Calling data"}
+                                        {sourceLabel}
                                       </Badge>
                                       {lead.campaignName ? (
                                         <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
@@ -4705,7 +4764,10 @@ export default function CallingDataPage() {
                       Decision Pending.{" "}
                       {sourceSplitHint(
                         filteredScheduledLeads.filter((lead) => isSocialFollowUpLead(lead)).length,
-                        filteredScheduledLeads.filter((lead) => !isSocialFollowUpLead(lead)).length,
+                        filteredScheduledLeads.filter(
+                          (lead) => !isSocialFollowUpLead(lead) && callingLeadSourceKey(lead) !== "deepcall",
+                        ).length,
+                        filteredScheduledLeads.filter((lead) => callingLeadSourceKey(lead) === "deepcall").length,
                       )}
                     </p>
                   </div>
@@ -4762,16 +4824,18 @@ export default function CallingDataPage() {
                     const isReschedule = scheduledRescheduleChecks[lead.id] ?? outcome === "decision_pending"
                     const remark = resolveScheduledRemarkForLead(lead)
                     const editedTime = scheduledEditTimes[lead.id] ?? formatForDatetimeLocal(lead.nextFollowUpAt)
-                    const socialLead = isSocialFollowUpLead(lead)
+                    const socialLead = callingLeadSourceKey(lead) === "social_media"
+                    const deepcallLead = callingLeadSourceKey(lead) === "deepcall"
+                    const sourceLabel = callingLeadSourceLabel(lead)
                     const prevLead = index > 0 ? pagedScheduled.items[index - 1] : null
-                    const showGroupHeader = !prevLead || isSocialFollowUpLead(prevLead) !== socialLead
+                    const showGroupHeader = !prevLead || callingLeadSourceKey(prevLead) !== callingLeadSourceKey(lead)
                     const lastMessage = followUpLastMessage(lead)
                     const stage = resolveFollowUpStage(lead)
                           return (
                       <div key={getScheduledLeadDedupeKey(lead)} className="space-y-1">
                       {showGroupHeader ? (
                         <p className="pt-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                          {socialLead ? "Social media follow-up" : "Calling data follow-up"}
+                          {sourceLabel} follow-up
                         </p>
                       ) : null}
                       <div
@@ -4779,6 +4843,8 @@ export default function CallingDataPage() {
                           "rounded-lg px-2.5 py-1.5 text-sm space-y-1 border shadow-sm border-l-4",
                           socialLead
                             ? "border-sky-200 bg-gradient-to-b from-sky-50 to-white border-l-sky-500"
+                            : deepcallLead
+                              ? "border-orange-200 bg-gradient-to-b from-orange-50 to-white border-l-orange-500"
                             : "border-violet-200 bg-gradient-to-b from-violet-50/80 to-white border-l-violet-500",
                         )}
                       >
@@ -4797,11 +4863,11 @@ export default function CallingDataPage() {
                             {socialLead ? (
                               <Badge variant="outline" className="h-4 shrink-0 gap-0.5 px-1 text-[10px] border-sky-200 bg-sky-50 text-sky-900">
                                 <Sparkles className="h-2.5 w-2.5" />
-                                Social
+                                Social Media
                               </Badge>
                             ) : (
                               <Badge variant="outline" className="h-4 shrink-0 px-1 text-[10px] border-orange-200 bg-orange-50 text-orange-800">
-                                Calling data
+                                {sourceLabel}
                               </Badge>
                             )}
                             <span className="text-[10px] text-muted-foreground">
@@ -5783,6 +5849,51 @@ export default function CallingDataPage() {
           </Card>
             </TabsContent>
 
+            <TabsContent value="deepcall" className="mt-2.5 focus-visible:outline-none">
+              <Card className="gap-0 overflow-hidden border-orange-200/80 py-0 shadow-none dark:border-white/[0.08] dark:bg-[#141414]">
+                <CardHeader className="space-y-0 bg-orange-50/70 px-3 py-2.5 dark:bg-orange-500/10 sm:px-3.5">
+                  <div className="flex items-center gap-2">
+                    <div className="flex size-7 items-center justify-center rounded-lg bg-orange-500/15 text-orange-700 dark:bg-orange-400/15 dark:text-orange-300">
+                      <PhoneCall className="size-3.5" />
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <CardTitle className="text-sm sm:text-base">DeepCall</CardTitle>
+                        <Badge variant="outline" className="h-5 border-orange-200 bg-orange-50 px-1.5 text-[10px] text-orange-900">
+                          {waitingDeepcallLeads.length}
+                        </Badge>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        DeepCall customers assigned to you. Follow-up DeepCall customers appear on Follow-up today and Follow-up list, labeled DeepCall.
+                      </p>
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-1.5 px-3 py-2.5 sm:px-3.5">
+                  {waitingDeepcallLeads.length === 0 ? (
+                    <p className="py-6 text-center text-sm text-muted-foreground">No DeepCall customers waiting.</p>
+                  ) : (
+                    waitingDeepcallLeads.map((lead) => (
+                      <div
+                        key={lead.id}
+                        className="rounded-xl border border-orange-200 bg-gradient-to-b from-orange-50 to-white px-3 py-2 border-l-4 border-l-orange-500 dark:border-white/10 dark:bg-[#161616]"
+                      >
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                          <p className="truncate text-sm font-semibold text-slate-900 dark:text-zinc-50">
+                            {lead.name || lead.mobile || "DeepCall"}
+                          </p>
+                          <Badge variant="outline" className="h-5 shrink-0 border-orange-200 bg-orange-50 px-1.5 text-[10px] text-orange-900">
+                            DeepCall
+                          </Badge>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">{lead.mobile || "No mobile"}</p>
+                      </div>
+                    ))
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
             <TabsContent value="current_lead" className="mt-2.5 focus-visible:outline-none">
         {queueLoading && !currentLead ? (
           <MotivationalLoader variant="compact" label="Loading calling data" />
@@ -5865,7 +5976,9 @@ export default function CallingDataPage() {
                           ? "Follow-up customer"
                           : isSocialMediaCurrentLead
                             ? "New social customer"
-                            : "New customer"}
+                            : callingLeadSourceKey(currentLead) === "deepcall"
+                              ? "DeepCall"
+                              : "New customer"}
                       </Badge>
                       {currentLeadIsFollowUp ? (
                         <Badge variant="outline" className="h-5 border-violet-200 bg-violet-100 px-1.5 text-[10px] text-violet-900">

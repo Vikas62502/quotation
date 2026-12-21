@@ -66,6 +66,10 @@ export type MetaLeadFormLeadsResult = {
   formId: string
   leads: MetaLeadAdLead[]
   pagination: MetaLeadPagination
+  unchanged: boolean
+  delta: boolean
+  revision: string | null
+  checkedAt: string | null
 }
 
 export type MetaLeadPageAuth = {
@@ -80,6 +84,7 @@ export type MetaLeadSyncResult = {
   fetched: number
   inserted: number
   updated: number
+  unchanged: number
   failed: number
 }
 
@@ -237,6 +242,10 @@ export function parseMetaLeadFormLeadsResponse(payload: unknown): MetaLeadFormLe
       total: asFiniteNumber(pagination.total, "pagination.total"),
       totalPages: asFiniteNumber(pagination.totalPages, "pagination.totalPages"),
     },
+    unchanged: row.unchanged === true,
+    delta: row.delta === true,
+    revision: asNullableString(row.revision),
+    checkedAt: asNullableString(row.checkedAt),
   }
 }
 
@@ -263,6 +272,7 @@ export function parseMetaLeadSyncResponse(payload: unknown): MetaLeadSyncResult 
     fetched: asFiniteNumber(row.fetched, "fetched"),
     inserted: asFiniteNumber(row.inserted, "inserted"),
     updated: asFiniteNumber(row.updated, "updated"),
+    unchanged: row.unchanged == null ? 0 : asFiniteNumber(row.unchanged, "unchanged"),
     failed: asFiniteNumber(row.failed, "failed"),
   }
 }
