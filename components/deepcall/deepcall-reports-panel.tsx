@@ -270,10 +270,10 @@ export function DeepcallReportsPanel({
             </div>
           ))}
         </div>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="native-scroll-x sticky top-0 z-20 -mx-1 flex gap-1.5 bg-white/95 px-1 py-1 dark:bg-[#141414]/95">
           <button
             type="button"
-            className={`h-8 rounded-lg border px-2.5 text-xs font-semibold ${dealerTab === "all" ? "border-orange-400 bg-orange-500 text-white" : "border-orange-100 bg-white text-slate-800 dark:border-white/10 dark:bg-[#161616] dark:text-zinc-50"}`}
+            className={`h-8 shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold ${dealerTab === "all" ? "border-orange-400 bg-orange-500 text-white" : "border-orange-100 bg-white text-slate-800 dark:border-white/10 dark:bg-[#161616] dark:text-zinc-50"}`}
             onClick={() => setDealerTab("all")}
           >
             All dealers
@@ -282,13 +282,14 @@ export function DeepcallReportsPanel({
             <button
               key={tab.mobile}
               type="button"
-              className={`h-8 rounded-lg border px-2.5 text-xs font-semibold ${dealerTab === tab.mobile ? "border-orange-400 bg-orange-500 text-white" : "border-orange-100 bg-white text-slate-800 dark:border-white/10 dark:bg-[#161616] dark:text-zinc-50"}`}
+              className={`h-8 shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold ${dealerTab === tab.mobile ? "border-orange-400 bg-orange-500 text-white" : "border-orange-100 bg-white text-slate-800 dark:border-white/10 dark:bg-[#161616] dark:text-zinc-50"}`}
               onClick={() => setDealerTab(tab.mobile)}
             >
               {tab.name} · {tab.mobile}
             </button>
           ))}
         </div>
+        <div className="native-scroll-xy max-h-[min(68dvh,760px)] space-y-2 pr-0.5">
         {loading && reports.length === 0 ? <MotivationalLoaderFallback label="Loading DeepCall reports" /> : null}
         {error ? <p className="text-xs text-rose-700">{error}</p> : null}
         {account?.agents.length ? (
@@ -360,6 +361,7 @@ export function DeepcallReportsPanel({
                   {[report.cNumber, report.agentName ? `Agent ${report.agentName}` : null].filter(Boolean).join(" · ")}
                 </p>
                 <DeepcallCallMeta
+                  callId={report.callId}
                   callAt={report.callAt || report.receivedAt}
                   durationSeconds={report.callDuration ?? report.talkDuration}
                   recordings={report.recordings}
@@ -410,6 +412,7 @@ export function DeepcallReportsPanel({
                     .join(" · ")}
                 </p>
                 <DeepcallCallMeta
+                  callId={report.callId}
                   callAt={report.callAt || report.receivedAt}
                   durationSeconds={report.callDuration ?? report.talkDuration}
                   recordings={report.recordings}
@@ -420,6 +423,7 @@ export function DeepcallReportsPanel({
               </div>
             )
           })}
+        </div>
         </div>
       </CardContent>
     </Card>

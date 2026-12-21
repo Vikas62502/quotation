@@ -187,6 +187,7 @@ type CallingLead = {
   callDuration?: number
   talkDuration?: number
   recordings?: Array<{ url: string }>
+  deepcallCallId?: string
 }
 
 type ActionLogItem = {
@@ -1655,6 +1656,7 @@ export default function CallingDataPage() {
       recordings: deepcallRecordingLinks(source?.recordings).length
         ? deepcallRecordingLinks(source?.recordings)
         : deepcallRecordingLinks(source?.recordingUrl || source?.recording_url ? [source.recordingUrl || source.recording_url] : []),
+      deepcallCallId: String(source?.deepcallCallId || source?.deepcall_call_id || source?.callId || source?.call_id || "").trim() || undefined,
       raw: rawJson,
       externalId: String(source?.externalId || source?.external_id || "").trim() || undefined,
       eligibleDealerIds: (() => {
@@ -4554,8 +4556,9 @@ export default function CallingDataPage() {
               setNotConnectedPage(1)
             }}
           >
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <TabsList className="w-full justify-start overflow-x-auto whitespace-nowrap rounded-xl border border-rose-200/70 bg-rose-50/50 p-1 dark:border-white/10 dark:bg-white/[0.04] sm:w-auto [&_[data-slot=tabs-trigger][data-state=inactive]]:text-zinc-700 dark:[&_[data-slot=tabs-trigger][data-state=inactive]]:text-zinc-300 [&_[data-slot=tabs-trigger][data-state=inactive]]:hover:bg-white [&_[data-slot=tabs-trigger][data-state=inactive]]:hover:text-zinc-950 dark:[&_[data-slot=tabs-trigger][data-state=inactive]]:hover:bg-white/10 dark:[&_[data-slot=tabs-trigger][data-state=inactive]]:hover:text-white [&_[data-slot=tabs-trigger][data-state=active]]:shadow-sm">
+            <div className="sticky top-0 z-30 flex flex-col gap-2 bg-[oklch(0.985_0.012_75)] py-1 sm:flex-row sm:items-center sm:justify-between dark:bg-[#0c0c0c]">
+            <div className="native-scroll-x min-w-0 w-full sm:flex-1">
+            <TabsList className="h-auto w-max min-w-full justify-start whitespace-nowrap rounded-xl border border-rose-200/70 bg-rose-50/50 p-1 dark:border-white/10 dark:bg-white/[0.04] [&_[data-slot=tabs-trigger][data-state=inactive]]:text-zinc-700 dark:[&_[data-slot=tabs-trigger][data-state=inactive]]:text-zinc-300 [&_[data-slot=tabs-trigger][data-state=inactive]]:hover:bg-white [&_[data-slot=tabs-trigger][data-state=inactive]]:hover:text-zinc-950 dark:[&_[data-slot=tabs-trigger][data-state=inactive]]:hover:bg-white/10 dark:[&_[data-slot=tabs-trigger][data-state=inactive]]:hover:text-white [&_[data-slot=tabs-trigger][data-state=active]]:shadow-sm">
               <TabsTrigger
                 value="current_lead"
                 className={cn(
@@ -4602,6 +4605,7 @@ export default function CallingDataPage() {
                 DeepCall{waitingDeepcallLeads.length ? ` (${waitingDeepcallLeads.length})` : ""}
               </TabsTrigger>
             </TabsList>
+            </div>
             <Button
               type="button"
               size="sm"
@@ -4689,6 +4693,7 @@ export default function CallingDataPage() {
                                       <p className="text-xs text-muted-foreground tabular-nums">{lead.mobile || "No mobile"}</p>
                                       {deepcallLead ? (
                                         <DeepcallCallMeta
+                                          callId={lead.deepcallCallId}
                                           callAt={lead.callAt}
                                           durationSeconds={lead.callDuration ?? lead.talkDuration}
                                           recordings={lead.recordings}
@@ -4891,6 +4896,7 @@ export default function CallingDataPage() {
                         </div>
                         {deepcallLead ? (
                           <DeepcallCallMeta
+                            callId={lead.deepcallCallId}
                             callAt={lead.callAt}
                             durationSeconds={lead.callDuration ?? lead.talkDuration}
                             recordings={lead.recordings}
@@ -5890,7 +5896,7 @@ export default function CallingDataPage() {
                     </div>
                   </div>
                 </CardHeader>
-                <CardContent className="space-y-1.5 px-3 py-2.5 sm:px-3.5">
+                <CardContent className="native-scroll-xy max-h-[min(68dvh,720px)] space-y-1.5 px-3 py-2.5 sm:px-3.5">
                   {waitingDeepcallLeads.length === 0 ? (
                     <p className="py-6 text-center text-sm text-muted-foreground">No DeepCall customers waiting.</p>
                   ) : (
@@ -5909,6 +5915,7 @@ export default function CallingDataPage() {
                         </div>
                         <p className="text-[11px] text-muted-foreground">{lead.mobile || "No mobile"}</p>
                         <DeepcallCallMeta
+                          callId={lead.deepcallCallId}
                           callAt={lead.callAt}
                           durationSeconds={lead.callDuration ?? lead.talkDuration}
                           recordings={lead.recordings}

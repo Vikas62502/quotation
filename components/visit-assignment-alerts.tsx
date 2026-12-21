@@ -57,7 +57,10 @@ export function readStoredVisitAlerts(): StoredVisitAlert[] {
 
 function writeStored(rows: StoredVisitAlert[]) {
   localStorage.setItem(STORE_KEY, JSON.stringify(rows.slice(0, 30)))
-  window.dispatchEvent(new CustomEvent(VISIT_ALERTS_CHANGED_EVENT))
+  // Listeners call setState. Dispatch after this render so another component is not updated mid-render.
+  queueMicrotask(() => {
+    window.dispatchEvent(new CustomEvent(VISIT_ALERTS_CHANGED_EVENT))
+  })
 }
 
 export function markStoredVisitAlertsRead() {
@@ -137,11 +140,10 @@ export function VisitAssignmentAlerts({ className, hideTrigger }: { className?: 
           notifiedAt: row.notifiedAt || row.createdAt || undefined,
           read: Boolean(row.read),
         }))
-        setAlerts((prev) => {
-          const merged = [...mapped, ...prev.filter((row) => !mapped.some((item) => item.id === row.id))].slice(0, 30)
-          writeStored(merged)
-          return merged
-        })
+        const prev = readStoredVisitAlerts()
+        const merged = [...mapped, ...prev.filter((row) => !mapped.some((item) => item.id === row.id))].slice(0, 30)
+        writeStored(merged)
+        setAlerts(merged)
       })
       .catch(() => undefined)
     return () => window.removeEventListener(VISIT_ALERTS_CHANGED_EVENT, sync)
@@ -189,11 +191,9 @@ export function VisitAssignmentAlerts({ className, hideTrigger }: { className?: 
         id: key || `${Date.now()}`,
         read: false,
       }
-      setAlerts((prev) => {
-        const merged = [next, ...prev.filter((row) => row.id !== next.id)].slice(0, 30)
-        writeStored(merged)
-        return merged
-      })
+      const merged = [next, ...readStoredVisitAlerts().filter((row) => row.id !== next.id)].slice(0, 30)
+      writeStored(merged)
+      setAlerts(merged)
     }
 
     socket.on("visit:updated", onVisit)
@@ -210,11 +210,9 @@ export function VisitAssignmentAlerts({ className, hideTrigger }: { className?: 
     <DropdownMenu
       onOpenChange={(open) => {
         if (!open) return
-        setAlerts((prev) => {
-          const next = prev.map((row) => ({ ...row, read: true }))
-          writeStored(next)
-          return next
-        })
+        const next = alerts.map((row) => ({ ...row, read: true }))
+        writeStored(next)
+        setAlerts(next)
         void api.dealers.markNotificationsRead().catch(() => undefined)
       }}
     >

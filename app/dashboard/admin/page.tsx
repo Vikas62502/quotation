@@ -360,6 +360,7 @@ import {
 import { filterActiveDealers } from "@/lib/active-dealers"
 import { callingLeadSourceKey, callingLeadSourceLabel } from "@/lib/calling-follow-up"
 import { DeepcallReportsPanel } from "@/components/deepcall/deepcall-reports-panel"
+import { DeepcallCallMeta } from "@/components/deepcall/deepcall-call-meta"
 import { AdminVisitDetailsDialog } from "@/components/admin-visit-details-dialog"
 import { loadAdminVisitorReportRows, loadAdminVisitRowsForOverview } from "@/lib/load-admin-visitor-reports"
 import { fetchAllPaginatedQuotationListPages } from "@/lib/fetch-paginated-quotation-list"
@@ -1295,6 +1296,11 @@ type CallingActionRecord = {
   quotationId?: string
   fromApprovedQuotation?: boolean
   leadSource?: string
+  callAt?: string
+  callDuration?: number
+  talkDuration?: number
+  recordings?: Array<{ url: string }>
+  deepcallCallId?: string
 }
 
 function mergeJourneyCallingActionRecords(
@@ -2903,6 +2909,15 @@ export default function AdminPanelPage() {
       externalId: String(item?.externalId || item?.external_id || lead?.externalId || lead?.external_id || "").trim() || undefined,
       customerNote: String(item?.customerNote || lead?.customerNote || "").trim() || undefined,
       leadSource: String(item?.leadSource || item?.lead_source || lead?.leadSource || lead?.lead_source || "").trim() || undefined,
+      callAt: String(item?.callAt || item?.call_at || "").trim() || undefined,
+      callDuration: Number.isFinite(Number(item?.callDuration ?? item?.call_duration))
+        ? Math.max(0, Math.floor(Number(item?.callDuration ?? item?.call_duration)))
+        : undefined,
+      talkDuration: Number.isFinite(Number(item?.talkDuration ?? item?.talk_duration))
+        ? Math.max(0, Math.floor(Number(item?.talkDuration ?? item?.talk_duration)))
+        : undefined,
+      recordings: Array.isArray(item?.recordings) ? item.recordings : undefined,
+      deepcallCallId: String(item?.deepcallCallId || item?.deepcall_call_id || item?.callId || "").trim() || undefined,
     }
   }
 
@@ -11915,6 +11930,7 @@ export default function AdminPanelPage() {
                     No calling actions found for the selected search and filters.
                   </p>
                 ) : (
+                  <div className="native-scroll-xy max-h-[min(68dvh,760px)]">
                   <div className="grid grid-cols-1 gap-2 @3xl:grid-cols-2">
                     {displayCallingActions.slice(0, 300).map((item) => {
                       const parsed = resolveCallingActionFields(item)
@@ -12006,9 +12022,18 @@ export default function AdminPanelPage() {
                               }) || item.nextFollowUpAt}
                             </p>
                           ) : null}
+                          {deepcallLead ? (
+                            <DeepcallCallMeta
+                              callId={item.deepcallCallId}
+                              callAt={item.callAt}
+                              durationSeconds={item.callDuration ?? item.talkDuration}
+                              recordings={item.recordings}
+                            />
+                          ) : null}
                         </div>
                       )
                     })}
+                  </div>
                   </div>
                 )}
               </CardContent>

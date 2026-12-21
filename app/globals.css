@@ -884,6 +884,22 @@
   touch-action: pan-y;
 }
 
+.native-scroll-x,
+.native-scroll-xy {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
+}
+
+.native-scroll-x {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.native-scroll-xy {
+  overflow: auto;
+}
+
 /* Mobile-first app feel — compact portal chrome */
 @media (max-width: 768px) {
   html,

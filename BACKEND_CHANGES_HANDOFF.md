@@ -5637,5 +5637,19 @@ Dark theme Accounts hover and summary-card contrast are frontend only. No API ch
 
 **Accept:** A checked Accounts user can unlock with the same OTP as admin. ₹0 comes back as `0`. Non-zero amounts still come back as numbers.
 
+---
+
+## 124. DeepCall list scroll and recording playback (**§ED**) — Dec 21 2026
+
+**Frontend (shipped):** Calling Data tabs scroll sideways and stay at the top on mobile. DeepCall lists scroll vertically. Call recordings play from the app stream, including in the APK WebView.
+
+**Backend (must):**
+
+1. `GET /api/deepcall/recordings/stream?callId=&index=` returns the recording audio with an audio content type.
+2. Admin, HR, and calling reports can stream any recording. A dealer can stream only a recording for a mobile assigned to that dealer.
+3. When a connected call has no stored playable recording and DeepCall login is configured, look up Call Detail with `clId` and `rType` `rcrd`, then save the HTTPS DeepCall recording URL.
+
+**Accept:** DeepCall data scrolls on mobile, and a stored recording plays in the browser and in the APK.
+
 
 

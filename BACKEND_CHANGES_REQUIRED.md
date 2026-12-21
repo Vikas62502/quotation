@@ -8370,5 +8370,19 @@ Accounts dark-theme hover and summary cards are frontend only. No backend change
 
 **Accept:** A checked Accounts user can send and verify the profit OTP. The API still returns ₹0 and the real non-zero amounts. The browser shows ₹0 and keeps non-zero amounts locked until OTP.
 
+---
+
+## §ED — DeepCall recording stream — Dec 21 2026
+
+**Frontend (shipped):** See HANDOFF **§124**. DeepCall lists scroll on mobile, and recordings play through the app stream.
+
+| # | Deliverable |
+|---|-------------|
+| **A** | `GET /api/deepcall/recordings/stream?callId=&index=` returns audio the APK can play |
+| **B** | Dealer stream access is limited to assigned DeepCall mobiles |
+| **C** | Missing connected-call recordings are filled from DeepCall Call Detail when login is configured |
+
+**Accept:** A stored DeepCall recording plays on Calling Data and admin DeepCall, including in the APK.
+
 
 

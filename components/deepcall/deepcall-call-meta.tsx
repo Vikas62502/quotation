@@ -1,5 +1,9 @@
 "use client"
 
+import { useEffect, useState } from "react"
+import { getAuthToken } from "@/lib/api"
+import { API_CONFIG } from "@/lib/api-config"
+
 export type DeepcallRecordingLink = {
   url: string
 }
@@ -50,14 +54,78 @@ export function formatDeepcallDuration(seconds: number | null | undefined) {
   return `${mins}:${String(secs).padStart(2, "0")}`
 }
 
+function DeepcallRecordingPlayer({
+  callId,
+  index,
+  fallbackUrl,
+}: {
+  callId?: string | null
+  index: number
+  fallbackUrl: string
+}) {
+  const [src, setSrc] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let objectUrl = ""
+    let cancelled = false
+    const load = async () => {
+      const token = getAuthToken()
+      if (callId && token) {
+        try {
+          const query = new URLSearchParams({ callId, index: String(index) })
+          const response = await fetch(`${API_CONFIG.baseURL}/deepcall/recordings/stream?${query.toString()}`, {
+            headers: { Authorization: `Bearer ${token}` },
+          })
+          if (response.ok) {
+            const blob = await response.blob()
+            if (blob.size > 0) {
+              objectUrl = URL.createObjectURL(blob)
+              if (!cancelled) setSrc(objectUrl)
+              return
+            }
+          }
+        } catch {
+          // Fall through to the DeepCall link when the app stream is unavailable.
+        }
+      }
+      if (!cancelled) setSrc(fallbackUrl)
+    }
+    void load()
+    return () => {
+      cancelled = true
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [callId, fallbackUrl, index])
+
+  if (failed) {
+    return <p className="text-[11px] text-muted-foreground">Recording could not play on this device.</p>
+  }
+  if (!src) {
+    return <p className="text-[11px] text-muted-foreground">Loading recording…</p>
+  }
+  return (
+    <audio
+      controls
+      preload="metadata"
+      playsInline
+      src={src}
+      className="h-9 w-full max-w-md"
+      onError={() => setFailed(true)}
+    />
+  )
+}
+
 export function DeepcallCallMeta({
   callAt,
   durationSeconds,
   recordings,
+  callId,
 }: {
   callAt?: string | null
   durationSeconds?: number | null
   recordings?: unknown
+  callId?: string | null
 }) {
   const links = deepcallRecordingLinks(recordings)
   const when = formatDeepcallWhen(callAt)
@@ -74,8 +142,13 @@ export function DeepcallCallMeta({
         {[when ? `Call ${when}` : null, duration ? `Duration ${duration}` : null].filter(Boolean).join(" · ")}
       </p>
       {links.length ? (
-        links.map((link) => (
-          <audio key={link.url} controls preload="metadata" src={link.url} className="h-8 w-full max-w-md" />
+        links.map((link, index) => (
+          <DeepcallRecordingPlayer
+            key={`${callId || link.url}-${index}`}
+            callId={callId}
+            index={index}
+            fallbackUrl={link.url}
+          />
         ))
       ) : when || duration ? (
         <p className="text-[11px] text-muted-foreground">No recording for this call.</p>
