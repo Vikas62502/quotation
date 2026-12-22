@@ -27,8 +27,9 @@ import {
   isFollowUpToday,
   markFollowUpReminderSent,
   announceCallingAlert,
-  claimCallingAlertAnnouncement,
+  claimNewCallingLeadAnnouncement,
   extractOpenNewCallingLeads,
+  primeNewCallingLeadAlerts,
   readCachedDealerFollowUps,
   readSentFollowUpReminders,
   toCachedFollowUp,
@@ -99,7 +100,6 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
   const [items, setItems] = useState<CachedFollowUp[]>([])
   const [newLeads, setNewLeads] = useState<CachedNewLead[]>([])
   const [visitAlerts, setVisitAlerts] = useState<ReturnType<typeof readStoredVisitAlerts>>([])
-  const knownFollowUpIdsRef = useRef<Set<string> | null>(null)
   const knownNewLeadIdsRef = useRef<Set<string> | null>(null)
 
   const refresh = useCallback(async () => {
@@ -107,10 +107,11 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
     if (cached.length > 0) setItems(cached)
     if (!authReady || !isAuthenticated) return
     try {
-      const response = await api.dealers.getCallingNotifications().catch(() => api.dealers.getCallingQueueCurrent())
+      const response = await api.dealers.getCallingNotifications()
       const rows = extractScheduledRows(response)
       const openLeads = extractOpenNewCallingLeads(response)
       if (knownNewLeadIdsRef.current == null) {
+        primeNewCallingLeadAlerts(openLeads.map((row) => row.id))
         knownNewLeadIdsRef.current = new Set(openLeads.map((row) => row.id))
       }
       setNewLeads(openLeads)
@@ -133,7 +134,7 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
     window.addEventListener("pointerdown", unlock)
     window.addEventListener("keydown", unlock)
     void refresh()
-    const interval = window.setInterval(() => void refresh(), 30 * 1000)
+    const interval = window.setInterval(() => void refresh(), 60 * 1000)
     const onFocus = () => void refresh()
     window.addEventListener("focus", onFocus)
     const socket = getRealtime()
@@ -165,48 +166,22 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
   )
 
   useEffect(() => {
-    const ids = new Set(todayItems.map((row) => `${row.id}|${row.nextFollowUpAt}`))
-    if (knownFollowUpIdsRef.current == null) {
-      knownFollowUpIdsRef.current = ids
-      return
-    }
-    const added = todayItems.find((row) => !knownFollowUpIdsRef.current?.has(`${row.id}|${row.nextFollowUpAt}`))
-    knownFollowUpIdsRef.current = ids
-    if (!added) return
-    const alert = callingAlertCopy({
-      followUp: true,
-      social: added.social,
-      name: added.name,
-      nextFollowUpAt: added.nextFollowUpAt,
-    })
-    announceCallingAlert({ followUp: true, social: added.social })
-    toast({
-      title: alert.title,
-      description: alert.body,
-    })
-    void showBrowserNotification(alert.title, alert.body)
-  }, [todayItems, toast])
-
-  useEffect(() => {
     if (knownNewLeadIdsRef.current == null) return
-    const ids = new Set(newLeads.map((row) => row.id))
-    const added =
-      newLeads.find((row) => row.social && !knownNewLeadIdsRef.current?.has(row.id)) ||
-      newLeads.find((row) => !knownNewLeadIdsRef.current?.has(row.id))
-    knownNewLeadIdsRef.current = ids
-    if (!added) return
-    if (!claimCallingAlertAnnouncement(`new:${added.id}`)) return
-    const alert = callingAlertCopy({
-      followUp: false,
-      social: added.social,
-      name: added.name,
-    })
-    announceCallingAlert({ followUp: false, social: added.social })
-    toast({
-      title: alert.title,
-      description: alert.body,
-    })
-    void showBrowserNotification(alert.title, alert.body)
+    const fresh = newLeads.filter((row) => claimNewCallingLeadAnnouncement(row.id))
+    knownNewLeadIdsRef.current = new Set(newLeads.map((row) => row.id))
+    for (const added of fresh) {
+      const alert = callingAlertCopy({
+        followUp: false,
+        social: added.social,
+        name: added.name,
+      })
+      announceCallingAlert({ followUp: false, social: added.social })
+      toast({
+        title: alert.title,
+        description: alert.body,
+      })
+      void showBrowserNotification(alert.title, alert.body)
+    }
   }, [newLeads, toast])
 
   useEffect(() => {
@@ -219,33 +194,25 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
         if (Number.isNaN(at)) continue
         const msUntil = at - now
         const soonKey = followUpReminderKey(lead, "soon")
-        const dueKey = followUpReminderKey(lead, "due")
-        const fire = (kind: "soon" | "due", key: string) => {
-          if (sent[key]) return
-          markFollowUpReminderSent(key)
-          sent[key] = true
-          const alert = callingAlertCopy({
-            followUp: true,
-            social: lead.social,
-            name: lead.name,
-            nextFollowUpAt: lead.nextFollowUpAt,
-          })
-          const message = followUpReminderMessage(lead, kind)
-          announceCallingAlert({ followUp: true, social: lead.social })
-          toast({
-            title: alert.title,
-            description: dealerMobile
-              ? `${alert.body}. Reminder for dealer ${dealerMobile}.`
-              : alert.body,
-          })
-          void showBrowserNotification(alert.title, alert.body || message)
-        }
-        if (msUntil <= FOLLOW_UP_REMINDER_MINUTES * 60 * 1000 && msUntil > 0) {
-          fire("soon", soonKey)
-        }
-        if (msUntil <= 0 && msUntil > -30 * 60 * 1000) {
-          fire("due", dueKey)
-        }
+        if (msUntil > FOLLOW_UP_REMINDER_MINUTES * 60 * 1000 || msUntil <= 0) continue
+        if (sent[soonKey]) continue
+        markFollowUpReminderSent(soonKey)
+        sent[soonKey] = true
+        const alert = callingAlertCopy({
+          followUp: true,
+          social: lead.social,
+          name: lead.name,
+          nextFollowUpAt: lead.nextFollowUpAt,
+        })
+        const message = followUpReminderMessage(lead, "soon")
+        announceCallingAlert({ followUp: true, social: lead.social })
+        toast({
+          title: alert.title,
+          description: dealerMobile
+            ? `${alert.body}. Reminder for dealer ${dealerMobile}.`
+            : alert.body,
+        })
+        void showBrowserNotification(alert.title, alert.body || message)
       }
     }
     tick()

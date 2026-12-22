@@ -8298,6 +8298,21 @@ Dealers schedule a site visit with or without a quotation. The assigned visitor 
 
 **Accept:** A repeat queue GET within 1.5 seconds returns the current lead. After Submit, the next GET returns the following lead.
 
+## §EE — Follow-up reminder and stage move — Dec 22 2026
+
+**Status: backend implemented** — HANDOFF **§126**
+
+| # | Deliverable |
+|---|-------------|
+| **A** | `GET /api/dealers/me/calling-notifications` returns new leads and follow-ups without rebuilding call history |
+| **B** | A due follow-up is not listed as a new lead |
+| **C** | Interested, not interested, and not connected clear `nextFollowUpAt` and leave `scheduledLeads` |
+| **D** | `scheduledLeads` keeps a lead only while the latest action is `follow_up` or `rescheduled` |
+| **E** | The next follow-up stays on `scheduledLeads` with the new time and stage |
+| **F** | Submit returns the next queue with a short recent-action list and without recording lookup |
+
+**Accept:** After Submit, the lead is on the stage for that action. Follow-up notification data is only the scheduled time.
+
 ---
 
 

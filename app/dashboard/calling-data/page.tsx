@@ -124,10 +124,7 @@ import {
   resolveFollowUpStage,
   toCachedFollowUp,
   rememberQuotationCallingLeadId,
-  announceCallingAlert,
-  unlockFollowUpAlertSound,
-  callingAlertCopy,
-  claimCallingAlertAnnouncement,
+  suppressImmediateFollowUpReminder,
 } from "@/lib/calling-follow-up"
 import {
   DropdownMenu,
@@ -1078,6 +1075,45 @@ function enrichScheduledLeadFromLocalHistory(
   }
 }
 
+function scheduledLeadKeys(lead: { id?: string; leadId?: string; mobile?: string }) {
+  const keys: string[] = []
+  const id = String(lead.leadId || lead.id || "").trim()
+  if (id) keys.push(`id:${id}`)
+  const mobile = normalizePhoneDigits(lead.mobile || "").slice(-10)
+  if (mobile.length >= 8) keys.push(`m:${mobile}`)
+  return keys
+}
+
+function latestActionByLeadKey(actionLogs: ActionLogItem[]) {
+  const map = new Map<string, ActionLogItem>()
+  for (const item of actionLogs) {
+    for (const key of scheduledLeadKeys(item)) {
+      const existing = map.get(key)
+      if (!existing || new Date(item.actionAt || 0).getTime() >= new Date(existing.actionAt || 0).getTime()) {
+        map.set(key, item)
+      }
+    }
+  }
+  return map
+}
+
+function latestActionForScheduledLead(lead: CallingLead, latest: Map<string, ActionLogItem>) {
+  for (const key of scheduledLeadKeys(lead)) {
+    const item = latest.get(key)
+    if (item) return item
+  }
+  return null
+}
+
+/** Latest saved action wins. A finished call leaves Follow-up; only the next follow-up stays. */
+function leadStillOnFollowUp(lead: CallingLead, latest: Map<string, ActionLogItem>) {
+  const status = String(lead.status || "").trim().toLowerCase()
+  if (["completed", "closed", "done", "complete"].includes(status)) return false
+  const action = latestActionForScheduledLead(lead, latest)
+  if (!action) return Boolean(lead.nextFollowUpAt) || status === "rescheduled"
+  return isConnectedFollowUpAction(action)
+}
+
 function collectScheduledLeads(
   response: unknown,
   normalizeApiLead: (raw: unknown) => CallingLead,
@@ -1086,30 +1122,39 @@ function collectScheduledLeads(
 ): CallingLead[] {
   const rows: CallingLead[] = []
   const payload = (response || {}) as Record<string, unknown>
+  const latest = latestActionByLeadKey(actionLogs)
 
   for (const key of SCHEDULED_QUEUE_RESPONSE_KEYS) {
     for (const raw of readCallingQueueArray(payload[key])) {
       const lead = normalizeApiLead(raw)
-      if (lead.nextFollowUpAt) rows.push(lead)
+      if (lead.nextFollowUpAt && leadStillOnFollowUp(lead, latest)) rows.push(lead)
     }
   }
 
   for (const lead of mainLeads) {
     if (!lead.nextFollowUpAt) continue
-    rows.push({
+    const status = String(lead.status || "").trim().toLowerCase()
+    const followUpOpen =
+      status === "rescheduled" ||
+      lead.action === "follow_up" ||
+      lead.action === "rescheduled" ||
+      (status === "in_progress" && Boolean(lead.nextFollowUpAt))
+    if (!followUpOpen) continue
+    const row = {
       ...lead,
       status: lead.status === "rescheduled" ? lead.status : "rescheduled",
-    })
+    }
+    if (leadStillOnFollowUp(row, latest)) rows.push(row)
   }
 
-  for (const item of actionLogs) {
+  for (const item of latest.values()) {
     const fromAction = scheduledLeadFromActionLog(item)
     if (fromAction) rows.push(fromAction)
   }
 
-  return dedupeScheduledLeads(rows).sort(
-    (a, b) => new Date(a.nextFollowUpAt || 0).getTime() - new Date(b.nextFollowUpAt || 0).getTime(),
-  )
+  return dedupeScheduledLeads(rows)
+    .filter((lead) => leadStillOnFollowUp(lead, latest))
+    .sort((a, b) => new Date(a.nextFollowUpAt || 0).getTime() - new Date(b.nextFollowUpAt || 0).getTime())
 }
 
 function getScheduledLeadFreeRemark(lead: CallingLead): string {
@@ -1218,7 +1263,7 @@ export default function CallingDataPage() {
   const justSubmittedClearTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
   const useApi = process.env.NEXT_PUBLIC_USE_API !== "false"
   const previousCurrentLeadIdRef = useRef<string | null>(null)
-  const shownScheduledReminderRef = useRef<Record<string, true>>({})
+  const suppressQueueRefreshUntilRef = useRef(0)
   const submittingLeadIdsRef = useRef<Set<string>>(new Set())
   const [queueSanctionedLeadIds, setQueueSanctionedLeadIds] = useState<Set<string>>(() => new Set())
   const [queueLoading, setQueueLoading] = useState(true)
@@ -1835,7 +1880,10 @@ export default function CallingDataPage() {
           callRemark: newer.callRemark?.trim() || pickRicherCallRemark(existing.callRemark, normalized.callRemark),
           statusText: newer.statusText || older.statusText,
           statusCategory: newer.statusCategory || older.statusCategory,
-          nextFollowUpAt: newer.nextFollowUpAt || older.nextFollowUpAt,
+          nextFollowUpAt:
+            newer.action === "follow_up" || newer.action === "rescheduled"
+              ? newer.nextFollowUpAt || older.nextFollowUpAt
+              : newer.nextFollowUpAt,
           actionAt: newer.actionAt || older.actionAt,
           sourceType: newer.sourceType || older.sourceType,
           source_type: newer.source_type || older.source_type,
@@ -2560,6 +2608,7 @@ export default function CallingDataPage() {
 
   const refreshCallingQueue = () => {
     if (submittingLeadIdsRef.current.size > 0) return
+    if (Date.now() < suppressQueueRefreshUntilRef.current) return
     const preservePinned = !!pinnedCurrentLeadRef.current
     void loadLeads({ preservePinnedLead: preservePinned })
     void loadDealerAnalyticsActions()
@@ -2991,29 +3040,6 @@ export default function CallingDataPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, isAuthenticated, useApi])
 
-  useEffect(() => {
-    const checkScheduledReminders = () => {
-      const now = Date.now()
-      for (const lead of scheduledLeads) {
-        if (!callingLeadVisibleToDealer(lead, callingVisibilityCtx)) continue
-        if (!lead.nextFollowUpAt) continue
-        const followUpTimeMs = new Date(lead.nextFollowUpAt).getTime()
-        if (Number.isNaN(followUpTimeMs) || followUpTimeMs > now) continue
-        const reminderKey = `${lead.id}-${lead.nextFollowUpAt}`
-        if (shownScheduledReminderRef.current[reminderKey]) continue
-        shownScheduledReminderRef.current[reminderKey] = true
-        toast({
-          title: "Scheduled call reminder",
-          description: `${lead.name || "Lead"} (${lead.mobile || "No mobile"}) is due for call now.`,
-        })
-      }
-    }
-
-    checkScheduledReminders()
-    const intervalId = window.setInterval(checkScheduledReminders, 30000)
-    return () => window.clearInterval(intervalId)
-  }, [scheduledLeads, callingVisibilityCtx, toast])
-
   const getNormalizedStatus = (lead: CallingLead) => String(lead.status || "").trim().toLowerCase()
   const isLeadCallableNow = (lead: CallingLead) => {
     const status = getNormalizedStatus(lead)
@@ -3128,10 +3154,20 @@ export default function CallingDataPage() {
         statusText: parseTaggedCallRemark(lead.callRemark || "").status,
       }),
     )
+    const latest = latestActionByLeadKey(
+      mergeActionLogEntries([
+        ...analyticsActions,
+        ...connectedActionItems,
+        ...recentActions,
+        ...dialledActions,
+        ...notConnectedActionItems,
+      ]),
+    )
     return dedupeScheduledLeads([...fromQueue, ...fromLogs])
+      .filter((lead) => leadStillOnFollowUp(lead, latest))
       .map((lead) => applyKnownSocialSourceToLead(lead, socialSourceIndex.byLeadId, socialSourceIndex.byMobile))
       .sort((a, b) => new Date(a.nextFollowUpAt || 0).getTime() - new Date(b.nextFollowUpAt || 0).getTime())
-  }, [scheduledLeads, analyticsActions, connectedActionItems, recentActions, dialledActions, socialSourceIndex])
+  }, [scheduledLeads, analyticsActions, connectedActionItems, recentActions, dialledActions, notConnectedActionItems, socialSourceIndex])
 
   const scheduledCount = useMemo(() => derivedScheduledLeads.length, [derivedScheduledLeads])
 
@@ -3282,38 +3318,6 @@ export default function CallingDataPage() {
       ),
     [dealerAssignedQueue],
   )
-
-  const seenCurrentLeadIdRef = useRef<string | null>(null)
-  useEffect(() => {
-    const leadId = currentLead?.id || null
-    if (!leadId) return
-    const previous = seenCurrentLeadIdRef.current
-    seenCurrentLeadIdRef.current = leadId
-    if (!previous || previous === leadId) return
-    const followUp = Boolean(currentLead && isFollowUpCallingLead(currentLead))
-    const social = Boolean(currentLead && (isSocialFollowUpLead(currentLead) || isSocialMediaCallingLead(currentLead)))
-    if (!claimCallingAlertAnnouncement(`${followUp ? "follow" : "new"}:${leadId}`)) return
-    announceCallingAlert({ followUp, social })
-    const alert = callingAlertCopy({
-      followUp,
-      social,
-      name: currentLead?.name,
-      nextFollowUpAt: currentLead?.nextFollowUpAt,
-    })
-    toast({
-      title: alert.title,
-      description: alert.body,
-    })
-    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-      try {
-        new Notification(alert.title, {
-          body: alert.body,
-        })
-      } catch {
-        // Browser may block notifications.
-      }
-    }
-  }, [currentLead?.id, currentLead?.name, currentLead?.nextFollowUpAt, currentLead?.status, currentLead?.action, toast])
 
   const socialLeadStatusDisplay = useMemo(() => {
     if (!currentLead || !isSocialMediaCurrentLead) return null
@@ -3762,6 +3766,11 @@ export default function CallingDataPage() {
     if (apiPayload.action === "follow_up" || apiPayload.action === "rescheduled") {
       const submitted = leadsRef.current.find((lead) => lead.id === leadId)
       bumpStoredFollowUpStage(submitted?.mobile)
+      suppressImmediateFollowUpReminder({
+        id: leadId,
+        mobile: submitted?.mobile,
+        nextFollowUpAt: apiPayload.nextFollowUpAt,
+      })
     }
     saveCallingLeadSession(leadId, {
       callRemark: apiPayload.callRemark,
@@ -3787,7 +3796,17 @@ export default function CallingDataPage() {
       })
     }
     invalidateCallingQueueSnapshot()
-    void loadLeads({ excludeLeadIds: [leadId] })
+    suppressQueueRefreshUntilRef.current = Date.now() + 4000
+    const responseHasQueue = Boolean(
+      response?.queue ||
+        response?.leads ||
+        response?.pendingLeads ||
+        response?.data?.queue ||
+        response?.data?.leads ||
+        response?.nextLead ||
+        response?.data?.nextLead,
+    )
+    if (!responseHasQueue) void loadLeads({ excludeLeadIds: [leadId] })
     // Keep Call Analytics cards in sync with the action just submitted (no manual reload).
     void loadDealerAnalyticsActions()
     if (wasCurrentQueueHead) {
@@ -3841,7 +3860,10 @@ export default function CallingDataPage() {
               callRemark: payload.callRemark,
               action: payload.action as CallingLead["action"],
               actionAt: payload.actionAt,
-              ...(payload.nextFollowUpAt ? { nextFollowUpAt: payload.nextFollowUpAt } : {}),
+              nextFollowUpAt:
+                payload.action === "follow_up" || payload.action === "rescheduled"
+                  ? payload.nextFollowUpAt
+                  : undefined,
             }
           : l,
       ),
@@ -4654,7 +4676,7 @@ export default function CallingDataPage() {
                         </Badge>
                       </div>
                       <p className="text-[11px] text-muted-foreground">
-                        Returning customers due today. Reminder 10 min before, then at the follow-up time. Social media
+                        Returning customers due today. Reminder 10 min before the follow-up. Social media
                         and calling data stay in separate groups.
                       </p>
                     </div>

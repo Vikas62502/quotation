@@ -87,6 +87,8 @@ export type CachedNewLead = {
 }
 
 const CALLING_ALERT_CLAIM_KEY = "chairbordCallingAlertClaim"
+export const CALLING_NEW_LEAD_SEEN_KEY = "chairbordCallingNewLeadsSeen"
+export const CALLING_NEW_LEAD_PRIMED_KEY = "chairbordCallingNewLeadsPrimed"
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null
@@ -112,12 +114,10 @@ function isOpenNewCallingLead(row: Record<string, unknown>) {
   const action = String(row.action || "")
     .trim()
     .toLowerCase()
+  // A follow-up stays a follow-up, including when it is already due. It is not a new lead.
   if (status === "rescheduled" || action === "follow_up" || action === "rescheduled") return false
   const nextFollowUpAt = String(row.nextFollowUpAt || row.next_follow_up_at || "").trim()
-  if (nextFollowUpAt) {
-    const at = new Date(nextFollowUpAt).getTime()
-    if (Number.isFinite(at) && at > Date.now()) return false
-  }
+  if (nextFollowUpAt && Number.isFinite(new Date(nextFollowUpAt).getTime())) return false
   return true
 }
 
@@ -162,9 +162,48 @@ export function extractOpenNewCallingLeads(payload: unknown): CachedNewLead[] {
   return out
 }
 
+function readSeenNewCallingLeadIds(): Record<string, true> {
+  return readJson<Record<string, true>>(CALLING_NEW_LEAD_SEEN_KEY, {})
+}
+
+export function markNewCallingLeadsSeen(ids: Array<string | null | undefined>) {
+  const map = readSeenNewCallingLeadIds()
+  let changed = false
+  for (const raw of ids) {
+    const id = String(raw || "").trim()
+    if (!id || map[id]) continue
+    map[id] = true
+    changed = true
+  }
+  if (changed) writeJson(CALLING_NEW_LEAD_SEEN_KEY, map)
+}
+
+/** First visit marks leads already on the queue, so only a later new lead notifies. */
+export function primeNewCallingLeadAlerts(ids: Array<string | null | undefined>) {
+  if (typeof window === "undefined") return false
+  try {
+    if (localStorage.getItem(CALLING_NEW_LEAD_PRIMED_KEY) === "1") return false
+    markNewCallingLeadsSeen(ids)
+    localStorage.setItem(CALLING_NEW_LEAD_PRIMED_KEY, "1")
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function claimNewCallingLeadAnnouncement(leadId: string) {
+  const id = String(leadId || "").trim()
+  if (!id) return false
+  const seen = readSeenNewCallingLeadIds()
+  if (seen[id]) return false
+  markNewCallingLeadsSeen([id])
+  return true
+}
+
 export function claimCallingAlertAnnouncement(key: string) {
   const id = String(key || "").trim()
   if (!id || typeof window === "undefined") return true
+  if (id.startsWith("new:")) return claimNewCallingLeadAnnouncement(id.slice(4))
   try {
     const raw = sessionStorage.getItem(CALLING_ALERT_CLAIM_KEY)
     const map = raw ? (JSON.parse(raw) as Record<string, number>) : {}
@@ -176,6 +215,14 @@ export function claimCallingAlertAnnouncement(key: string) {
   } catch {
     return true
   }
+}
+
+/** Saving a follow-up inside the 10-minute window does not send the reminder again. */
+export function suppressImmediateFollowUpReminder(lead: FollowUpLeadLike) {
+  const at = new Date(String(lead.nextFollowUpAt || "")).getTime()
+  if (!Number.isFinite(at)) return
+  if (at - Date.now() > FOLLOW_UP_REMINDER_MINUTES * 60 * 1000) return
+  markFollowUpReminderSent(followUpReminderKey(lead, "soon"))
 }
 
 export function followUpLastMessage(lead: FollowUpLeadLike | null | undefined) {
