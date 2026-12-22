@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useRouter, useSearchParams } from "next/navigation"
 import { canOpenSection, getPostLoginPath } from "@/lib/user-access"
 import { useAuth } from "@/lib/auth-context"
-import { api, ApiError } from "@/lib/api"
+import { api, ApiError, invalidateCallingQueueSnapshot, peekCallingQueueSnapshot } from "@/lib/api"
 import {
   callingLeadAssignedToDealer,
   callingLeadAssignedToOtherDealer,
@@ -1433,6 +1433,7 @@ export default function CallingDataPage() {
         customerNote: created.customerNote || "",
       })
       setIsEditingLead(false)
+      invalidateCallingQueueSnapshot()
       setActiveSubTab("current")
       setFlowTab("current_lead")
       setCreateCustomLeadOpen(false)
@@ -2580,31 +2581,20 @@ export default function CallingDataPage() {
     ])
 
     try {
-      // Prefer /next (allocator). Treat /current as optional — it often 500s (SYS_001)
-      // while /next still returns the lead.
-      const nextResult = await Promise.allSettled([api.dealers.getCallingQueueNext()])
-      const currentResult = await Promise.allSettled([api.dealers.getCallingQueueCurrent()])
-      const nextResponse = nextResult[0].status === "fulfilled" ? nextResult[0].value : null
-      const currentResponse = currentResult[0].status === "fulfilled" ? currentResult[0].value : null
-
-      if (!nextResponse && !currentResponse) {
-        const failed =
-          nextResult[0].status === "rejected"
-            ? nextResult[0].reason
-            : currentResult[0].status === "rejected"
-              ? currentResult[0].reason
-              : new Error("Calling queue unavailable")
-        throw failed
+      const cachedQueue = peekCallingQueueSnapshot()
+      if (cachedQueue && excludeLeadIds.size === 0 && !preservePinnedLead) {
+        applyQueueResponse(cachedQueue, { preferNextLead: false, excludeLeadIds: [] })
+        setQueueLoading(false)
       }
+      // Refresh in the background. A prefetch already in flight is reused.
+      const nextResult = await Promise.allSettled([api.dealers.getCallingQueueNext({ fresh: true })])
+      const nextResponse = nextResult[0].status === "fulfilled" ? nextResult[0].value : null
+      const currentResponse = null
 
-      if (!nextResponse && currentResponse) {
-        console.warn(
-          "[calling-data] /calling-queue/next failed; using /current (or fallback) response only.",
-        )
-      } else if (nextResponse && !currentResponse) {
-        console.warn(
-          "[calling-data] /calling-queue/current failed (often SYS_001); using /next only.",
-        )
+      if (!nextResponse) {
+        const failed =
+          nextResult[0].status === "rejected" ? nextResult[0].reason : new Error("Calling queue unavailable")
+        throw failed
       }
       const toArray = (value: any): any[] => {
         if (Array.isArray(value)) return value
@@ -3765,6 +3755,7 @@ export default function CallingDataPage() {
         excludeLeadIds: [leadId],
       })
     }
+    invalidateCallingQueueSnapshot()
     void loadLeads({ excludeLeadIds: [leadId] })
     // Keep Call Analytics cards in sync with the action just submitted (no manual reload).
     void loadDealerAnalyticsActions()

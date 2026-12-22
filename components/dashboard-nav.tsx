@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { useRouter, usePathname } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
+import { prefetchCallingQueue } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -280,7 +281,7 @@ const getNavItems = (
 export function DashboardNav() {
   const router = useRouter()
   const pathname = usePathname()
-  const { dealer, logout, role, accountManager, access, modulePermissions } = useAuth()
+  const { dealer, logout, role, accountManager, access, modulePermissions, authReady, isAuthenticated } = useAuth()
   const isAdmin = isQuotationAdminAccess({ role, username: dealer?.username })
   const effectiveAccess = resolveEffectiveAccess({
     username: dealer?.username || accountManager?.username,
@@ -294,6 +295,12 @@ export function DashboardNav() {
   const [pricingViewScope, setPricingViewScope] = useState<PricingPdfScope | null>(null)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   usePricingTables()
+
+  useEffect(() => {
+    if (!authReady || !isAuthenticated || isAdmin) return
+    if (role !== "dealer" && !canOpenSection(effectiveAccess, role, "quotation")) return
+    void prefetchCallingQueue()
+  }, [authReady, isAuthenticated, isAdmin, role, effectiveAccess])
 
   useEffect(() => {
     try {

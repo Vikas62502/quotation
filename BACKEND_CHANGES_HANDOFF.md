@@ -5651,5 +5651,18 @@ Dark theme Accounts hover and summary-card contrast are frontend only. No API ch
 
 **Accept:** DeepCall data scrolls on mobile, and a stored recording plays in the browser and in the APK.
 
+---
 
+## 125. Calling Data load time (**§DZ**) — Dec 22 2026
 
+**Frontend (shipped):** Overview starts the calling queue while quotations are still loading. Calling Data reuses that one request and paints a cached lead immediately. The app does the same on the dealer Dashboard tab.
+
+**Backend (must):**
+
+1. `GET /api/dealers/me/calling-queue/next` and `/current` share one snapshot for 1.5 seconds, so two callers do not rebuild the queue twice.
+2. The snapshot loads queue, counts, follow-ups, and recent actions together.
+3. When the dealer already has an open Social Media lead, the queue read skips the pool allocation transaction.
+4. Submit, claim, assign, and custom-lead create clear that dealer's cached snapshot.
+5. Default recent-action rows on the queue snapshot are 200. Full history stays on calling-actions.
+
+**Accept:** A second `GET /api/dealers/me/calling-queue/next` within 1.5 seconds returns the same current lead without rebuilding the queue.

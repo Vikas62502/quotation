@@ -25,7 +25,7 @@ import { Badge } from "@/components/ui/badge"
 import { QuotationStatusChip } from "@/components/status-icon"
 import { QuotationDetailsDialog } from "@/components/quotation-details-dialog"
 import { VisitManagementDialog } from "@/components/visit-management-dialog"
-import { api, ApiError, apiErrorToUserMessage } from "@/lib/api"
+import { api, ApiError, apiErrorToUserMessage, prefetchCallingQueue } from "@/lib/api"
 import { useQuotationDocumentFileUpload } from "@/hooks/use-quotation-document-file-upload"
 import { buildDocumentsMultipartFormData, firstPendingDocumentFileField } from "@/lib/quotation-documents-form"
 import { calculateSystemSize } from "@/lib/pricing-tables"
@@ -285,6 +285,7 @@ export default function DashboardPage() {
     }
 
     loadQuotations()
+    void prefetchCallingQueue()
   }, [isAuthenticated, router, dealer, role, access])
 
   const loadQuotations = async () => {

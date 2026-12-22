@@ -8286,6 +8286,18 @@ Dealers schedule a site visit with or without a quotation. The assigned visitor 
 
 **Accept:** The dealer's DeepCall tab can be filled from `deepcallLeads`, and a DeepCall follow-up still comes back on the follow-up list with source DeepCall.
 
+## §DZ — Calling Data load time — Dec 22 2026
+
+**Status: backend implemented** — HANDOFF **§125**
+
+| # | Deliverable |
+|---|-------------|
+| **A** | `GET /api/dealers/me/calling-queue/next` and `/current` reuse one dealer snapshot for 1.5 seconds |
+| **B** | Queue, counts, follow-ups, and recent actions load together |
+| **C** | Submit, claim, assign, and custom-lead create clear that dealer's cached snapshot |
+
+**Accept:** A repeat queue GET within 1.5 seconds returns the current lead. After Submit, the next GET returns the following lead.
+
 ---
 
 

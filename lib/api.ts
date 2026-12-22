@@ -537,6 +537,46 @@ function isRetryableCallingQueueError(error: unknown): boolean {
   )
 }
 
+const CALLING_QUEUE_CACHE_MS = 15_000
+let callingQueueCache: { at: number; value: any } | null = null
+let callingQueueInflight: Promise<any> | null = null
+
+/** Last calling-queue snapshot, including a stale one, so Calling Data can paint immediately. */
+export function peekCallingQueueSnapshot<T = any>(): T | null {
+  return (callingQueueCache?.value as T) ?? null
+}
+
+export function invalidateCallingQueueSnapshot() {
+  callingQueueCache = null
+}
+
+/** Start the calling queue while Overview is still loading. One in-flight request is shared. */
+export function prefetchCallingQueue() {
+  return loadCallingQueueSnapshot(false)
+}
+
+async function loadCallingQueueSnapshot(fresh: boolean) {
+  if (!fresh && callingQueueCache && Date.now() - callingQueueCache.at < CALLING_QUEUE_CACHE_MS) {
+    return callingQueueCache.value
+  }
+  if (callingQueueInflight) return callingQueueInflight
+  if (fresh) callingQueueCache = null
+  callingQueueInflight = fetchCallingQueueFromPaths([
+    "/dealers/me/calling-queue/next",
+    "/dealers/me/lead-queue/next",
+    "/dealers/me/calling-queue/current",
+    "/dealers/me/lead-queue/current",
+  ])
+    .then((value) => {
+      callingQueueCache = { at: Date.now(), value }
+      return value
+    })
+    .finally(() => {
+      callingQueueInflight = null
+    })
+  return callingQueueInflight
+}
+
 /** Walk calling-queue aliases without Next.js console-error overlays; retry one network blip. */
 async function fetchCallingQueueFromPaths<T = any>(paths: string[]): Promise<T> {
   const run = async (): Promise<T> => {
@@ -1106,22 +1146,12 @@ export const api = {
       throw lastError instanceof Error ? lastError : new ApiError("Visitors list unavailable", "HTTP_404")
     },
 
-    getCallingQueueNext: async () => {
-      return fetchCallingQueueFromPaths([
-        "/dealers/me/calling-queue/next",
-        "/dealers/me/lead-queue/next",
-        "/dealers/me/calling-queue/current",
-        "/dealers/me/lead-queue/current",
-      ])
+    getCallingQueueNext: async (options?: { fresh?: boolean }) => {
+      return loadCallingQueueSnapshot(options?.fresh === true)
     },
 
-    getCallingQueueCurrent: async () => {
-      return fetchCallingQueueFromPaths([
-        "/dealers/me/calling-queue/current",
-        "/dealers/me/lead-queue/current",
-        "/dealers/me/calling-queue/next",
-        "/dealers/me/lead-queue/next",
-      ])
+    getCallingQueueCurrent: async (options?: { fresh?: boolean }) => {
+      return loadCallingQueueSnapshot(options?.fresh === true)
     },
 
     listNotifications: async (type?: "visit" | "new_lead" | "follow_up") => {
