@@ -34,7 +34,6 @@ import {
   Unlock,
   Wrench,
   TrendingUp,
-  Building2,
   Phone,
   Banknote,
   Gauge,
@@ -666,22 +665,22 @@ function pickCollectChairbordAmountFromPhase(phase: any): number | undefined {
 
 function accountsPaymentGridClass(showProfit: boolean, showActions = true) {
   return cn(
-    "grid w-full items-start gap-x-3 gap-y-1.5",
+    "grid w-full min-w-0 items-start gap-x-1 gap-y-1 xl:gap-x-px",
     "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3",
     showProfit
       ? showActions
-        ? "xl:grid-cols-[minmax(14rem,1.3fr)_minmax(6.5rem,0.65fr)_minmax(5.5rem,0.5fr)_minmax(5.5rem,0.5fr)_minmax(5.5rem,0.45fr)_minmax(6.25rem,0.6fr)_minmax(8.5rem,0.85fr)_minmax(6.5rem,0.6fr)_minmax(5.25rem,0.45fr)_minmax(5.25rem,0.45fr)_9.75rem]"
-        : "xl:grid-cols-[minmax(14rem,1.3fr)_minmax(6.5rem,0.65fr)_minmax(5.5rem,0.5fr)_minmax(5.5rem,0.5fr)_minmax(5.5rem,0.45fr)_minmax(6.25rem,0.6fr)_minmax(8.5rem,0.85fr)_minmax(6.5rem,0.6fr)_minmax(5.25rem,0.45fr)_minmax(5.25rem,0.45fr)]"
+        ? "xl:grid-cols-[minmax(11rem,11.15rem)_minmax(4rem,0.46fr)_minmax(4.5rem,0.46fr)_minmax(4rem,0.46fr)_minmax(4.7rem,0.52fr)_5.5rem_minmax(6.7rem,0.9fr)_minmax(4rem,0.46fr)_minmax(2.5rem,0.32fr)_minmax(2.9rem,0.34fr)_minmax(8.5rem,8.65rem)]"
+        : "xl:grid-cols-[minmax(11rem,11.15rem)_minmax(4rem,0.46fr)_minmax(4.5rem,0.46fr)_minmax(4rem,0.46fr)_minmax(4.7rem,0.52fr)_5.5rem_minmax(6.7rem,0.9fr)_minmax(4rem,0.46fr)_minmax(2.5rem,0.32fr)_minmax(2.9rem,0.34fr)]"
       : showActions
-        ? "xl:grid-cols-[minmax(14.5rem,1.4fr)_minmax(6.75rem,0.65fr)_minmax(5.5rem,0.5fr)_minmax(5.5rem,0.5fr)_minmax(5.5rem,0.45fr)_minmax(6.5rem,0.6fr)_minmax(8.5rem,0.85fr)_minmax(7rem,0.7fr)_9.75rem]"
-        : "xl:grid-cols-[minmax(14.5rem,1.4fr)_minmax(6.75rem,0.65fr)_minmax(5.5rem,0.5fr)_minmax(5.5rem,0.5fr)_minmax(5.5rem,0.45fr)_minmax(6.5rem,0.6fr)_minmax(8.5rem,0.85fr)_minmax(7rem,0.7fr)]",
+        ? "xl:grid-cols-[minmax(11rem,11.2rem)_minmax(4.1rem,0.48fr)_minmax(4.5rem,0.48fr)_minmax(4.1rem,0.48fr)_minmax(4.8rem,0.54fr)_5.5rem_minmax(6.8rem,0.92fr)_minmax(4.1rem,0.48fr)_minmax(8.5rem,8.65rem)]"
+        : "xl:grid-cols-[minmax(11rem,11.2rem)_minmax(4.1rem,0.48fr)_minmax(4.5rem,0.48fr)_minmax(4.1rem,0.48fr)_minmax(4.8rem,0.54fr)_5.5rem_minmax(6.8rem,0.92fr)_minmax(4.1rem,0.48fr)]",
   )
 }
 
 const ACCOUNTS_STICKY_CUSTOMER =
   "xl:sticky xl:left-0 xl:z-[25] xl:bg-white xl:shadow-[8px_0_14px_-10px_rgba(15,23,42,0.28)] group-hover:xl:bg-teal-50"
 const ACCOUNTS_STICKY_ACTIONS =
-  "xl:sticky xl:right-0 xl:z-[25] xl:bg-white xl:pl-2 xl:pr-3 xl:shadow-[-10px_0_16px_-12px_rgba(15,23,42,0.3)] group-hover:xl:bg-teal-50"
+  "xl:sticky xl:right-0 xl:z-[25] xl:bg-white xl:pl-1 xl:pr-1.5 xl:shadow-[-10px_0_16px_-12px_rgba(15,23,42,0.3)] group-hover:xl:bg-teal-50"
 
 function accountsFileStageIcon(label: string) {
   const key = label.toLowerCase()
@@ -3673,10 +3672,24 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
           quotationId: q.id || "",
           customerName: formatPersonName(q.customer?.firstName, q.customer?.lastName, "Unknown"),
           customerMobile: q.customer?.mobile || "",
-          dealerName: q.dealer
-            ? formatPersonName(q.dealer.firstName, q.dealer.lastName, "Unassigned")
-            : "Unassigned",
-          dealerMobile: q.dealer?.mobile || "",
+          dealerName: (() => {
+            const fromDealer = q.dealer
+              ? formatPersonName(q.dealer.firstName, q.dealer.lastName, "")
+              : ""
+            const fromRow = String(
+              (q as { dealerName?: string; dealer_name?: string }).dealerName ||
+                (q as { dealer_name?: string }).dealer_name ||
+                "",
+            ).trim()
+            return fromDealer || fromRow || "Unassigned"
+          })(),
+          dealerMobile:
+            String(q.dealer?.mobile || "").trim() ||
+            String(
+              (q as { dealerMobile?: string; dealer_mobile?: string }).dealerMobile ||
+                (q as { dealer_mobile?: string }).dealer_mobile ||
+                "",
+            ).trim(),
           dealerId: String(q.dealerId || q.dealer?.id || "").trim() || undefined,
           subtotal: effectiveSubtotal,
           originalSubtotal,
@@ -3731,9 +3744,17 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
             {
               customerName: formatPersonName(q.customer?.firstName, q.customer?.lastName, "Unknown"),
               customerMobile: q.customer?.mobile || "",
-              dealerName: q.dealer
-                ? formatPersonName(q.dealer.firstName, q.dealer.lastName, "Unassigned")
-                : "Unassigned",
+              dealerName: (() => {
+                const fromDealer = q.dealer
+                  ? formatPersonName(q.dealer.firstName, q.dealer.lastName, "")
+                  : ""
+                const fromRow = String(
+                  (q as { dealerName?: string; dealer_name?: string }).dealerName ||
+                    (q as { dealer_name?: string }).dealer_name ||
+                    "",
+                ).trim()
+                return fromDealer || fromRow || "Unassigned"
+              })(),
             },
           ),
           paymentStatus: settlementApplied
@@ -7080,22 +7101,13 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                         ref={paymentListScrollRef}
                         className="native-scroll-list max-h-[min(78vh,900px)] overflow-y-auto overflow-x-hidden overscroll-contain rounded-xl border border-teal-200/70 bg-white shadow-sm [scrollbar-gutter:stable]"
                       >
-                      <div className="overflow-x-auto overscroll-x-contain pb-1 max-xl:overflow-x-hidden">
+                      <div className="min-w-0 pb-1">
                       <div
-                        className={cn(
-                          "space-y-0 divide-y divide-teal-100/80 max-xl:space-y-1.5 max-xl:divide-y-0 max-xl:p-1.5",
-                          showAccountsSiteProfit
-                            ? showAccountsActions
-                              ? "xl:min-w-[92rem]"
-                              : "xl:min-w-[80rem]"
-                            : showAccountsActions
-                              ? "xl:min-w-[82rem]"
-                              : "xl:min-w-[70rem]",
-                        )}
+                        className="min-w-0 space-y-0 divide-y divide-teal-100/80 max-xl:space-y-1.5 max-xl:divide-y-0 max-xl:p-1.5"
                       >
                       <div
                         className={cn(
-                          "sticky top-0 z-30 border-b border-teal-200/80 bg-teal-50/95 px-3 py-2 backdrop-blur supports-[backdrop-filter]:bg-teal-50/90",
+                          "sticky top-0 z-40 border-b border-teal-200/80 bg-teal-50 px-3 py-2 xl:pl-[9px] xl:pr-1.5",
                           accountsPaymentGridClass(showAccountsSiteProfit, showAccountsActions),
                           "hidden xl:grid",
                         )}
@@ -7106,11 +7118,11 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                             "Subtotal",
                             "Paid",
                             "Remaining",
-                            "Approve date",
                             "Payment",
+                            "Approval date",
                             "File status",
                             "Bank · IFSC",
-                            ...(showAccountsSiteProfit ? ["Cost of site", "Profit"] : []),
+                            ...(showAccountsSiteProfit ? ["COST", "Profit"] : []),
                             ...(showAccountsActions ? [""] : []),
                           ] as const
                         ).map((label, index) => {
@@ -7163,7 +7175,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                           <div
                             key={payment.quotationId}
                             className={cn(
-                              "group relative isolate border-l-[3px] bg-white transition-colors hover:bg-teal-50 max-xl:rounded-lg max-xl:border max-xl:border-teal-200/70 max-xl:border-l-[3px] max-xl:p-2 max-xl:shadow-sm xl:px-2.5 xl:py-1.5 xl:pr-3",
+                              "group relative isolate border-l-[3px] bg-white transition-colors hover:bg-teal-50 max-xl:rounded-lg max-xl:border max-xl:border-teal-200/70 max-xl:border-l-[3px] max-xl:p-2 max-xl:shadow-sm xl:px-1.5 xl:py-1.5",
                               isCompletedPayment
                                 ? "border-l-emerald-500"
                                 : isPartialPayment
@@ -7182,8 +7194,14 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                                   </p>
                                   <p className="truncate text-[10px] tabular-nums text-slate-500">
                                     {payment.customerMobile || "No mobile"}
-                                    <span className="mx-1 text-slate-300">·</span>
-                                    <span className="truncate">{payment.dealerName || "Unassigned"}</span>
+                                  </p>
+                                  <p
+                                    className="whitespace-nowrap text-[10px] leading-snug text-slate-600"
+                                    title={`${payment.dealerName || "Unassigned"} ${payment.dealerMobile || "No contact"}`}
+                                  >
+                                    <span className="font-medium text-slate-800">{payment.dealerName || "Unassigned"}</span>
+                                    {" "}
+                                    <span className="whitespace-nowrap tabular-nums">{payment.dealerMobile || "No contact"}</span>
                                   </p>
                                 </div>
                                 <span
@@ -7226,6 +7244,55 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                                 {getPaymentTypeLabel(payment.paymentType || payment.paymentMode)}
                                 {(panel || panelKw) ? ` · ${[panel, panelKw].filter(Boolean).join(" ")}` : ""}
                               </p>
+
+                              <div className="grid grid-cols-2 gap-2">
+                                <div>
+                                  <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Approval date</p>
+                                  <p className="mt-0.5 flex items-center gap-1 text-[10px] font-medium text-slate-600">
+                                    <CalendarIcon className="size-3 shrink-0 text-teal-600/80" />
+                                    <span>{formatAdminDateOnly(payment.statusApprovedAt)}</span>
+                                  </p>
+                                </div>
+                                <div>
+                                  <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">File status</p>
+                                {isOfficeOutsidePayment(payment) ? (
+                                  <span className="inline-flex items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-700">
+                                    <Truck className="size-3" />
+                                    Outside
+                                  </span>
+                                ) : (
+                                  <div className="flex flex-col gap-0.5">
+                                    {getJourneyFileStatusStages(payment.quotation).map((item) => {
+                                      const stageLabel =
+                                        item.label === "Final confirmation"
+                                          ? "Final"
+                                          : item.label === "Installation"
+                                            ? "Install"
+                                            : item.label
+                                      const StageIcon = accountsFileStageIcon(item.label)
+                                      const tone = accountsFileStageTone(String(item.status))
+                                      const approvedAtLabel = formatFileStatusApprovedAt(item.approvedAt)
+                                      return (
+                                        <span
+                                          key={item.label}
+                                          className={cn(
+                                            "inline-flex w-fit max-w-full items-center gap-1 rounded-md border px-1.5 py-0.5 text-[9px] font-semibold",
+                                            tone.wrap,
+                                          )}
+                                        >
+                                          <StageIcon className="size-3 shrink-0" />
+                                          <span className="whitespace-nowrap">{stageLabel}</span>
+                                          <span className={cn("size-1.5 shrink-0 rounded-full", tone.dot)} />
+                                          <span className="whitespace-nowrap font-medium tabular-nums">
+                                            {approvedAtLabel || item.statusLabel}
+                                          </span>
+                                        </span>
+                                      )
+                                    })}
+                                  </div>
+                                )}
+                                </div>
+                              </div>
 
                               {showAccountsActions ? (
                                 <div className="flex items-center gap-1.5">
@@ -7343,7 +7410,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
 
                             <div className={cn(accountsPaymentGridClass(showAccountsSiteProfit, showAccountsActions), "hidden xl:grid")}>
                               <AccountsCol className={cn("col-span-2 sm:col-span-3 xl:col-span-1 overflow-hidden bg-white group-hover:bg-teal-50", ACCOUNTS_STICKY_CUSTOMER)}>
-                                <div className="relative z-[1] min-w-0 max-w-full space-y-1 overflow-hidden bg-inherit pr-2">
+                                <div className="relative z-[1] min-w-0 max-w-full space-y-1 overflow-hidden bg-inherit">
                                   <div className="min-w-0 overflow-hidden">
                                     <p className="truncate text-[13px] font-semibold leading-snug text-slate-900" title={payment.customerName}>
                                       {payment.customerName}
@@ -7353,31 +7420,14 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                                       <span className="truncate">{payment.customerMobile || "No mobile"}</span>
                                     </p>
                                   </div>
-                                  <div
-                                    className={cn(
-                                      "flex max-w-full min-w-0 items-center gap-1 overflow-hidden rounded-md border px-1.5 py-0.5",
-                                      isOfficeOutsidePayment(payment)
-                                        ? "border-violet-200/80 bg-violet-50/80"
-                                        : "border-sky-200/80 bg-sky-50/70",
-                                    )}
+                                  <p
+                                    className="whitespace-nowrap text-[10px] leading-snug text-slate-600"
+                                    title={`${payment.dealerName || "Unassigned"} ${payment.dealerMobile || "No contact"}`}
                                   >
-                                    {isOfficeOutsidePayment(payment) ? (
-                                      <Truck className="size-3 shrink-0 text-violet-600" />
-                                    ) : (
-                                      <Building2 className="size-3 shrink-0 text-sky-600" />
-                                    )}
-                                    <div className="min-w-0 flex-1 overflow-hidden">
-                                      <p
-                                        className="truncate text-[11px] font-medium leading-snug text-slate-800"
-                                        title={payment.dealerName || "Unassigned"}
-                                      >
-                                        {payment.dealerName || "Unassigned"}
-                                      </p>
-                                      <p className="truncate text-[10px] leading-snug tabular-nums text-slate-500">
-                                        {payment.dealerMobile || "No contact"}
-                                      </p>
-                                    </div>
-                                  </div>
+                                    <span className="font-medium text-slate-800">{payment.dealerName || "Unassigned"}</span>
+                                    {" "}
+                                    <span className="whitespace-nowrap tabular-nums">{payment.dealerMobile || "No contact"}</span>
+                                  </p>
                                 </div>
                               </AccountsCol>
 
@@ -7500,11 +7550,14 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                                   </p>
                                 )}
                                 {paymentType === "mix" ? (
-                                  <p className="mt-0.5 max-w-full truncate text-[10px] leading-snug text-muted-foreground">
-                                    L ₹{getTotalPaidForSide(payment.phases, "loan").toLocaleString("en-IN")}
-                                    {" · "}
-                                    C ₹{getTotalPaidForSide(payment.phases, "cash").toLocaleString("en-IN")}
-                                  </p>
+                                  <div className="mt-0.5 space-y-0.5 text-[10px] leading-snug text-muted-foreground">
+                                    <p className="whitespace-nowrap tabular-nums">
+                                      Loan ₹{getTotalPaidForSide(payment.phases, "loan").toLocaleString("en-IN")}
+                                    </p>
+                                    <p className="whitespace-nowrap tabular-nums">
+                                      Cash ₹{getTotalPaidForSide(payment.phases, "cash").toLocaleString("en-IN")}
+                                    </p>
+                                  </div>
                                 ) : null}
                               </AccountsCol>
 
@@ -7550,42 +7603,41 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                                   </TooltipContent>
                                 </Tooltip>
                                 {paymentType === "mix" ? (
-                                  <p className="mt-0.5 max-w-full truncate text-[10px] leading-snug text-muted-foreground">
-                                    L ₹{getRemainingForSide(payment, "loan").toLocaleString("en-IN")}
-                                    {" · "}
-                                    C ₹{getRemainingForSide(payment, "cash").toLocaleString("en-IN")}
-                                  </p>
+                                  <div className="mt-0.5 space-y-0.5 text-[10px] leading-snug text-muted-foreground">
+                                    <p className="whitespace-nowrap tabular-nums">
+                                      Loan ₹{getRemainingForSide(payment, "loan").toLocaleString("en-IN")}
+                                    </p>
+                                    <p className="whitespace-nowrap tabular-nums">
+                                      Cash ₹{getRemainingForSide(payment, "cash").toLocaleString("en-IN")}
+                                    </p>
+                                  </div>
                                 ) : null}
                               </AccountsCol>
 
-                              <AccountsCol label="Approve date">
-                                <p className="flex items-center gap-1 text-[11px] font-medium leading-snug text-slate-700">
-                                  <CalendarIcon className="size-3 shrink-0 text-teal-600/80" />
-                                  <span className="whitespace-nowrap">{formatAdminDateOnly(payment.statusApprovedAt)}</span>
-                                </p>
-                              </AccountsCol>
-
                               <AccountsCol label="Payment">
-                                <div className="min-w-0 space-y-1">
+                                <div className="min-w-0 space-y-0.5">
                                   <p className="flex min-w-0 items-center gap-1 text-[12px] font-semibold leading-none text-slate-900">
                                     <Banknote className="size-3.5 shrink-0 text-teal-600" />
                                     <span className="truncate">{getPaymentTypeLabel(payment.paymentType || payment.paymentMode)}</span>
                                   </p>
                                   {paymentType === "mix" ? (
-                                    <p className="truncate text-[10px] leading-snug text-slate-500">
-                                      L ₹{getMixLoanCap(payment).toLocaleString("en-IN")}
-                                      {" · "}
-                                      C ₹{getMixCashCap(payment).toLocaleString("en-IN")}
-                                    </p>
+                                    <div className="space-y-0.5 text-[10px] leading-snug text-slate-500">
+                                      <p className="whitespace-nowrap tabular-nums">
+                                        Loan ₹{getMixLoanCap(payment).toLocaleString("en-IN")}
+                                      </p>
+                                      <p className="whitespace-nowrap tabular-nums">
+                                        Cash ₹{getMixCashCap(payment).toLocaleString("en-IN")}
+                                      </p>
+                                    </div>
                                   ) : paymentType === "loan" &&
                                     (payment.loanAmount || getMixLoanCap(payment)) ? (
-                                    <p className="truncate text-[10px] text-slate-500">
+                                    <p className="whitespace-nowrap text-[10px] tabular-nums text-slate-500">
                                       Loan ₹{(payment.loanAmount || getMixLoanCap(payment)).toLocaleString("en-IN")}
                                     </p>
                                   ) : null}
                                   <span
                                     className={cn(
-                                      "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold",
+                                      "inline-flex w-fit max-w-full items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold",
                                       effectiveStatus === "completed"
                                         ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                                         : effectiveStatus === "partial"
@@ -7594,62 +7646,81 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                                     )}
                                   >
                                     {effectiveStatus === "completed" ? (
-                                      <CircleCheck className="size-3" />
+                                      <CircleCheck className="size-3 shrink-0" />
                                     ) : effectiveStatus === "partial" ? (
-                                      <CircleDot className="size-3" />
+                                      <CircleDot className="size-3 shrink-0" />
                                     ) : (
-                                      <CircleDashed className="size-3" />
+                                      <CircleDashed className="size-3 shrink-0" />
                                     )}
-                                    {statusLabel}
+                                    <span className="truncate">{statusLabel}</span>
                                   </span>
                                 </div>
                               </AccountsCol>
 
+                              <AccountsCol label="Approval date" className="min-w-0">
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium leading-snug text-slate-700">
+                                  <CalendarIcon className="size-3 shrink-0 text-teal-600/80" />
+                                  <span className="whitespace-nowrap">{formatAdminDateOnly(payment.statusApprovedAt)}</span>
+                                </span>
+                              </AccountsCol>
+
                               <AccountsCol label="File status" className="min-w-0">
-                                <div className="flex flex-wrap gap-1">
-                                  {isOfficeOutsidePayment(payment) ? (
-                                    <span className="inline-flex items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-700">
-                                      <Truck className="size-3" />
-                                      Outside
-                                    </span>
-                                  ) : getJourneyFileStatusStages(payment.quotation).map((item) => {
-                                    const stageLabel =
-                                      item.label === "Final confirmation"
-                                        ? "Final"
-                                        : item.label === "Installation"
-                                          ? "Install"
-                                          : item.label
-                                    const StageIcon = accountsFileStageIcon(item.label)
-                                    const tone = accountsFileStageTone(String(item.status))
-                                    const approvedAtLabel = formatFileStatusApprovedAt(item.approvedAt)
-                                    return (
-                                      <span
-                                        key={item.label}
-                                        title={`${stageLabel}: ${item.statusLabel}${approvedAtLabel ? ` · ${approvedAtLabel}` : ""}`}
-                                        className={cn(
-                                          "inline-flex max-w-full items-center gap-1 rounded-md border px-1.5 py-0.5 text-[9px] font-semibold",
-                                          tone.wrap,
-                                        )}
-                                      >
-                                        <StageIcon className="size-3 shrink-0" />
-                                        <span className="truncate">{stageLabel}</span>
-                                        <span className={cn("size-1.5 shrink-0 rounded-full", tone.dot)} />
-                                      </span>
-                                    )
-                                  })}
-                                </div>
+                                {isOfficeOutsidePayment(payment) ? (
+                                  <span className="inline-flex w-fit items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-700">
+                                    <Truck className="size-3" />
+                                    Outside
+                                  </span>
+                                ) : (
+                                  <div className="flex min-w-0 flex-col gap-0.5">
+                                    {getJourneyFileStatusStages(payment.quotation).map((item) => {
+                                      const stageLabel =
+                                        item.label === "Final confirmation"
+                                          ? "Final"
+                                          : item.label === "Installation"
+                                            ? "Install"
+                                            : item.label
+                                      const tone = accountsFileStageTone(String(item.status))
+                                      const approvedAtLabel = formatFileStatusApprovedAt(item.approvedAt)
+                                      return (
+                                        <span
+                                          key={item.label}
+                                          title={`${stageLabel}: ${item.statusLabel}${approvedAtLabel ? ` · ${approvedAtLabel}` : ""}`}
+                                          className={cn(
+                                            "inline-flex w-full max-w-full items-center gap-0.5 rounded-md border px-1 py-0.5 text-[9px] font-semibold",
+                                            tone.wrap,
+                                          )}
+                                        >
+                                          <span className="whitespace-nowrap">{stageLabel}</span>
+                                          <span className={cn("size-1.5 shrink-0 rounded-full", tone.dot)} />
+                                          <span className="whitespace-nowrap font-medium tabular-nums">
+                                            {approvedAtLabel || item.statusLabel}
+                                          </span>
+                                        </span>
+                                      )
+                                    })}
+                                  </div>
+                                )}
                               </AccountsCol>
 
                               <AccountsCol label="Bank · IFSC">
-                                <p className="flex min-w-0 items-start gap-1 text-[10px] font-medium leading-snug text-slate-600">
-                                  <Landmark className="mt-0.5 size-3 shrink-0 text-teal-600/80" />
-                                  <span className="min-w-0 break-words">{getFinancingBankDisplay(payment)}</span>
-                                </p>
+                                <div className="min-w-0 text-[10px] font-medium leading-snug text-slate-600" title={getFinancingBankDisplay(payment)}>
+                                  <p className="flex min-w-0 items-start gap-1">
+                                    <Landmark className="mt-0.5 size-3 shrink-0 text-teal-600/80" />
+                                    <span className="min-w-0 whitespace-normal break-words">
+                                      {String(payment.bankName || "").trim() || (payment.bankIfsc ? "" : "—")}
+                                    </span>
+                                  </p>
+                                  {String(payment.bankIfsc || "").trim() ? (
+                                    <p className="whitespace-nowrap pl-4 tabular-nums">
+                                      {String(payment.bankIfsc || "").trim().toUpperCase()}
+                                    </p>
+                                  ) : null}
+                                </div>
                               </AccountsCol>
 
                               {showAccountsSiteProfit ? (
                               <>
-                              <AccountsCol label="Cost of site">
+                              <AccountsCol label="COST">
                                 {(() => {
                                   const ledger = getLedgerAmounts(subvendorLedgerMap, payment.quotationId)
                                   const rowSiteCost = getAccountsTableSiteCost(
@@ -7722,13 +7793,13 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
 
                               {showAccountsActions ? (
                               <AccountsCol className={cn("col-span-2 sm:col-span-3 xl:col-span-1 flex min-w-0 overflow-hidden bg-white group-hover:bg-teal-50 xl:justify-end", ACCOUNTS_STICKY_ACTIONS)}>
-                                <div className="relative z-[1] flex w-full min-w-0 max-w-[9.5rem] flex-col items-stretch gap-1 bg-inherit sm:max-w-none">
+                                <div className="relative z-[1] flex w-full min-w-0 flex-col items-stretch gap-1 bg-inherit">
                                   {isOfficeOutsidePayment(payment) ? (
                                     sentToOutside ? (
                                     <div className="flex items-center gap-1 min-w-0">
                                       <Badge
                                         variant="outline"
-                                        className="min-w-0 flex-1 justify-center text-[9px] px-1.5 h-5 border-violet-400/80 text-violet-800 bg-violet-50 whitespace-nowrap truncate"
+                                        className="min-w-0 flex-1 justify-center text-[9px] px-1.5 h-5 border-violet-400/80 text-violet-800 bg-violet-50 whitespace-nowrap"
                                       >
                                         Sent to outside
                                       </Badge>
@@ -7772,7 +7843,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                                       title="Send this Office Outside file to Vendor Outside"
                                     >
                                       <Send className="w-3 h-3 mr-1 shrink-0" />
-                                      <span className="truncate">
+                                      <span className="whitespace-nowrap">
                                         {sendingOfficeOutsideToOutsideId === payment.quotationId
                                           ? "Sending..."
                                           : "Send to Outside"}
@@ -7783,7 +7854,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                                     <div className="flex items-center gap-1 min-w-0">
                                       <Badge
                                         variant="outline"
-                                        className="min-w-0 flex-1 justify-center text-[9px] px-1.5 h-5 border-emerald-500 text-emerald-700 whitespace-nowrap truncate"
+                                        className="min-w-0 flex-1 justify-center text-[9px] px-1.5 h-5 border-emerald-500 text-emerald-700 whitespace-nowrap"
                                       >
                                         Sent to installer
                                       </Badge>
@@ -7826,7 +7897,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                                       title="Send this quotation to installer dashboard"
                                     >
                                       <Send className="w-3 h-3 mr-1 shrink-0" />
-                                      <span className="truncate">
+                                      <span className="whitespace-nowrap">
                                         {releasingInstallationId === payment.quotationId
                                           ? "Sending..."
                                           : "Send to Installer"}

@@ -61,7 +61,7 @@ function DeepcallRecordingPlayer({
 }: {
   callId?: string | null
   index: number
-  fallbackUrl: string
+  fallbackUrl?: string
 }) {
   const [src, setSrc] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
@@ -89,7 +89,8 @@ function DeepcallRecordingPlayer({
           // Fall through to the DeepCall link when the app stream is unavailable.
         }
       }
-      if (!cancelled) setSrc(fallbackUrl)
+      if (!cancelled && fallbackUrl) setSrc(fallbackUrl)
+      else if (!cancelled) setFailed(true)
     }
     void load()
     return () => {
@@ -130,7 +131,9 @@ export function DeepcallCallMeta({
   const links = deepcallRecordingLinks(recordings)
   const when = formatDeepcallWhen(callAt)
   const duration = formatDeepcallDuration(durationSeconds)
-  if (!when && !duration && links.length === 0) return null
+  const canRequestRecording = Boolean(callId) && Number(durationSeconds || 0) > 0
+  const [requestRecording, setRequestRecording] = useState(false)
+  if (!when && !duration && links.length === 0 && !canRequestRecording) return null
 
   return (
     <div
@@ -150,6 +153,16 @@ export function DeepcallCallMeta({
             fallbackUrl={link.url}
           />
         ))
+      ) : canRequestRecording && requestRecording ? (
+        <DeepcallRecordingPlayer callId={callId} index={0} />
+      ) : canRequestRecording ? (
+        <button
+          type="button"
+          className="text-[11px] font-medium text-orange-700 underline-offset-2 hover:underline dark:text-orange-300"
+          onClick={() => setRequestRecording(true)}
+        >
+          Play recording
+        </button>
       ) : when || duration ? (
         <p className="text-[11px] text-muted-foreground">No recording for this call.</p>
       ) : null}

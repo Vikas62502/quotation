@@ -1223,6 +1223,10 @@ export default function CallingDataPage() {
   const [queueSanctionedLeadIds, setQueueSanctionedLeadIds] = useState<Set<string>>(() => new Set())
   const [queueLoading, setQueueLoading] = useState(true)
   const [historyLoading, setHistoryLoading] = useState(true)
+  const queueLoadInFlightRef = useRef(false)
+  const queuedLeadReloadRef = useRef<{ preservePinnedLead?: boolean; excludeLeadIds?: string[] } | null>(null)
+  const analyticsLoadInFlightRef = useRef(false)
+  const analyticsReloadQueuedRef = useRef(false)
   const [createCustomLeadOpen, setCreateCustomLeadOpen] = useState(false)
   const [isCreatingCustomLead, setIsCreatingCustomLead] = useState(false)
   const [customLeadForm, setCustomLeadForm] = useState({
@@ -2574,6 +2578,12 @@ export default function CallingDataPage() {
       return
     }
 
+    if (queueLoadInFlightRef.current) {
+      queuedLeadReloadRef.current = options || {}
+      return
+    }
+    queueLoadInFlightRef.current = true
+
     const preservePinnedLead = options?.preservePinnedLead ?? !!pinnedCurrentLeadRef.current
     const excludeLeadIds = new Set<string>([
       ...(options?.excludeLeadIds || []).map((id) => String(id || "").trim()).filter(Boolean),
@@ -2746,12 +2756,23 @@ export default function CallingDataPage() {
         variant: "destructive",
       })
     } finally {
+      queueLoadInFlightRef.current = false
       setQueueLoading(false)
+      const queued = queuedLeadReloadRef.current
+      if (queued) {
+        queuedLeadReloadRef.current = null
+        void loadLeads(queued)
+      }
     }
   }
 
   const loadDealerAnalyticsActions = async () => {
     if (!authReady || !isAuthenticated) return
+    if (analyticsLoadInFlightRef.current) {
+      analyticsReloadQueuedRef.current = true
+      return
+    }
+    analyticsLoadInFlightRef.current = true
 
     const storedBuckets = getStoredDealerActionBuckets()
     const localActions = mergeActionLogEntries(storedBuckets.all)
@@ -2769,6 +2790,11 @@ export default function CallingDataPage() {
         )
       }
       setHistoryLoading(false)
+      analyticsLoadInFlightRef.current = false
+      if (analyticsReloadQueuedRef.current) {
+        analyticsReloadQueuedRef.current = false
+        void loadDealerAnalyticsActions()
+      }
       return
     }
 
@@ -2823,7 +2849,12 @@ export default function CallingDataPage() {
       setNotConnectedActionItems((prev) => mergeActionLogEntries([...prev, ...notConnectedFromHistory]))
     }
     } finally {
+      analyticsLoadInFlightRef.current = false
       setHistoryLoading(false)
+      if (analyticsReloadQueuedRef.current) {
+        analyticsReloadQueuedRef.current = false
+        void loadDealerAnalyticsActions()
+      }
     }
   }
 
