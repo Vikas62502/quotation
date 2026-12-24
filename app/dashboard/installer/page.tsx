@@ -24,6 +24,7 @@ import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { InstallationTeamsDialog } from "@/components/installation-teams-dialog"
 import { api, apiErrorToUserMessage, ApiError, retrieveQuotationFromInstallation } from "@/lib/api"
+import { readScreenCache, writeScreenCache } from "@/lib/screen-data-cache"
 import { useToast } from "@/hooks/use-toast"
 import { formatPersonName } from "@/lib/name-display"
 import { confirmSave } from "@/lib/confirm-save"
@@ -249,7 +250,7 @@ const installerQuotationFromApiRecord = (raw: unknown): InstallerQuotation => {
 
 export default function InstallerDashboardPage() {
   const router = useRouter()
-  const { isAuthenticated, role, installer, installationTeamUser, logout, access, modulePermissions, officeLocation, dealer, accountManager } = useAuth()
+  const { isAuthenticated, authReady, role, installer, installationTeamUser, logout, access, modulePermissions, officeLocation, dealer, accountManager } = useAuth()
   const { toast } = useToast()
   const [isLoading, setIsLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<"all" | "pending" | "partial" | "done">("pending")
@@ -310,6 +311,7 @@ export default function InstallerDashboardPage() {
   )
 
   useEffect(() => {
+    if (!authReady) return
     if (!isAuthenticated) {
       router.push("/login")
       return
@@ -318,7 +320,7 @@ export default function InstallerDashboardPage() {
       router.replace("/dashboard/admin?tab=installation")
       return
     }
-  }, [isAuthenticated, role, router])
+  }, [authReady, isAuthenticated, role, router])
 
   useEffect(() => {
     const stored = localStorage.getItem("installerWorkflowMap")
@@ -373,6 +375,14 @@ export default function InstallerDashboardPage() {
 
   useEffect(() => {
     const loadInstallationQuotations = async () => {
+      const installerCacheName = `installer-quotations:${role || "installer"}:${installationTeamUser?.teamId || "all"}`
+      const cached = readScreenCache<{ quotations: InstallerQuotation[]; approvedIds: string[] }>(installerCacheName)
+      if (cached && Array.isArray(cached.quotations)) {
+        setQuotations(cached.quotations)
+        setInstallerQueueApprovedIds(new Set(cached.approvedIds || []))
+        setIsLoading(false)
+        return
+      }
       setIsLoading(true)
       try {
         if (useApi) {
@@ -389,8 +399,11 @@ export default function InstallerDashboardPage() {
                 : undefined,
             getQuotationById: (id) => api.quotations.getById(id, { suppressErrorLog: true }),
           })
-          setInstallerQueueApprovedIds(new Set([...approvedIds].filter((id) => !isInstallationForcedPending(id))))
-          setQuotations(rows.map((row) => installerQuotationFromApiRecord(row)) as InstallerQuotation[])
+          const approvedIdSet = new Set([...approvedIds].filter((id) => !isInstallationForcedPending(id)))
+          const installerRows = rows.map((row) => installerQuotationFromApiRecord(row)) as InstallerQuotation[]
+          setInstallerQueueApprovedIds(approvedIdSet)
+          setQuotations(installerRows)
+          writeScreenCache(installerCacheName, { quotations: installerRows, approvedIds: [...approvedIdSet] })
         } else {
           let localQuotations: InstallerQuotation[] = []
           try {
@@ -414,6 +427,7 @@ export default function InstallerDashboardPage() {
           }
           setInstallerQueueApprovedIds(new Set())
           setQuotations(list)
+          writeScreenCache(installerCacheName, { quotations: list, approvedIds: [] })
         }
       } catch {
         toast({
@@ -428,6 +442,14 @@ export default function InstallerDashboardPage() {
     }
     void loadInstallationQuotations()
   }, [toast, useApi, role, installationTeamUser?.teamId, modulePermissions, permissionCtx])
+
+  useEffect(() => {
+    if (quotations.length === 0) return
+    writeScreenCache(`installer-quotations:${role || "installer"}:${installationTeamUser?.teamId || "all"}`, {
+      quotations,
+      approvedIds: [...installerQueueApprovedIds],
+    })
+  }, [quotations, installerQueueApprovedIds, role, installationTeamUser?.teamId])
 
   useEffect(() => {
     if (!useApi) return
@@ -859,24 +881,20 @@ export default function InstallerDashboardPage() {
   }
 
   const startInstallationInProgress = (quotation: InstallerQuotation) => {
-    void (async () => {
-      if (useApi) {
-        try {
-          await api.admin.quotations.updateOperationalStatus(quotation.id, "installer_in_progress")
-        } catch {
-          // installer JWT may lack admin route — upload panel may still force start
-        }
-      }
-      setWorkflowMap((prev) => ({
-        ...prev,
-        [quotation.id]: {
-          ...(prev[quotation.id] || {}),
-          status: "inprogress",
-          updatedAt: new Date().toISOString(),
-        },
-      }))
-      openUploadPanel(quotation)
-    })()
+    setWorkflowMap((prev) => ({
+      ...prev,
+      [quotation.id]: {
+        ...(prev[quotation.id] || {}),
+        status: "inprogress",
+        updatedAt: new Date().toISOString(),
+      },
+    }))
+    openUploadPanel(quotation)
+    if (useApi) {
+      void api.admin.quotations.updateOperationalStatus(quotation.id, "installer_in_progress").catch(() => {
+        // Upload panel still sends force flags if the start call is unavailable.
+      })
+    }
   }
 
   const openInstallPhotosViewer = (quotation: InstallerQuotation) => {

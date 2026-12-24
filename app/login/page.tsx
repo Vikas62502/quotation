@@ -5,12 +5,11 @@ import type React from "react"
 import { useState, Suspense, useEffect } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
-import { ApiError } from "@/lib/api"
+import { api, ApiError } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { SolarLogo } from "@/components/solar-logo"
 import { Eye, EyeOff, Check } from "lucide-react"
 import { getPostLoginPath, readSessionAccess } from "@/lib/user-access"
@@ -18,11 +17,12 @@ import { getPostLoginPath, readSessionAccess } from "@/lib/user-access"
 function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { login, isAuthenticated, role, access } = useAuth()
+  const { login, loginWithOtp, isAuthenticated, authReady, role, access } = useAuth()
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [otpSent, setOtpSent] = useState(false)
+  const [loginMode, setLoginMode] = useState<"password" | "otp">("password")
 
   const routeAfterLogin = () => {
     const redirectTo = searchParams.get("redirect")
@@ -48,25 +48,25 @@ function LoginForm() {
 
   useEffect(() => {
     // Redirect if already logged in
-    if (isAuthenticated) {
+    if (authReady && isAuthenticated) {
       routeAfterLogin()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated, role, access, router, searchParams])
+  }, [authReady, isAuthenticated, role, access, router, searchParams])
 
   const [credentials, setCredentials] = useState({
     username: "",
     password: "",
-    mobile: "",
     otp: "",
   })
+  const [otpDestination, setOtpDestination] = useState("")
 
   const registered = searchParams.get("registered") === "true"
 
   const handlePasswordLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!credentials.username || !credentials.password) {
-      setError("Please enter username and password")
+      setError("Please enter username, email, or contact number and password")
       return
     }
 
@@ -96,10 +96,9 @@ function LoginForm() {
           }
         }, 100)
       } else {
-        setError("Invalid username or password. Please check your credentials.")
+        setError("Invalid username, email, contact number, or password.")
       }
     } catch (err) {
-      console.error("Login error:", err)
       // Provide more specific error messages
       if (err instanceof ApiError) {
         setError(err.message)
@@ -113,25 +112,67 @@ function LoginForm() {
     }
   }
 
-  const handleSendOtp = () => {
-    if (!/^\d{10}$/.test(credentials.mobile)) {
-      setError("Please enter a valid 10-digit mobile number")
+  const finishLogin = () => {
+    setTimeout(() => {
+      const granted = readSessionAccess()
+      const redirectTo = searchParams.get("redirect")
+      if (redirectTo === "account-management") {
+        router.push("/dashboard/account-management")
+      } else if (granted.length > 0) {
+        router.push(getPostLoginPath(granted))
+      } else {
+        const userRole = localStorage.getItem("userRole")
+        if (userRole === "hr") router.push("/dashboard/hr")
+        else if (userRole === "installer" || userRole === "installation-team") router.push("/dashboard/installer")
+        else if (userRole === "metering") router.push("/dashboard/metering")
+        else if (userRole === "baldev") router.push("/dashboard/baldev")
+        else if (userRole === "visitor") router.push("/visitor/dashboard")
+        else if (userRole === "admin" || userRole === "super-admin") router.push("/dashboard/admin")
+        else if (userRole === "account-management") router.push("/dashboard/account-management")
+        else router.push("/dashboard")
+      }
+    }, 100)
+  }
+
+  const handleSendOtp = async () => {
+    if (!credentials.username.trim()) {
+      setError("Please enter username, email, or contact number")
       return
     }
-    setOtpSent(true)
+    setIsLoading(true)
     setError("")
+    try {
+      const result = await api.auth.sendLoginOtp(credentials.username.trim())
+      setOtpSent(true)
+      setOtpDestination(result.destination || "")
+    } catch (err) {
+      setOtpSent(false)
+      if (err instanceof ApiError) setError(err.message)
+      else if (err instanceof Error) setError(err.message || "Could not send OTP")
+      else setError("Could not send OTP. Please try again.")
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   const handleOtpLogin = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!credentials.mobile || !credentials.otp) {
-      setError("Please enter mobile number and OTP")
+    if (!credentials.username.trim() || !/^\d{4}$/.test(credentials.otp)) {
+      setError("Please enter your login id and the 4-digit OTP")
       return
     }
-    if (credentials.otp.length === 6) {
-      setError("OTP login - In demo mode, please use password login")
-    } else {
-      setError("Please enter a valid 6-digit OTP")
+    setIsLoading(true)
+    setError("")
+    try {
+      const success = await loginWithOtp(credentials.username.trim(), credentials.otp)
+      if (success) finishLogin()
+      else setError("Invalid OTP. Please try again.")
+    } catch (err) {
+      if (err instanceof ApiError) setError(err.message)
+      else if (err instanceof Error) setError(err.message || "OTP login failed")
+      else setError("OTP login failed. Please try again.")
+    } finally {
+      setIsLoading(false)
     }
   }
 
@@ -160,16 +201,33 @@ function LoginForm() {
           <Card className="border-0 bg-transparent shadow-none md:border md:border-border md:bg-card md:shadow-sm">
             <CardHeader className="text-center pb-4">
               <CardTitle className="text-2xl">Welcome Back</CardTitle>
-              <CardDescription>Login as Dealer, Admin, or Visitor</CardDescription>
+              <CardDescription>Login with username, email, or contact number</CardDescription>
             </CardHeader>
             <CardContent>
-              <Tabs defaultValue="password">
-                <TabsList className="grid w-full grid-cols-2 mb-6">
-                  <TabsTrigger value="password">Password</TabsTrigger>
-                  <TabsTrigger value="otp">OTP</TabsTrigger>
-                </TabsList>
+              <div className="mb-6 grid w-full grid-cols-2 rounded-xl bg-orange-100/60 p-[3px]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginMode("password")
+                    setError("")
+                  }}
+                  className={`h-9 rounded-md text-sm font-medium ${loginMode === "password" ? "bg-background shadow-sm" : "text-muted-foreground"}`}
+                >
+                  Password
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginMode("otp")
+                    setError("")
+                  }}
+                  className={`h-9 rounded-md text-sm font-medium ${loginMode === "otp" ? "bg-background shadow-sm" : "text-muted-foreground"}`}
+                >
+                  OTP
+                </button>
+              </div>
 
-                <TabsContent value="password">
+                {loginMode === "password" ? (
                   <form onSubmit={handlePasswordLogin} className="space-y-4">
                     {error && (
                       <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive text-sm">
@@ -177,12 +235,14 @@ function LoginForm() {
                       </div>
                     )}
                     <div className="space-y-2">
-                      <Label htmlFor="username">Username</Label>
+                      <Label htmlFor="username">Username, email, or contact number</Label>
                       <Input
                         id="username"
                         value={credentials.username}
                         onChange={(e) => setCredentials((prev) => ({ ...prev, username: e.target.value }))}
-                        placeholder="Enter your username"
+                        placeholder="Username, email, or contact number"
+                        autoCapitalize="none"
+                        autoCorrect="off"
                         className="h-11"
                       />
                     </div>
@@ -226,9 +286,7 @@ function LoginForm() {
                       {isLoading ? "Logging in..." : "Login"}
                     </Button>
                   </form>
-                </TabsContent>
-
-                <TabsContent value="otp">
+                ) : (
                   <form onSubmit={handleOtpLogin} className="space-y-4">
                     {error && (
                       <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive text-sm">
@@ -236,37 +294,45 @@ function LoginForm() {
                       </div>
                     )}
                     <div className="space-y-2">
-                      <Label htmlFor="mobile">Mobile Number</Label>
+                      <Label htmlFor="otp-login-id">Username, email, or contact number</Label>
                       <Input
-                        id="mobile"
-                        type="tel"
-                        value={credentials.mobile}
-                        onChange={(e) => setCredentials((prev) => ({ ...prev, mobile: e.target.value }))}
-                        placeholder="Enter 10-digit mobile number"
-                        maxLength={10}
+                        id="otp-login-id"
+                        value={credentials.username}
+                        onChange={(e) => {
+                          setCredentials((prev) => ({ ...prev, username: e.target.value, otp: "" }))
+                          setOtpSent(false)
+                          setOtpDestination("")
+                        }}
+                        placeholder="Username, email, or contact number"
+                        autoCapitalize="none"
+                        autoCorrect="off"
                         className="h-11"
                       />
                     </div>
+                    {otpDestination && (
+                      <p className="text-sm text-muted-foreground">OTP sent to {otpDestination}</p>
+                    )}
                     <div className="space-y-2">
                       <Label htmlFor="otp">OTP</Label>
                       <div className="flex gap-2">
                         <Input
                           id="otp"
+                          inputMode="numeric"
                           value={credentials.otp}
-                          onChange={(e) => setCredentials((prev) => ({ ...prev, otp: e.target.value }))}
-                          placeholder="Enter 6-digit OTP"
-                          maxLength={6}
+                          onChange={(e) => setCredentials((prev) => ({ ...prev, otp: e.target.value.replace(/\D/g, "").slice(0, 4) }))}
+                          placeholder="Enter 4-digit OTP"
+                          maxLength={4}
                           disabled={!otpSent}
                           className="h-11"
                         />
                         <Button
                           type="button"
                           variant="outline"
-                          onClick={handleSendOtp}
-                          disabled={otpSent}
+                          onClick={() => void handleSendOtp()}
+                          disabled={isLoading}
                           className="h-11 bg-transparent"
                         >
-                          {otpSent ? "Sent" : "Send OTP"}
+                          {otpSent ? "Resend" : "Send OTP"}
                         </Button>
                       </div>
                     </div>
@@ -274,8 +340,7 @@ function LoginForm() {
                       {isLoading ? "Logging in..." : "Login with OTP"}
                     </Button>
                   </form>
-                </TabsContent>
-              </Tabs>
+                )}
             </CardContent>
           </Card>
 

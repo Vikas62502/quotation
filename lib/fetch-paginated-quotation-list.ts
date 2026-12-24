@@ -46,25 +46,38 @@ export async function fetchAllPaginatedQuotationListPages(
     return { rows: allRows, total: resolvedTotal }
   }
 
-  if (totalPages != null && totalPages > 1) {
-    // Sequential pages — parallel page fetches were flooding the API (10–30 concurrent GETs).
-    for (let page = 2; page <= Math.min(totalPages, maxPages); page += 1) {
+  const appendPage = (page: number, response: unknown) => {
+    const rows = extractQuotationListFromApiResponse(response)
+    allRows.push(...rows)
+    options?.onPage?.({ page, rows, allRows: [...allRows], total })
+    return rows
+  }
+
+  const fetchPagesInBatches = async (pages: number[]) => {
+    const concurrency = 3
+    for (let index = 0; index < pages.length; index += concurrency) {
       if (options?.shouldCancel?.()) break
-      const response = await fetchPage(page, pageSize)
-      const rows = extractQuotationListFromApiResponse(response)
-      allRows.push(...rows)
-      options?.onPage?.({ page, rows, allRows: [...allRows], total })
+      const batch = pages.slice(index, index + concurrency)
+      const responses = await Promise.all(batch.map((page) => fetchPage(page, pageSize)))
+      responses.forEach((response, offset) => {
+        appendPage(batch[offset], response)
+      })
     }
+  }
+
+  if (totalPages != null && totalPages > 1) {
+    const pages = Array.from(
+      { length: Math.min(totalPages, maxPages) - 1 },
+      (_, index) => index + 2,
+    )
+    await fetchPagesInBatches(pages)
   } else if (allRows.length === pageSize && (total == null || total > allRows.length)) {
     let page = 2
     while (page <= maxPages) {
       if (options?.shouldCancel?.()) break
       const response = await fetchPage(page, pageSize)
-      const rows = extractQuotationListFromApiResponse(response)
-      if (rows.length === 0) break
-      allRows.push(...rows)
-      options?.onPage?.({ page, rows, allRows: [...allRows], total })
-      if (rows.length < pageSize) break
+      const rows = appendPage(page, response)
+      if (rows.length === 0 || rows.length < pageSize) break
       page++
     }
   }

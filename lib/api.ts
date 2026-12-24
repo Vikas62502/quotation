@@ -12,6 +12,12 @@ import {
 
 const getApiBaseUrl = () => API_CONFIG.baseURL
 
+const API_DEBUG = process.env.NEXT_PUBLIC_API_DEBUG === "1"
+
+function apiTrace(...args: unknown[]) {
+  if (API_DEBUG) console.log(...args)
+}
+
 /** Integer INR > 0 for approve / payment bodies. Strings like "160000" become 160000. */
 function asPositiveInr(value: unknown): number | undefined {
   if (value == null || value === "") return undefined
@@ -217,7 +223,51 @@ export function shouldClearSessionOnApiFailure(
   return false
 }
 
-/** Prefer `data`; if absent, return other top-level fields (e.g. `uploads`) for legacy backends. */
+function readDemapCount(payload: unknown, fallback: number): number {
+  const record = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {}
+  const nested = record.data && typeof record.data === "object" && !Array.isArray(record.data)
+    ? (record.data as Record<string, unknown>)
+    : null
+  const count = Number(record.count ?? nested?.count ?? fallback)
+  return Number.isFinite(count) ? count : fallback
+}
+
+function readDemapRows(payload: unknown): unknown[] {
+  const record = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {}
+  const nested = record.data && typeof record.data === "object" && !Array.isArray(record.data)
+    ? (record.data as Record<string, unknown>)
+    : null
+  if (Array.isArray(record.rows)) return record.rows
+  if (nested && Array.isArray(nested.rows)) return nested.rows
+  return []
+}
+
+/** Demap status uses only mobiles the API marks as already demapped. */
+function readDemappedMobiles(payload: unknown): string[] {
+  const record = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {}
+  const nested = record.data && typeof record.data === "object" && !Array.isArray(record.data)
+    ? (record.data as Record<string, unknown>)
+    : null
+  const explicit = Array.isArray(record.mobiles)
+    ? record.mobiles
+    : nested && Array.isArray(nested.mobiles)
+      ? nested.mobiles
+      : null
+  const rows = explicit ?? (Array.isArray(payload) ? payload : [])
+  const mobiles = rows
+    .map((item) => {
+      if (typeof item === "string") return explicit ? item : ""
+      if (!item || typeof item !== "object") return ""
+      const row = item as Record<string, unknown>
+      const marked = row.demapped === true || row.demapped === "true" || String(row.status || "").toLowerCase() === "demapped"
+      if (!explicit && !marked) return ""
+      return String(row.mobile || row.mobileNormalized || row.customerMobile || row.phone || "")
+    })
+    .map((value) => value.replace(/\D/g, "").slice(-10))
+    .filter(Boolean)
+  return [...new Set(mobiles)]
+}
+
 function unwrapApiResponseBody<T>(payload: ApiResponse<T>): T {
   if (payload.data !== undefined && payload.data !== null) {
     return payload.data as T
@@ -229,37 +279,56 @@ function unwrapApiResponseBody<T>(payload: ApiResponse<T>): T {
   return payload as T
 }
 
+const inflightGetRequests = new Map<string, Promise<unknown>>()
+
 // Main API request function
 async function apiRequest<T = any>(endpoint: string, options: RequestOptions = {}): Promise<T> {
-  console.log('[API] ========================================')
-  console.log('[API] Starting API request')
-  console.log('[API] Endpoint:', endpoint)
-  console.log('[API] Method:', options.method || 'GET')
-  console.log('[API] Requires Auth:', options.requiresAuth !== false)
+  const method = options.method || "GET"
+  if (method === "GET") {
+    const key = `${options.requiresAuth === false ? "public" : "auth"}:${endpoint}`
+    const pending = inflightGetRequests.get(key)
+    if (pending) return pending as Promise<T>
+    const request = apiRequestOnce<T>(endpoint, options)
+    inflightGetRequests.set(key, request)
+    try {
+      return await request
+    } finally {
+      if (inflightGetRequests.get(key) === request) inflightGetRequests.delete(key)
+    }
+  }
+  return apiRequestOnce<T>(endpoint, options)
+}
+
+async function apiRequestOnce<T = any>(endpoint: string, options: RequestOptions = {}): Promise<T> {
+  apiTrace('[API] ========================================')
+  apiTrace('[API] Starting API request')
+  apiTrace('[API] Endpoint:', endpoint)
+  apiTrace('[API] Method:', options.method || 'GET')
+  apiTrace('[API] Requires Auth:', options.requiresAuth !== false)
   
   const { method = "GET", body, headers = {}, requiresAuth = true } = options
 
   const url = `${getApiBaseUrl()}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`
-  console.log('[API] Full URL:', url)
+  apiTrace('[API] Full URL:', url)
 
   const requestHeaders: HeadersInit = {
     "Content-Type": "application/json",
     ...headers,
   }
-  console.log('[API] Request headers (before auth):', { ...requestHeaders, Authorization: '***' })
+  apiTrace('[API] Request headers (before auth):', { ...requestHeaders, Authorization: '***' })
 
   // Add auth token if required
   if (requiresAuth) {
     const token = getAuthToken()
     if (token) {
       requestHeaders.Authorization = `Bearer ${token}`
-      console.log('[API] Auth token added (length):', token.length)
+      apiTrace('[API] Auth token added (length):', token.length)
     } else {
       console.debug("[API] Skipped — auth required but no token (signed out?)", { endpoint, method })
       throw new ApiError("Unauthorized. Please login again.", "AUTH_003")
     }
   } else {
-    console.log('[API] Auth not required for this request')
+    apiTrace('[API] Auth not required for this request')
   }
 
   const config: RequestInit = {
@@ -268,7 +337,7 @@ async function apiRequest<T = any>(endpoint: string, options: RequestOptions = {
   }
 
   if (body && method !== "GET") {
-    console.log('[API] Request body present:', {
+    apiTrace('[API] Request body present:', {
       type: typeof body,
       isObject: typeof body === 'object',
       keys: typeof body === 'object' ? Object.keys(body) : 'N/A'
@@ -276,8 +345,8 @@ async function apiRequest<T = any>(endpoint: string, options: RequestOptions = {
     
     // Log request body for quotation creation (for debugging)
     if (endpoint.includes('/quotations') && method === 'POST' && body) {
-      console.log('[API] ===== QUOTATION CREATION REQUEST =====')
-      console.log('[API] Quotation creation request body:', {
+      apiTrace('[API] ===== QUOTATION CREATION REQUEST =====')
+      apiTrace('[API] Quotation creation request body:', {
         hasSubtotal: 'subtotal' in body,
         subtotalValue: (body as any).subtotal,
         subtotalType: typeof (body as any).subtotal,
@@ -290,17 +359,26 @@ async function apiRequest<T = any>(endpoint: string, options: RequestOptions = {
         rootLevelKeys: Object.keys(body),
         fullBody: JSON.stringify(body, null, 2)
       })
-      console.log('[API] ========================================')
+      apiTrace('[API] ========================================')
     }
     
     config.body = JSON.stringify(body)
-    console.log('[API] Body serialized to JSON, length:', config.body.length)
-    console.log('[API] Serialized body preview:', config.body.substring(0, 200) + (config.body.length > 200 ? '...' : ''))
+    apiTrace('[API] Body serialized to JSON, length:', config.body.length)
+    const previewBody =
+      body && typeof body === "object"
+        ? {
+            ...(body as Record<string, unknown>),
+            ...("password" in (body as Record<string, unknown>) ? { password: "[redacted]" } : {}),
+            ...("otp" in (body as Record<string, unknown>) ? { otp: "[redacted]" } : {}),
+          }
+        : body
+    const preview = JSON.stringify(previewBody)
+    apiTrace('[API] Serialized body preview:', preview.substring(0, 200) + (preview.length > 200 ? '...' : ''))
   } else {
-    console.log('[API] No request body (GET request or body not provided)')
+    apiTrace('[API] No request body (GET request or body not provided)')
   }
 
-  console.log('[API] Final request config:', {
+  apiTrace('[API] Final request config:', {
     method: config.method,
     url: url,
     hasBody: !!config.body,
@@ -309,9 +387,9 @@ async function apiRequest<T = any>(endpoint: string, options: RequestOptions = {
   })
 
   try {
-    console.log('[API] Sending fetch request...')
+    apiTrace('[API] Sending fetch request...')
     const response = await fetch(url, config)
-    console.log('[API] Response received:', {
+    apiTrace('[API] Response received:', {
       status: response.status,
       statusText: response.statusText,
       ok: response.ok,
@@ -320,16 +398,16 @@ async function apiRequest<T = any>(endpoint: string, options: RequestOptions = {
 
     // Handle non-JSON responses
     const contentType = response.headers.get("content-type")
-    console.log('[API] Response content-type:', contentType)
+    apiTrace('[API] Response content-type:', contentType)
     
     if (!contentType?.includes("application/json")) {
-      console.log('[API] Non-JSON response detected')
+      apiTrace('[API] Non-JSON response detected')
       if (response.ok) {
-        console.log('[API] Response OK, returning as-is')
+        apiTrace('[API] Response OK, returning as-is')
         return response as any
       }
       // For non-JSON error responses, extract text if possible
-      console.log('[API] Non-JSON error response, extracting text...')
+      apiTrace('[API] Non-JSON error response, extracting text...')
       const errorText = await response.text().catch(() => response.statusText)
       if (
         shouldQuietApiLog(options, requiresAuth, response.status, `HTTP_${response.status}`, errorText)
@@ -344,9 +422,9 @@ async function apiRequest<T = any>(endpoint: string, options: RequestOptions = {
       )
     }
 
-    console.log('[API] Parsing JSON response...')
+    apiTrace('[API] Parsing JSON response...')
     const data: ApiResponse<T> = await response.json()
-    console.log('[API] Parsed response data:', {
+    apiTrace('[API] Parsed response data:', {
       success: data.success,
       hasData: !!data.data,
       hasError: !!data.error,
@@ -397,7 +475,8 @@ async function apiRequest<T = any>(endpoint: string, options: RequestOptions = {
         requiresAuth &&
         isUnauthorized &&
         !endpoint.includes("/auth/refresh") &&
-        !endpoint.includes("/auth/login")
+        !endpoint.includes("/auth/login") &&
+        !endpoint.includes("/auth/login-otp")
       ) {
         const refreshToken = getRefreshToken()
         if (refreshToken) {
@@ -459,9 +538,9 @@ async function apiRequest<T = any>(endpoint: string, options: RequestOptions = {
       throw new ApiError(errorMessage, errorCode, errorDetails)
     }
     
-    console.log('[API] Request successful, returning data')
-    console.log('[API] Request completed successfully')
-    console.log('[API] ========================================')
+    apiTrace('[API] Request successful, returning data')
+    apiTrace('[API] Request completed successfully')
+    apiTrace('[API] ========================================')
     return unwrapApiResponseBody<T>(data)
   } catch (error) {
     const quietLog =
@@ -537,7 +616,7 @@ function isRetryableCallingQueueError(error: unknown): boolean {
   )
 }
 
-const CALLING_QUEUE_CACHE_MS = 15_000
+const CALLING_QUEUE_CACHE_MS = 30_000
 let callingQueueCache: { at: number; value: any } | null = null
 let callingQueueInflight: Promise<any> | null = null
 
@@ -562,10 +641,10 @@ async function loadCallingQueueSnapshot(fresh: boolean) {
   if (callingQueueInflight) return callingQueueInflight
   if (fresh) callingQueueCache = null
   callingQueueInflight = fetchCallingQueueFromPaths([
-    "/dealers/me/calling-queue/next",
-    "/dealers/me/lead-queue/next",
-    "/dealers/me/calling-queue/current",
-    "/dealers/me/lead-queue/current",
+    "/dealers/me/calling-queue/next?limit=120",
+    "/dealers/me/lead-queue/next?limit=120",
+    "/dealers/me/calling-queue/current?limit=120",
+    "/dealers/me/lead-queue/current?limit=120",
   ])
     .then((value) => {
       callingQueueCache = { at: Date.now(), value }
@@ -992,6 +1071,42 @@ export async function fetchSentToInstallerQuotationRows(): Promise<any[]> {
 export const api = {
   // Authentication
   auth: {
+    sendLoginOtp: async (username: string) => {
+      return apiRequest<{
+        channel: "sms" | "email"
+        destination: string
+        expiresInSeconds: number
+        message: string
+      }>("/auth/login-otp/send", {
+        method: "POST",
+        body: { username },
+        requiresAuth: false,
+      })
+    },
+
+    verifyLoginOtp: async (username: string, otp: string) => {
+      const response = await apiRequest<{
+        token: string
+        refreshToken: string
+        user: {
+          id: string
+          username: string
+          firstName: string
+          lastName: string
+          email: string
+          role: string
+        }
+        expiresIn: number
+      }>("/auth/login-otp/verify", {
+        method: "POST",
+        body: { username, otp },
+        requiresAuth: false,
+      })
+
+      saveAuthTokens(response.token, response.refreshToken)
+      return response
+    },
+
     login: async (username: string, password: string) => {
       const response = await apiRequest<{
         token: string
@@ -5811,6 +5926,66 @@ export const api = {
         },
       },
     },
+
+    demapLeads: {
+      list: async (date: string, range?: { fromDate?: string; toDate?: string; page?: number; limit?: number }): Promise<{ mobiles: string[]; rows: unknown[]; count: number }> => {
+        const queryParams = new URLSearchParams()
+        queryParams.set("date", date)
+        if (range?.fromDate) queryParams.set("fromDate", range.fromDate)
+        if (range?.toDate) queryParams.set("toDate", range.toDate)
+        if (range?.page) queryParams.set("page", String(range.page))
+        if (range?.limit) queryParams.set("limit", String(range.limit))
+        const query = `?${queryParams.toString()}`
+        const endpoints = [`/admin/leads/demap${query}`, `/hr/leads/demap${query}`]
+        let lastError: unknown = null
+        for (const endpoint of endpoints) {
+          try {
+            const payload = await apiRequest(endpoint, { requiresAuth: true, suppressErrorLog: true })
+            const rows = readDemapRows(payload)
+            return { mobiles: readDemappedMobiles(payload), rows, count: readDemapCount(payload, rows.length) }
+          } catch (error) {
+            lastError = error
+            const missing =
+              error instanceof ApiError &&
+              (error.code === "HTTP_404" || error.code === "HTTP_405" || error.code === "HTTP_501")
+            if (!missing) throw error
+          }
+        }
+        throw lastError
+      },
+      demap: async (body: { date: string; fromDate?: string; toDate?: string; leadIds: string[]; mobiles: string[] }): Promise<{ demapped: number }> => {
+        const endpoints = ["/admin/leads/demap", "/hr/leads/demap"]
+        let lastError: unknown = null
+        for (const endpoint of endpoints) {
+          try {
+            const payload = await apiRequest(endpoint, {
+              method: "POST",
+              requiresAuth: true,
+              body: {
+                date: body.date,
+                fromDate: body.fromDate || body.date,
+                toDate: body.toDate || body.date,
+                leadIds: body.leadIds,
+                mobiles: body.mobiles,
+                otpRequired: false,
+                resumeJourneyOnReupload: true,
+              },
+            })
+            const root = (payload as { data?: unknown })?.data ?? payload
+            const record = root && typeof root === "object" ? (root as Record<string, unknown>) : {}
+            const demapped = Number(record.demapped ?? record.count ?? body.mobiles.length)
+            return { demapped: Number.isFinite(demapped) ? demapped : body.mobiles.length }
+          } catch (error) {
+            lastError = error
+            const missing =
+              error instanceof ApiError &&
+              (error.code === "HTTP_404" || error.code === "HTTP_405" || error.code === "HTTP_501")
+            if (!missing) throw error
+          }
+        }
+        throw lastError
+      },
+    },
   },
 
   // System Config
@@ -6010,82 +6185,12 @@ export const api = {
         body: { dealerId },
       })
     },
-
-    demapLeads: {
-      list: async (date: string, range?: { fromDate?: string; toDate?: string }): Promise<{ mobiles: string[]; rows: unknown[] }> => {
-        const queryParams = new URLSearchParams()
-        queryParams.set("date", date)
-        if (range?.fromDate) queryParams.set("fromDate", range.fromDate)
-        if (range?.toDate) queryParams.set("toDate", range.toDate)
-        const query = `?${queryParams.toString()}`
-        const endpoints = [`/admin/leads/demap${query}`, `/hr/leads/demap${query}`]
-        let lastError: unknown = null
-        for (const endpoint of endpoints) {
-          try {
-            const payload = await apiRequest(endpoint, { requiresAuth: true, suppressErrorLog: true })
-            const root = (payload as { data?: unknown })?.data ?? payload
-            const record = root && typeof root === "object" ? (root as Record<string, unknown>) : {}
-            const raw = Array.isArray(record.mobiles)
-              ? record.mobiles
-              : Array.isArray(record.rows)
-                ? record.rows
-                : Array.isArray(record.leads)
-                  ? record.leads
-                  : []
-            const mobiles = raw
-              .map((item) => {
-                if (typeof item === "string") return item
-                if (item && typeof item === "object") {
-                  const row = item as Record<string, unknown>
-                  return String(row.mobile || row.customerMobile || row.phone || "")
-                }
-                return ""
-              })
-              .map((value) => value.replace(/\D/g, "").slice(-10))
-              .filter(Boolean)
-            return { mobiles, rows: raw }
-          } catch (error) {
-            lastError = error
-            const missing =
-              error instanceof ApiError &&
-              (error.code === "HTTP_404" || error.code === "HTTP_405" || error.code === "HTTP_501")
-            if (!missing) throw error
-          }
-        }
-        throw lastError
-      },
-      demap: async (body: { date: string; fromDate?: string; toDate?: string; leadIds: string[]; mobiles: string[] }): Promise<{ demapped: number }> => {
-        const endpoints = ["/admin/leads/demap", "/hr/leads/demap"]
-        let lastError: unknown = null
-        for (const endpoint of endpoints) {
-          try {
-            const payload = await apiRequest(endpoint, {
-              method: "POST",
-              requiresAuth: true,
-              body: {
-                date: body.date,
-                fromDate: body.fromDate || body.date,
-                toDate: body.toDate || body.date,
-                leadIds: body.leadIds,
-                mobiles: body.mobiles,
-                otpRequired: false,
-                resumeJourneyOnReupload: true,
-              },
-            })
-            const root = (payload as { data?: unknown })?.data ?? payload
-            const record = root && typeof root === "object" ? (root as Record<string, unknown>) : {}
-            const demapped = Number(record.demapped ?? record.count ?? body.mobiles.length)
-            return { demapped: Number.isFinite(demapped) ? demapped : body.mobiles.length }
-          } catch (error) {
-            lastError = error
-            const missing =
-              error instanceof ApiError &&
-              (error.code === "HTTP_404" || error.code === "HTTP_405" || error.code === "HTTP_501")
-            if (!missing) throw error
-          }
-        }
-        throw lastError
-      },
+    sync: async (body?: { resources?: Array<"employees" | "groups" | "roles" | "call-logs">; days?: number; wait?: boolean }) => {
+      return apiRequest("/deepcall/sync", {
+        method: "POST",
+        body: body ?? { resources: ["call-logs"], days: 2 },
+        suppressErrorLog: true,
+      })
     },
   },
 

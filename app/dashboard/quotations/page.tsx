@@ -57,6 +57,7 @@ export default function QuotationsPage() {
   const { toast } = useToast()
   const [quotations, setQuotations] = useState<Quotation[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState("")
   const [searchTerm, setSearchTerm] = useState("")
   const [filterMonth, setFilterMonth] = useState("all")
   const [filterCities, setFilterCities] = useState<string[]>([])
@@ -240,10 +241,17 @@ export default function QuotationsPage() {
     }
 
     setIsLoading(true)
+    setLoadError("")
     try {
       if (useApi) {
         if (!getAuthToken()) return
-        const response = await api.quotations.getAll()
+        let response: Awaited<ReturnType<typeof api.quotations.getAll>>
+        try {
+          response = await api.quotations.getAll()
+        } catch {
+          await new Promise((resolve) => window.setTimeout(resolve, 900))
+          response = await api.quotations.getAll()
+        }
         const dealerQuotations = (response.quotations || [])
           .map((q: any) => {
             const rawFileLogin = q.fileLoginStatus ?? q.file_login_status
@@ -279,8 +287,9 @@ export default function QuotationsPage() {
             }
           })
         setQuotations(annotateQuotationsWithCurrent(dealerQuotations))
-        // Load visits for all quotations
-        await loadVisitsForQuotations(dealerQuotations)
+        setIsLoading(false)
+        // Visits fill in after the list is on screen.
+        void loadVisitsForQuotations(dealerQuotations)
       } else {
         // Fallback to localStorage
         const all = JSON.parse(localStorage.getItem("quotations") || "[]")
@@ -292,11 +301,12 @@ export default function QuotationsPage() {
             subtotal: q.subtotal ?? (q as any).pricing?.subtotal ?? q.totalAmount ?? 0,
           }))
         setQuotations(annotateQuotationsWithCurrent(dealerQuotations))
-        // Load visits for all quotations
-        await loadVisitsForQuotations(dealerQuotations)
+        setIsLoading(false)
+        void loadVisitsForQuotations(dealerQuotations)
       }
     } catch (error) {
       console.error("Error loading quotations:", error)
+      setLoadError("Quotations could not be loaded. Check the connection and try again.")
     } finally {
       setIsLoading(false)
     }
@@ -992,6 +1002,14 @@ export default function QuotationsPage() {
           <CardContent className="p-2.5 pt-0 sm:p-4 sm:pt-0">
             {isLoading && customerQuotationRows.length === 0 ? (
               <MotivationalLoader variant="compact" label="Loading quotations" />
+            ) : loadError && customerQuotationRows.length === 0 ? (
+              <div className="py-8 text-center text-muted-foreground sm:py-12">
+                <FileText className="mx-auto mb-3 size-9 opacity-50 sm:mb-4 sm:size-12" />
+                <p className="text-sm">{loadError}</p>
+                <Button variant="link" onClick={() => void loadQuotations()}>
+                  Try again
+                </Button>
+              </div>
             ) : customerQuotationRows.length === 0 ? (
               <div className="py-8 text-center text-muted-foreground sm:py-12">
                 <FileText className="mx-auto mb-3 size-9 opacity-50 sm:mb-4 sm:size-12" />

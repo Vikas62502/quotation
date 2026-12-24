@@ -187,6 +187,7 @@ interface AuthContextType {
   /** False until localStorage session has been read (avoids refresh redirect races). */
   authReady: boolean
   login: (username: string, password: string) => Promise<boolean>
+  loginWithOtp: (username: string, otp: string) => Promise<boolean>
   loginAccountManagement: (username: string, password: string) => Promise<boolean>
   loginInstaller: (username: string, password: string) => Promise<boolean>
   loginInstallationTeam: (username: string, password: string) => Promise<boolean>
@@ -566,12 +567,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const login = async (username: string, password: string): Promise<boolean> => {
-    const useApi = process.env.NEXT_PUBLIC_USE_API !== "false"
-
-    if (useApi) {
-      try {
-        const response = await api.auth.login(username, password)
+  const applyApiLogin = (
+    response: { token?: string; refreshToken?: string; user: any },
+    username: string,
+  ): boolean => {
         const user = response.user
         const backendRole = String(user.role || "").toLowerCase()
         const adminMapped = mapBackendRoleToAdminUserRole(backendRole)
@@ -649,11 +648,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         localStorage.setItem("user", JSON.stringify({ ...user, access: granted }))
         localStorage.setItem("userRole", userRole)
         return true
+  }
+
+  const login = async (username: string, password: string): Promise<boolean> => {
+    const useApi = process.env.NEXT_PUBLIC_USE_API !== "false"
+
+    if (useApi) {
+      try {
+        const response = await api.auth.login(username, password)
+        return applyApiLogin(response, username)
       } catch (error) {
-        console.error("Login error:", error)
         if (error instanceof ApiError) {
-          console.error("API Error Code:", error.code)
-          console.error("API Error Message:", error.message)
           throw error
         }
         if (error instanceof TypeError) {
@@ -752,6 +757,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return true
       }
 
+      return false
+    }
+  }
+
+  const loginWithOtp = async (username: string, otp: string): Promise<boolean> => {
+    try {
+      const response = await api.auth.verifyLoginOtp(username, otp)
+      return applyApiLogin(response, username)
+    } catch (error) {
+      if (error instanceof ApiError) throw error
+      if (error instanceof TypeError) {
+        throw new ApiError(
+          "Cannot reach the server. Check your internet connection and try again.",
+          "NETWORK_ERROR",
+        )
+      }
       return false
     }
   }
@@ -1533,6 +1554,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAuthenticated,
         authReady,
         login,
+        loginWithOtp,
         loginAccountManagement,
         loginInstaller,
         loginInstallationTeam,

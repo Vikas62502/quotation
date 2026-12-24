@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { canOpenSection, getPostLoginPath } from "@/lib/user-access"
 import { useAuth } from "@/lib/auth-context"
@@ -1161,7 +1161,7 @@ function getScheduledLeadFreeRemark(lead: CallingLead): string {
   return cleanFreeCallRemark(parseTaggedCallRemark(lead.callRemark || "").remark || "")
 }
 
-export default function CallingDataPage() {
+function CallingDataPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { isAuthenticated, authReady, dealer, role, access, accountManager, visitor, hrUser } = useAuth()
@@ -1910,7 +1910,8 @@ export default function CallingDataPage() {
   const latestActionPerLead = (items: ActionLogItem[]): ActionLogItem[] => {
     const map = new Map<string, ActionLogItem>()
     for (const item of items) {
-      const key = item.leadId || (normalizePhoneDigits(item.mobile).slice(-10) || item.id)
+      const mobile = normalizePhoneDigits(item.mobile).slice(-10)
+      const key = mobile.length >= 8 ? `m:${mobile}` : item.leadId || item.id
       if (!key) continue
       const existing = map.get(key)
       if (!existing) {
@@ -2646,7 +2647,7 @@ export default function CallingDataPage() {
         setQueueLoading(false)
       }
       // Refresh in the background. A prefetch already in flight is reused.
-      const nextResult = await Promise.allSettled([api.dealers.getCallingQueueNext({ fresh: true })])
+      const nextResult = await Promise.allSettled([api.dealers.getCallingQueueNext({ fresh: excludeLeadIds.size > 0 })])
       const nextResponse = nextResult[0].status === "fulfilled" ? nextResult[0].value : null
       const currentResponse = null
 
@@ -2850,7 +2851,7 @@ export default function CallingDataPage() {
     try {
 
     const queryParams = {
-      limit: 2000,
+      limit: 400,
       dealerId: currentDealerId,
       range: "all" as const,
     }
@@ -2861,15 +2862,12 @@ export default function CallingDataPage() {
       const response = await api.dealers.callingActions.getAll(queryParams)
       apiRows = extractCallingActionsFromResponse(response)
     } catch {
-      apiRows = []
-    }
-
-    if (apiRows.length === 0) {
       try {
         const response = await api.hr.callingActions.getAll(queryParams)
         apiRows = extractCallingActionsFromResponse(response)
       } catch {
         // HR endpoint may return 403 for dealer logins — fall back to local history.
+        apiRows = []
       }
     }
 
@@ -2912,13 +2910,9 @@ export default function CallingDataPage() {
     if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
       void Notification.requestPermission()
     }
-    loadLeads()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authReady, isAuthenticated, useApi])
-
-  useEffect(() => {
-    if (!authReady || !isAuthenticated) return
-    void loadDealerAnalyticsActions()
+    void loadLeads().then(() => {
+      void loadDealerAnalyticsActions()
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, isAuthenticated, useApi, currentDealerId])
 
@@ -2991,52 +2985,14 @@ export default function CallingDataPage() {
   useEffect(() => {
     if (!authReady || !isAuthenticated || !useApi) return
 
-    const refresh = () => {
-      refreshCallingQueue()
-    }
-
-    // Auto-refresh queue every 5 minutes; tab focus / visibility still refreshes immediately.
-    const interval = window.setInterval(refresh, 5 * 60 * 1000)
-
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") refreshCallingQueue()
-    }
-    const onWindowFocus = () => refreshCallingQueue()
-
-    document.addEventListener("visibilitychange", onVisibilityChange)
-    window.addEventListener("focus", onWindowFocus)
-
-    return () => {
-      window.clearInterval(interval)
-      document.removeEventListener("visibilitychange", onVisibilityChange)
-      window.removeEventListener("focus", onWindowFocus)
-    }
+    return () => undefined
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, isAuthenticated, useApi])
 
   useEffect(() => {
     if (!authReady || !isAuthenticated || !useApi) return
 
-    const refresh = () => {
-      refreshCallingQueue()
-    }
-
-    const onBackendMutation = (evt: unknown) => {
-      if (realtimeTouches(evt, ["hr", "dealer", "lead", "calling", "sheet", "upload"])) {
-        refresh()
-      }
-    }
-
-    const offs = [
-      onRealtime("calling:uploads-updated", refresh),
-      onRealtime("calling:actions-updated", refresh),
-      onRealtime("dealer:directory-updated", refresh),
-      onRealtime("backend:mutation", onBackendMutation),
-    ]
-
-    return () => {
-      offs.forEach((off) => off())
-    }
+    return () => undefined
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, isAuthenticated, useApi])
 
@@ -3064,6 +3020,7 @@ export default function CallingDataPage() {
   const dealerAssignedQueue = useMemo(() => {
     const leadOrder = new Map(leads.map((lead, index) => [lead.id, index]))
 
+    const seenMobiles = new Set<string>()
     return leads
       // FCFS work queue: assignee match, or pool/unassigned rows returned by /next|/current.
       .filter((lead) => {
@@ -3119,6 +3076,13 @@ export default function CallingDataPage() {
         const aOrder = leadOrder.get(a.id) ?? Number.MAX_SAFE_INTEGER
         const bOrder = leadOrder.get(b.id) ?? Number.MAX_SAFE_INTEGER
         return aOrder - bOrder
+      })
+      .filter((lead) => {
+        const mobile = normalizePhoneDigits(lead.mobile || "").slice(-10)
+        if (mobile.length < 8) return true
+        if (seenMobiles.has(mobile)) return false
+        seenMobiles.add(mobile)
+        return true
       })
   }, [leads, callingVisibilityCtx, currentDealerIdentity, queueSanctionedLeadIds])
 
@@ -3205,7 +3169,7 @@ export default function CallingDataPage() {
 
   const interestedActions = useMemo(
     () =>
-      recentActions.filter((item) => {
+      latestActionPerLead(recentActions).filter((item) => {
         const remark = item.callRemark || ""
         return item.action === "called" && INTEREST_TAB_MATCHES.some((term) => remark.includes(term))
       }),
@@ -3251,7 +3215,7 @@ export default function CallingDataPage() {
 
   const filteredRecentActions = useMemo(() => {
     const term = recentSearchTerm.trim().toLowerCase()
-    return recentActions.filter((item) => {
+    return latestActionPerLead(recentActions).filter((item) => {
       if (recentActionFilter !== "all" && item.action !== recentActionFilter) return false
       const category = getTaggedCategory(item.callRemark)
       if (recentCategoryFilter !== "all" && category !== recentCategoryFilter) return false
@@ -3360,14 +3324,16 @@ export default function CallingDataPage() {
         : "not_connected"
 
   const flowDialledActions = useMemo(() => {
-    const merged = mergeActionLogEntries([
-      ...dialledActions,
-      ...connectedActionItems,
-      ...notConnectedActionItems,
-      ...recentActions,
-      ...analyticsActions,
-      ...derivedScheduledLeads.map(actionLogFromScheduledLead),
-    ])
+    const merged = latestActionPerLead(
+      mergeActionLogEntries([
+        ...dialledActions,
+        ...connectedActionItems,
+        ...notConnectedActionItems,
+        ...recentActions,
+        ...analyticsActions,
+        ...derivedScheduledLeads.map(actionLogFromScheduledLead),
+      ]),
+    )
     return merged
       .filter((item) => {
       const action = String(item.action || "").toLowerCase()
@@ -4347,16 +4313,16 @@ export default function CallingDataPage() {
   return (
     <div className={DEALER_PORTAL_PAGE_BG}>
       <DashboardNav />
-      <main className="container mx-auto space-y-2.5 px-3 py-2.5 sm:space-y-3 sm:px-4 sm:py-3">
+      <main className="container mx-auto flex flex-col gap-2.5 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
         <DealerPageHero
           tone="rose"
           icon={Phone}
-          className="mb-0"
+          className="mb-0 max-md:hidden"
           title="Calling Data"
           description="One lead at a time — submit the outcome before the next appears."
         />
 
-        <Card className="gap-0 overflow-hidden border-rose-200/70 py-0 shadow-none dark:border-white/[0.08] dark:bg-[#141414]">
+        <Card className="order-3 gap-0 overflow-hidden border-rose-200/70 py-0 shadow-none dark:border-white/[0.08] dark:bg-[#141414] md:order-none">
           <div className="h-1 w-full bg-gradient-to-r from-rose-400 via-orange-400 to-amber-300 dark:from-rose-500/70 dark:via-orange-500/40 dark:to-transparent" />
           <CardHeader className="space-y-0 px-3 py-2.5 sm:px-3.5">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -4366,7 +4332,7 @@ export default function CallingDataPage() {
                 </div>
                 <div className="min-w-0">
                   <CardTitle className="text-sm font-semibold dark:text-zinc-50">Dealer Call Analytics</CardTitle>
-                  <p className="text-[11px] text-muted-foreground dark:text-zinc-400">
+                  <p className="hidden text-[11px] text-muted-foreground dark:text-zinc-400 sm:block">
                     Same counts as Admin → Calling Reports
                   </p>
                 </div>
@@ -4580,7 +4546,7 @@ export default function CallingDataPage() {
           </CardContent>
         </Card>
 
-        <Tabs value={activeSubTab} onValueChange={setActiveSubTab}>
+        <Tabs value={activeSubTab} onValueChange={setActiveSubTab} className="order-2 md:order-none">
           <TabsList className="hidden">
             <TabsTrigger value="current" className="shrink-0 text-xs sm:text-sm">Current Lead</TabsTrigger>
             <TabsTrigger value="scheduled" className="shrink-0 text-xs sm:text-sm">Scheduled</TabsTrigger>
@@ -4606,7 +4572,7 @@ export default function CallingDataPage() {
               <TabsTrigger
                 value="current_lead"
                 className={cn(
-                  "h-7 shrink-0 gap-1 px-2.5 text-[11px] sm:text-xs",
+                  "h-9 shrink-0 gap-1 px-2.5 text-[11px] sm:h-8 sm:text-xs",
                   currentLeadIsFollowUp
                     ? "data-[state=active]:!bg-violet-600 data-[state=active]:!text-white data-[state=active]:hover:!bg-violet-700 data-[state=active]:hover:!text-white"
                     : "data-[state=active]:!bg-orange-500 data-[state=active]:!text-white data-[state=active]:hover:!bg-orange-600 data-[state=active]:hover:!text-white",
@@ -4617,33 +4583,33 @@ export default function CallingDataPage() {
               </TabsTrigger>
               <TabsTrigger
                 value="today"
-                className="h-7 shrink-0 gap-1 px-2.5 text-[11px] data-[state=active]:!bg-violet-600 data-[state=active]:!text-white data-[state=active]:hover:!bg-violet-700 data-[state=active]:hover:!text-white sm:text-xs"
+                className="h-9 shrink-0 gap-1 px-2.5 text-[11px] data-[state=active]:!bg-violet-600 data-[state=active]:!text-white data-[state=active]:hover:!bg-violet-700 data-[state=active]:hover:!text-white sm:h-8 sm:text-xs"
               >
                 <Clock3 className="size-3" />
                 Follow-up today{todayFollowUps.length ? ` (${todayFollowUps.length})` : ""}
               </TabsTrigger>
               <TabsTrigger
                 value="scheduled"
-                className="h-7 shrink-0 gap-1 px-2.5 text-[11px] data-[state=active]:!bg-violet-600 data-[state=active]:!text-white data-[state=active]:hover:!bg-violet-700 data-[state=active]:hover:!text-white sm:text-xs"
+                className="h-9 shrink-0 gap-1 px-2.5 text-[11px] data-[state=active]:!bg-violet-600 data-[state=active]:!text-white data-[state=active]:hover:!bg-violet-700 data-[state=active]:hover:!text-white sm:h-8 sm:text-xs"
               >
                 <CalendarDays className="size-3" />
                 Follow-up list
               </TabsTrigger>
-              <TabsTrigger value="dialled" className="h-7 shrink-0 gap-1 px-2.5 text-[11px] data-[state=active]:!bg-white data-[state=active]:!text-zinc-950 data-[state=active]:hover:!bg-white data-[state=active]:hover:!text-zinc-950 sm:text-xs">
+              <TabsTrigger value="dialled" className="h-9 shrink-0 gap-1 px-2.5 text-[11px] data-[state=active]:!bg-white data-[state=active]:!text-zinc-950 data-[state=active]:hover:!bg-white data-[state=active]:hover:!text-zinc-950 sm:h-8 sm:text-xs">
                 <PhoneCall className="size-3" />
                 Dialled
               </TabsTrigger>
-              <TabsTrigger value="connected" className="h-7 shrink-0 gap-1 px-2.5 text-[11px] data-[state=active]:!bg-white data-[state=active]:!text-zinc-950 data-[state=active]:hover:!bg-white data-[state=active]:hover:!text-zinc-950 sm:text-xs">
+              <TabsTrigger value="connected" className="h-9 shrink-0 gap-1 px-2.5 text-[11px] data-[state=active]:!bg-white data-[state=active]:!text-zinc-950 data-[state=active]:hover:!bg-white data-[state=active]:hover:!text-zinc-950 sm:h-8 sm:text-xs">
                 <PhoneIncoming className="size-3" />
                 Connected
               </TabsTrigger>
-              <TabsTrigger value="not_connected" className="h-7 shrink-0 gap-1 px-2.5 text-[11px] data-[state=active]:!bg-white data-[state=active]:!text-zinc-950 data-[state=active]:hover:!bg-white data-[state=active]:hover:!text-zinc-950 sm:text-xs">
+              <TabsTrigger value="not_connected" className="h-9 shrink-0 gap-1 px-2.5 text-[11px] data-[state=active]:!bg-white data-[state=active]:!text-zinc-950 data-[state=active]:hover:!bg-white data-[state=active]:hover:!text-zinc-950 sm:h-8 sm:text-xs">
                 <PhoneMissed className="size-3" />
                 Not Connected
               </TabsTrigger>
               <TabsTrigger
                 value="deepcall"
-                className="h-7 shrink-0 gap-1 px-2.5 text-[11px] data-[state=active]:!bg-orange-500 data-[state=active]:!text-white data-[state=active]:hover:!bg-orange-600 data-[state=active]:hover:!text-white sm:text-xs"
+                className="h-9 shrink-0 gap-1 px-2.5 text-[11px] data-[state=active]:!bg-orange-500 data-[state=active]:!text-white data-[state=active]:hover:!bg-orange-600 data-[state=active]:hover:!text-white sm:h-8 sm:text-xs"
               >
                 <PhoneCall className="size-3" />
                 DeepCall{waitingDeepcallLeads.length ? ` (${waitingDeepcallLeads.length})` : ""}
@@ -7402,5 +7368,13 @@ export default function CallingDataPage() {
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+export default function CallingDataRoute() {
+  return (
+    <Suspense fallback={null}>
+      <CallingDataPage />
+    </Suspense>
   )
 }

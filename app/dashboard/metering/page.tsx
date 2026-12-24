@@ -13,6 +13,7 @@ export default function MeteringDashboardPage() {
   const router = useRouter()
   const {
     isAuthenticated,
+    authReady,
     role,
     meteringUser,
     modulePermissions,
@@ -37,12 +38,13 @@ export default function MeteringDashboardPage() {
     "Metering"
 
   useEffect(() => {
+    if (!authReady) return
     if (!isAuthenticated) {
       router.push("/login")
       return
     }
     router.replace("/dashboard/admin?tab=metering")
-  }, [isAuthenticated, router])
+  }, [authReady, isAuthenticated, router])
 
   return (
     <div className="admin-portal-canvas">

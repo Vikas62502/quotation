@@ -10,6 +10,7 @@ export function CapacitorApiBootstrap() {
     const url = resolveApiBaseUrl()
     setApiBaseUrl(url)
     if (Capacitor.isNativePlatform()) {
+      document.documentElement.classList.add("capacitor-native")
       console.info("[Capacitor] API base URL:", url)
     }
   }, [])

@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
-import { onRealtime, realtimeTouches } from "@/lib/realtime"
+import { clearScreenCache, readScreenCache, writeScreenCache } from "@/lib/screen-data-cache"
 import { Button } from "@/components/ui/button"
 import {
   ArrowLeft,
@@ -2404,6 +2404,8 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
   const [selectedQuotation, setSelectedQuotation] = useState<Quotation | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
+  const accountsCacheReadyRef = useRef(false)
+  const quotationsRef = useRef<Quotation[]>([])
   const [isInitialLoad, setIsInitialLoad] = useState(true)
   const [activeTab, setActiveTab] = useState("payments")
   const [expensesSection, setExpensesSection] = useState<"vendor" | "office">("vendor")
@@ -2869,7 +2871,24 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
     return () => clearTimeout(timer)
   }, [])
 
-  const loadApprovedQuotations = useCallback(async () => {
+  quotationsRef.current = quotations
+
+  useEffect(() => {
+    if (!accountsCacheReadyRef.current) return
+    writeScreenCache("accounts-quotations", quotations)
+  }, [quotations])
+
+  const loadApprovedQuotations = useCallback(async (options?: { force?: boolean; quiet?: boolean }) => {
+    const cacheStale = readScreenCache<boolean>("accounts-quotations-stale") === true
+    if (!options?.force && !cacheStale) {
+      const cached = readScreenCache<Quotation[]>("accounts-quotations")
+      if (Array.isArray(cached)) {
+        accountsCacheReadyRef.current = true
+        setQuotations(cached)
+        setIsLoading(false)
+        return
+      }
+    }
     const useApi = process.env.NEXT_PUBLIC_USE_API !== "false"
     const permCtx = {
       userId: accountManager?.id ?? dealer?.id,
@@ -2885,7 +2904,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
       canViewWorkflowModule(modulePermissions, "accounts", permCtx) ||
       shouldLoadAllAccountsQuotations(modulePermissions, permCtx)
 
-    setIsLoading(true)
+    if (!options?.quiet || quotationsRef.current.length === 0) setIsLoading(true)
     try {
       if (useApi) {
         // Check if we have an auth token
@@ -3186,7 +3205,11 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
           // Account role may not have installer queue access — status fields above still apply.
         }
 
-        setQuotations(mergeLocalSettlementsIntoQuotations(approvedQuotations as Quotation[]))
+        const nextQuotations = mergeLocalSettlementsIntoQuotations(approvedQuotations as Quotation[])
+        accountsCacheReadyRef.current = true
+        setQuotations(nextQuotations)
+        writeScreenCache("accounts-quotations", nextQuotations)
+        clearScreenCache("accounts-quotations-stale")
       } else {
         // Fallback to localStorage for development
         try {
@@ -3213,7 +3236,10 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
               return mergeInstallerReleaseOntoQuotation(mapped, readInstallerReleaseMap()) as typeof mapped
             })
           
-          setQuotations(mergeLocalSettlementsIntoQuotations(approvedQuotations as Quotation[]))
+          const nextQuotations = mergeLocalSettlementsIntoQuotations(approvedQuotations as Quotation[])
+          accountsCacheReadyRef.current = true
+          setQuotations(nextQuotations)
+          writeScreenCache("accounts-quotations", nextQuotations)
           
           console.log(`Loaded ${approvedQuotations.length} approved quotations from localStorage`)
         } catch (parseError) {
@@ -3228,7 +3254,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
       }
     } catch (error) {
       console.error("Error loading approved quotations:", error)
-      setQuotations([])
+      if (!options?.quiet || quotationsRef.current.length === 0) setQuotations([])
       
       // Show error toast with specific handling for permission errors
       if (error instanceof ApiError) {
@@ -3310,32 +3336,9 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
     }
   }, [isAuthenticated, role, dealer, access, router, isInitialLoad, loadApprovedQuotations])
 
-  const loadApprovedQuotationsRef = useRef(loadApprovedQuotations)
-  loadApprovedQuotationsRef.current = loadApprovedQuotations
-
   useEffect(() => {
     if (!isAuthenticated) return
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const refresh = () => {
-      if (timer) clearTimeout(timer)
-      timer = setTimeout(() => {
-        void loadApprovedQuotationsRef.current()
-      }, 300)
-    }
-    const onMutation = (evt: unknown) => {
-      if (realtimeTouches(evt, ["quot", "account", "payment", "install", "bank", "pi", "dealer", "admin", "office"])) {
-        refresh()
-      }
-    }
-    const offs = [
-      onRealtime("backend:mutation", onMutation),
-      onRealtime("quotation:updated", refresh),
-      onRealtime("quotations:updated", refresh),
-    ]
-    return () => {
-      if (timer) clearTimeout(timer)
-      offs.forEach((off) => off())
-    }
+    return () => undefined
   }, [isAuthenticated])
 
   useEffect(() => {
@@ -5181,7 +5184,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
           paymentMode: activePayment.paymentMode,
         })
         try {
-          await loadApprovedQuotations()
+          await loadApprovedQuotations({ force: true, quiet: true })
         } catch {
           // Non-fatal — optimistic update below.
         }
@@ -5868,7 +5871,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
             })
           }
         }
-        await loadApprovedQuotations()
+        await loadApprovedQuotations({ force: true, quiet: true })
         setQuotations((prev) =>
           prev.map((q) =>
             q.id === activePayment.quotationId

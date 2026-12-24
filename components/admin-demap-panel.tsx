@@ -1,30 +1,44 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Download, Loader2, Unlink } from "lucide-react"
 import { api, ApiError, apiErrorToUserMessage } from "@/lib/api"
-import {
-  buildDemapRows,
-  demapRowsToCsv,
-  readUploadedLead,
-  ymdInRange,
-  type DemapLeadRow,
-  type DemapUploadedLead,
-} from "@/lib/demap-leads"
-import { loadJourneyCallingActionsForAdmin } from "@/lib/journey-calling-actions"
-import type { JourneyCallingAction } from "@/lib/full-customer-journey"
+import { demapRowsToCsv, type DemapLeadRow } from "@/lib/demap-leads"
 import type { Quotation } from "@/lib/quotation-context"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { useToast } from "@/hooks/use-toast"
+import { clearScreenCachePrefix, readScreenCache, writeScreenCache } from "@/lib/screen-data-cache"
+
+const PAGE_SIZE = 50
 
 function todayYmd(): string {
   const now = new Date()
   const month = String(now.getMonth() + 1).padStart(2, "0")
   const day = String(now.getDate()).padStart(2, "0")
   return `${now.getFullYear()}-${month}-${day}`
+}
+
+function isNetworkFailure(error: unknown): boolean {
+  if (error instanceof ApiError && error.code === "NETWORK_ERROR") return true
+  const message = error instanceof Error ? error.message : String(error || "")
+  return /failed to fetch|cannot connect|networkerror|err_connection_refused/i.test(message)
+}
+
+async function loadWithRetry<T>(task: () => Promise<T>): Promise<T> {
+  let lastError: unknown
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      return await task()
+    } catch (error) {
+      lastError = error
+      if (!isNetworkFailure(error) || attempt === 3) throw error
+      await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)))
+    }
+  }
+  throw lastError
 }
 
 function downloadCsv(filename: string, csv: string) {
@@ -37,103 +51,107 @@ function downloadCsv(filename: string, csv: string) {
   URL.revokeObjectURL(url)
 }
 
-async function loadUploadedLeadsForRange(fromDate: string, toDate: string): Promise<DemapUploadedLead[]> {
-  try {
-    const listed = await api.hr.uploadedLeads.getAll({ page: 1, limit: 100 })
-    const batches = (listed.uploads || listed.batches || []) as Array<Record<string, unknown>>
-    const matching = batches.filter((batch) => {
-      const uploadedAt = String(batch.uploadedAt || batch.createdAt || batch.updatedAt || "")
-      return ymdInRange(uploadedAt, fromDate, toDate)
-    })
-    const leads: DemapUploadedLead[] = []
-    for (const batch of matching.slice(0, 12)) {
-      const batchId = String(batch.id || batch.batchId || batch.uploadId || "")
-      if (!batchId) continue
-      const uploadedAt = String(batch.uploadedAt || batch.createdAt || "")
-      for (let page = 1; page <= 8; page += 1) {
-        const detail = await api.hr.uploadedLeads.getById(batchId, { page, limit: 250 })
-        const rows = Array.isArray(detail.rows) ? detail.rows : []
-        for (const row of rows) {
-          const lead = readUploadedLead(row, uploadedAt)
-          if (lead) leads.push(lead)
-        }
-        if (rows.length < 250) break
-      }
-    }
-    return leads
-  } catch {
-    return []
-  }
+function outcomeLabel(value: unknown): string {
+  const eligibility = String(value || "").trim().toLowerCase()
+  if (eligibility === "not_interested" || eligibility === "not interested") return "Not interested"
+  return "Not connected"
 }
 
-export function AdminDemapPanel({
-  quotations,
-  dealerIds,
-}: {
+function mapDemapRows(rows: unknown[], fromDate: string, toDate: string): DemapLeadRow[] {
+  const date = fromDate === toDate ? fromDate : `${fromDate} to ${toDate}`
+  const mapped: DemapLeadRow[] = []
+  for (const item of rows) {
+    if (!item || typeof item !== "object") continue
+    const row = item as Record<string, unknown>
+    const mobile = String(row.mobile || row.customerMobile || row.phone || "").trim()
+    const leadId = String(row.leadId || row.lead_id || row.id || "").trim()
+    if (!mobile && !leadId) continue
+    mapped.push({
+      id: leadId || mobile,
+      date,
+      customerName: String(row.name || row.customerName || "").trim() || "—",
+      customerMobile: mobile,
+      dealerName: String(row.dealerName || row.dealer_name || "").trim(),
+      stage: "Calling Data",
+      outcome: outcomeLabel(row.eligibility || row.outcome),
+      leadId,
+      quotationId: "",
+      demapped: false,
+    })
+  }
+  return mapped
+}
+
+export function AdminDemapPanel(_props: {
   quotations: Quotation[]
   dealerIds: string[]
 }) {
   const { toast } = useToast()
-  const dealerKey = dealerIds.join(",")
   const [fromDate, setFromDate] = useState(todayYmd)
   const [toDate, setToDate] = useState(todayYmd)
-  const [actions, setActions] = useState<JourneyCallingAction[]>([])
-  const [uploadedLeads, setUploadedLeads] = useState<DemapUploadedLead[]>([])
-  const [demappedMobiles, setDemappedMobiles] = useState<Set<string>>(new Set())
+  const [rows, setRows] = useState<DemapLeadRow[]>([])
+  const [total, setTotal] = useState(0)
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
   const [demapping, setDemapping] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const rows = useMemo(
-    () => buildDemapRows({ fromDate, toDate, quotations, callingActions: actions, uploadedLeads, demappedMobiles }),
-    [fromDate, toDate, quotations, actions, uploadedLeads, demappedMobiles],
-  )
-
   const rangeLabel = fromDate === toDate ? fromDate : `${fromDate} to ${toDate}`
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const pageRows = rows
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (nextPage = page, force = false) => {
     if (!fromDate || !toDate) return
+    const demapCacheName = `demap:${fromDate}:${toDate}:${nextPage}`
+    if (!force) {
+      const cached = readScreenCache<{ rows: DemapLeadRow[]; total: number }>(demapCacheName)
+      if (cached && Array.isArray(cached.rows)) {
+        setRows(cached.rows)
+        setTotal(cached.total)
+        setPage(nextPage)
+        setLoading(false)
+        setError(null)
+        return
+      }
+    }
     setLoading(true)
     setError(null)
     try {
-      const start = new Date(`${fromDate}T00:00:00`)
-      const end = new Date(`${toDate}T23:59:59`)
-      const loaded = await loadJourneyCallingActionsForAdmin(dealerKey ? dealerKey.split(",") : [], {
-        range: "custom",
-        fromDate,
-        toDate,
-        startDate: start.toISOString(),
-        endDate: end.toISOString(),
-        maxPages: 8,
-      })
-      setActions(loaded)
-      setUploadedLeads(await loadUploadedLeadsForRange(fromDate, toDate))
-      try {
-        const listed = await api.admin.demapLeads.list(fromDate, { fromDate, toDate })
-        setDemappedMobiles(new Set(listed.mobiles))
-      } catch {
-        setDemappedMobiles(new Set())
-      }
-      setSelected(new Set())
+      const listed = await loadWithRetry(() => api.admin.demapLeads.list(fromDate, { fromDate, toDate, page: nextPage, limit: PAGE_SIZE }))
+      const nextRows = mapDemapRows(listed.rows, fromDate, toDate)
+      setRows(nextRows)
+      setTotal(listed.count)
+      setPage(nextPage)
+      writeScreenCache(demapCacheName, { rows: nextRows, total: listed.count })
     } catch (err) {
-      setActions([])
-      setUploadedLeads([])
-      setError(apiErrorToUserMessage(err))
+      setRows([])
+      setTotal(0)
+      setError(isNetworkFailure(err)
+        ? "Cannot reach the local API. Press Retry after the server is running."
+        : apiErrorToUserMessage(err))
     } finally {
       setLoading(false)
     }
-  }, [fromDate, toDate, dealerKey])
+  }, [fromDate, toDate, page])
 
   useEffect(() => {
-    void load()
-  }, [load])
+    setSelected(new Set())
+    void load(1)
+  }, [fromDate, toDate])
 
   const selectedRows = rows.filter((row) => selected.has(row.id))
   const allSelected = rows.length > 0 && selectedRows.length === rows.length
 
   const toggleAll = (checked: boolean) => {
-    setSelected(checked ? new Set(rows.map((row) => row.id)) : new Set())
+    setSelected((prev) => {
+      const next = new Set(prev)
+      for (const row of rows) {
+        if (checked) next.add(row.id)
+        else next.delete(row.id)
+      }
+      return next
+    })
   }
 
   const toggleOne = (row: DemapLeadRow, checked: boolean) => {
@@ -145,23 +163,42 @@ export function AdminDemapPanel({
     })
   }
 
-  const handleDownload = () => {
-    const exportRows = selectedRows.length > 0 ? selectedRows : rows
-    if (exportRows.length === 0) {
-      toast({ title: "Nothing to download", description: "No data for this date range." })
-      return
+  const loadAllRows = async () => {
+    const collected: DemapLeadRow[] = []
+    const limit = 500
+    const pages = Math.max(1, Math.ceil(total / limit))
+    for (let nextPage = 1; nextPage <= pages; nextPage += 1) {
+      const listed = await api.admin.demapLeads.list(fromDate, { fromDate, toDate, page: nextPage, limit })
+      collected.push(...mapDemapRows(listed.rows, fromDate, toDate))
+      if (listed.rows.length < limit) break
     }
-    downloadCsv(`demap-${fromDate}-to-${toDate}.csv`, demapRowsToCsv(exportRows))
+    return collected
+  }
+
+  const handleDownload = () => {
+    void (async () => {
+      try {
+        const exportRows = selectedRows.length > 0 ? selectedRows : await loadAllRows()
+        if (exportRows.length === 0) {
+          toast({ title: "Nothing to download", description: "No data for this date range." })
+          return
+        }
+        downloadCsv(`demap-${fromDate}-to-${toDate}.csv`, demapRowsToCsv(exportRows))
+      } catch (err) {
+        toast({ title: "Could not download", description: apiErrorToUserMessage(err), variant: "destructive" })
+      }
+    })()
   }
 
   const handleDemap = async () => {
-    const targets = selectedRows.length > 0 ? selectedRows : rows
-    if (targets.length === 0) {
+    const demapAll = selected.size === 0
+    const targetCount = demapAll ? total : selected.size
+    if (targetCount === 0) {
       toast({ title: "Nothing to demap", description: "Select a date range that has data." })
       return
     }
     const ok = window.confirm(
-      `Demap ${targets.length} record(s) for ${rangeLabel}? No OTP is required. If this data is uploaded again, the same journey continues from the current stage.`,
+      `Demap ${targetCount} record(s) for ${rangeLabel}? No OTP is required. If this data is uploaded again, the same journey continues from the current stage.`,
     )
     if (!ok) return
     setDemapping(true)
@@ -170,14 +207,28 @@ export function AdminDemapPanel({
         date: fromDate,
         fromDate,
         toDate,
-        leadIds: targets.map((row) => row.leadId).filter(Boolean),
-        mobiles: targets.map((row) => row.customerMobile).filter(Boolean),
+        leadIds: demapAll ? [] : [...selected],
+        mobiles: [],
       })
       toast({
         title: "Data demapped",
         description: `${result.demapped} record(s) demapped. A re-upload continues the same journey.`,
       })
-      await load()
+      setSelected(new Set())
+      clearScreenCachePrefix(`demap:${fromDate}:${toDate}:`)
+      if (demapAll) {
+        setRows([])
+        setTotal(0)
+        writeScreenCache(`demap:${fromDate}:${toDate}:1`, { rows: [], total: 0 })
+      } else {
+        setRows((prev) => {
+          const nextRows = prev.filter((row) => !selected.has(row.id))
+          const nextTotal = Math.max(0, total - selected.size)
+          writeScreenCache(`demap:${fromDate}:${toDate}:${page}`, { rows: nextRows, total: nextTotal })
+          return nextRows
+        })
+        setTotal((prev) => Math.max(0, prev - selected.size))
+      }
     } catch (err) {
       const missing =
         err instanceof ApiError && (err.code === "HTTP_404" || err.code === "HTTP_405" || err.code === "HTTP_501")
@@ -214,35 +265,54 @@ export function AdminDemapPanel({
             <span className="text-muted-foreground">To</span>
             <Input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} className="h-9 w-full sm:w-44" />
           </label>
-          <Button type="button" variant="outline" className="gap-2" onClick={handleDownload} disabled={loading || rows.length === 0}>
+          <Button type="button" variant="outline" className="gap-2" onClick={handleDownload} disabled={loading || total === 0}>
             <Download className="h-4 w-4" />
             Download
           </Button>
-          <Button type="button" className="gap-2" onClick={() => void handleDemap()} disabled={loading || demapping || rows.length === 0}>
+          <Button type="button" className="gap-2" onClick={() => void handleDemap()} disabled={loading || demapping || total === 0}>
             {demapping ? <Loader2 className="h-4 w-4 animate-spin" /> : <Unlink className="h-4 w-4" />}
             {demapping ? "Demapping…" : "Demap"}
           </Button>
         </div>
 
-        {error ? <p className="text-sm text-rose-700">{error}</p> : null}
+        {error ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm text-rose-700">{error}</p>
+            <Button type="button" variant="outline" className="h-8" onClick={() => void load(page, true)} disabled={loading}>
+              Retry
+            </Button>
+          </div>
+        ) : null}
 
         {loading ? (
           <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
-            Loading data for {rangeLabel}…
+            Loading eligible leads for {rangeLabel}…
           </div>
-        ) : rows.length === 0 ? (
+        ) : error ? null : total === 0 ? (
           <p className="rounded-xl border border-dashed border-orange-200 px-3 py-8 text-center text-sm text-muted-foreground">
             No not-connected or not-interested data for this date range.
           </p>
         ) : (
           <>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+            <p>{total} eligible lead(s). Follow-up and interested leads are not listed. Demap with nothing selected demaps every eligible lead in this range.</p>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="outline" className="h-8" disabled={loading || page <= 1} onClick={() => void load(page - 1)}>
+                Previous
+              </Button>
+              <span>Page {page} of {pageCount}</span>
+              <Button type="button" variant="outline" className="h-8" disabled={loading || page >= pageCount} onClick={() => void load(page + 1)}>
+                Next
+              </Button>
+            </div>
+          </div>
           <div className="space-y-2 md:hidden">
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={allSelected} onCheckedChange={(value) => toggleAll(value === true)} aria-label="Select all" />
               Select all
             </label>
-            {rows.map((row) => (
+            {pageRows.map((row) => (
               <div key={row.id} className="rounded-xl border border-orange-100 bg-orange-50/40 p-3">
                 <div className="flex items-start gap-2">
                   <Checkbox
@@ -275,7 +345,7 @@ export function AdminDemapPanel({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => (
+                {pageRows.map((row) => (
                   <tr key={row.id} className="border-t border-orange-50">
                     <td className="px-2 py-2">
                       <Checkbox

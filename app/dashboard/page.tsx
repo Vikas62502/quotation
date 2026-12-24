@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
 import { isQuotationAdminAccess } from "@/lib/admin-access"
@@ -26,6 +26,7 @@ import { QuotationStatusChip } from "@/components/status-icon"
 import { QuotationDetailsDialog } from "@/components/quotation-details-dialog"
 import { VisitManagementDialog } from "@/components/visit-management-dialog"
 import { api, ApiError, apiErrorToUserMessage, prefetchCallingQueue } from "@/lib/api"
+import { readScreenCache, writeScreenCache } from "@/lib/screen-data-cache"
 import { useQuotationDocumentFileUpload } from "@/hooks/use-quotation-document-file-upload"
 import { buildDocumentsMultipartFormData, firstPendingDocumentFileField } from "@/lib/quotation-documents-form"
 import { calculateSystemSize } from "@/lib/pricing-tables"
@@ -107,7 +108,7 @@ function formatDashboardTotalValue(amount: number): string {
 }
 
 export default function DashboardPage() {
-  const { isAuthenticated, dealer, role, access } = useAuth()
+  const { isAuthenticated, authReady, dealer, role, access } = useAuth()
   const router = useRouter()
   const { toast } = useToast()
   const [quotations, setQuotations] = useState<Quotation[]>([])
@@ -119,6 +120,7 @@ export default function DashboardPage() {
   const [visitDialogOpen, setVisitDialogOpen] = useState(false)
   const [standaloneVisits, setStandaloneVisits] = useState<any[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const dealerCacheReadyRef = useRef(false)
   const [quotationVisits, setQuotationVisits] = useState<Record<string, any[]>>({})
   const [documentsDialogOpen, setDocumentsDialogOpen] = useState(false)
   const [documentsQuotation, setDocumentsQuotation] = useState<Quotation | null>(null)
@@ -254,6 +256,7 @@ export default function DashboardPage() {
   }
 
   useEffect(() => {
+    if (!authReady) return
     if (!isAuthenticated) {
       router.push("/login")
       return
@@ -286,11 +289,21 @@ export default function DashboardPage() {
 
     loadQuotations()
     void prefetchCallingQueue()
-  }, [isAuthenticated, router, dealer, role, access])
+  }, [authReady, isAuthenticated, router, dealer, role, access])
 
   const loadQuotations = async () => {
     if (!dealer?.id) {
       setIsLoading(false)
+      return
+    }
+
+    const dealerCacheName = `dealer-dashboard:${dealer.id}`
+    const cached = readScreenCache<Quotation[]>(dealerCacheName)
+    if (Array.isArray(cached)) {
+      dealerCacheReadyRef.current = true
+      setQuotations(cached)
+      setIsLoading(false)
+      void loadVisitsForQuotations(cached)
       return
     }
 
@@ -324,8 +337,11 @@ export default function DashboardPage() {
             metering_status: q.metering_status ?? q.meteringStatus,
           }))
         setQuotations(dealerQuotations)
-        // Load visits for all quotations
-        await loadVisitsForQuotations(dealerQuotations)
+        dealerCacheReadyRef.current = true
+        writeScreenCache(dealerCacheName, dealerQuotations)
+        setIsLoading(false)
+        // Visits fill in after the dashboard is on screen.
+        void loadVisitsForQuotations(dealerQuotations)
       } else {
         // Fallback to localStorage
         const all = JSON.parse(localStorage.getItem("quotations") || "[]")
@@ -337,8 +353,10 @@ export default function DashboardPage() {
             subtotal: q.subtotal ?? (q as any).pricing?.subtotal ?? q.totalAmount ?? 0,
           }))
         setQuotations(dealerQuotations)
-        // Load visits for all quotations
-        await loadVisitsForQuotations(dealerQuotations)
+        dealerCacheReadyRef.current = true
+        writeScreenCache(dealerCacheName, dealerQuotations)
+        setIsLoading(false)
+        void loadVisitsForQuotations(dealerQuotations)
       }
     } catch (error) {
       console.error("Error loading quotations:", error)
@@ -349,6 +367,11 @@ export default function DashboardPage() {
       setIsLoading(false)
     }
   }
+
+  useEffect(() => {
+    if (!dealerCacheReadyRef.current || !dealer?.id) return
+    writeScreenCache(`dealer-dashboard:${dealer.id}`, quotations)
+  }, [quotations, dealer?.id])
 
   const loadVisitsForQuotations = async (quotationList: Quotation[]) => {
     const visitsMap: Record<string, any[]> = {}

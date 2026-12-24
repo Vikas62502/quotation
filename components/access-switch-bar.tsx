@@ -371,7 +371,7 @@ export function AccessSwitchBar({ current, title }: Props) {
           >
             <SolarLogo
               size="sm"
-              className={sidebarOpen ? "[&_img]:h-8 [&_img]:w-auto" : "[&_img]:h-7 [&_img]:w-7"}
+              className={sidebarOpen ? "[&_img]:h-8 [&_img]:w-auto" : "[&_img]:h-7 [&_img]:w-auto"}
             />
           </button>
           <Button
@@ -390,11 +390,11 @@ export function AccessSwitchBar({ current, title }: Props) {
         </div>
       </aside>
 
-      <header className="sticky top-0 z-50 border-b border-orange-100/80 bg-gradient-to-r from-orange-50/95 via-white/90 to-sky-50/95 backdrop-blur dark:border-white/[0.06] dark:bg-[#0c0c0c] dark:bg-none">
+      <header className="app-sticky-header sticky z-50 border-b border-orange-100/80 bg-gradient-to-r from-orange-50/95 via-white/90 to-sky-50/95 backdrop-blur dark:border-white/[0.06] dark:bg-[#0c0c0c] dark:bg-none">
         <div className="flex h-12 items-center gap-2 px-3 sm:px-4">
-          <div className="md:hidden">
-            <button type="button" onClick={() => router.push(homeHref)} className="flex shrink-0 items-center">
-              <SolarLogo size="md" />
+          <div className="min-w-0 md:hidden">
+            <button type="button" onClick={() => router.push(homeHref)} className="flex min-w-0 items-center">
+              <SolarLogo size="sm" className="max-w-[8.75rem] [&_img]:h-7 [&_img]:w-auto" />
             </button>
           </div>
           {title ? (

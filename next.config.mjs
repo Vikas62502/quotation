@@ -1,4 +1,6 @@
 /** @type {import('next').NextConfig} */
+const bundledApp = process.env.CAPACITOR_BUNDLE === "1"
+
 const nextConfig = {
   // Keep TypeScript relaxed for build
   typescript: {
@@ -15,8 +17,9 @@ const nextConfig = {
     optimizePackageImports: ["lucide-react", "recharts", "date-fns"],
   },
 
-  // Standalone output for Docker (best practice)
-  output: 'standalone',
+  // Docker keeps the Next server. The Android app ships the static export inside the APK.
+  output: bundledApp ? "export" : "standalone",
+  trailingSlash: bundledApp,
 };
 
 export default nextConfig;

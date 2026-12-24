@@ -10,9 +10,10 @@ import { FinalConfirmationWorkflowPanel } from "@/components/final-confirmation-
 
 export default function BaldevDashboardPage() {
   const router = useRouter()
-  const { isAuthenticated, role, baldev, access } = useAuth()
+  const { isAuthenticated, authReady, role, baldev, access } = useAuth()
 
   useEffect(() => {
+    if (!authReady) return
     if (!isAuthenticated) {
       router.push("/login")
       return
@@ -20,7 +21,7 @@ export default function BaldevDashboardPage() {
     if (role !== "baldev" && !canOpenSection(access, role, "final_confirmation")) {
       router.push(getPostLoginPath(access.length ? access : []))
     }
-  }, [isAuthenticated, role, access, router])
+  }, [authReady, isAuthenticated, role, access, router])
 
   return (
     <div className="admin-portal-canvas">

@@ -24,6 +24,16 @@ allprojects {
     }
 }
 
+// OneDrive turns Gradle intermediates into reparse points, which breaks the APK build.
+// Keep those outputs on the local disk.
+def localAppData = System.getenv("LOCALAPPDATA")
+if (localAppData) {
+    def externalBuildRoot = new File(localAppData, "solar-quotation-android-build")
+    allprojects {
+        buildDir = new File(externalBuildRoot, project.name)
+    }
+}
+
 task clean(type: Delete) {
     delete rootProject.buildDir
 }

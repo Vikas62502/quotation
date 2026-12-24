@@ -214,9 +214,36 @@ export function DeepcallReportsPanel({
     }
   }, [active, from, to, selectedDealerId])
 
-  useEffect(() => {
-    void load()
+  const pullLatest = useCallback(async () => {
+    await load()
+    try {
+      await api.deepcall.sync({ resources: ["call-logs"], days: 2 })
+    } catch {
+      // Stored reports are already on screen when DeepCall is busy or this login cannot start a sync.
+      return
+    }
+    window.setTimeout(() => {
+      void load()
+    }, 4000)
   }, [load])
+
+  useEffect(() => {
+    void pullLatest()
+  }, [pullLatest])
+
+  useEffect(() => {
+    if (!active) return
+    const refreshTimer = window.setInterval(() => {
+      void load()
+    }, 30 * 1000)
+    const syncTimer = window.setInterval(() => {
+      void pullLatest()
+    }, 2 * 60 * 1000)
+    return () => {
+      window.clearInterval(refreshTimer)
+      window.clearInterval(syncTimer)
+    }
+  }, [active, load, pullLatest])
 
   const calls = account?.totalCalls || summary.reduce((sum, row) => sum + row.totalCalls, 0) || total
   const connected =
@@ -252,7 +279,7 @@ export function DeepcallReportsPanel({
               </CardDescription>
             </div>
           </div>
-          <Button type="button" variant="outline" className="h-8" onClick={() => void load()} disabled={loading}>
+          <Button type="button" variant="outline" className="h-8" onClick={() => void pullLatest()} disabled={loading}>
             Refresh
           </Button>
         </div>

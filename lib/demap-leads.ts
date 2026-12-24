@@ -11,6 +11,7 @@ import {
   classifyCallingActionSummaryBucket,
   classifyCallingConnection,
 } from "@/lib/calling-action-summary"
+import { readQuotationCallingLeadId } from "@/lib/journey-calling-actions"
 
 export type DemapUploadedLead = {
   id?: string
@@ -132,6 +133,11 @@ export function buildDemapRows(input: {
   const toDate = input.toDate || input.date || fromDate
   const date = fromDate === toDate ? fromDate : `${fromDate} to ${toDate}`
   const demapped = input.demappedMobiles || new Set<string>()
+  const quotedLeadIds = new Set<string>()
+  for (const quotation of input.quotations) {
+    const leadId = readQuotationCallingLeadId(quotation as unknown as Record<string, unknown>)
+    if (leadId) quotedLeadIds.add(leadId)
+  }
   const byMobile = new Map<string, DemapLeadRow>()
   const actionsByMobile = new Map<string, JourneyCallingAction[]>()
   for (const action of input.callingActions) {
@@ -157,8 +163,9 @@ export function buildDemapRows(input: {
     if (rowActions.length === 0 && (row.quotationId || row.quotation)) continue
     const outcome = demapOutcomeForActions(rowActions)
     if (!outcome) continue
+    if (row.leadId && quotedLeadIds.has(row.leadId)) continue
     byMobile.set(mobile, {
-      id: row.leadId || row.quotationId || mobile,
+      id: mobile,
       date,
       customerName: row.customerName,
       customerMobile: row.customerMobile,
@@ -177,8 +184,9 @@ export function buildDemapRows(input: {
     if (!mobile || byMobile.has(mobile)) continue
     const outcome = demapOutcomeForActions(actionsByMobile.get(mobile) || [action])
     if (!outcome) continue
+    if (action.leadId && quotedLeadIds.has(String(action.leadId))) continue
     byMobile.set(mobile, {
-      id: String(action.leadId || action.id || mobile),
+      id: mobile,
       date,
       customerName: String(action.customerName || "").trim() || "—",
       customerMobile: String(action.customerMobile || ""),
@@ -197,8 +205,10 @@ export function buildDemapRows(input: {
     if (!mobile || byMobile.has(mobile)) continue
     const outcome = demapOutcomeForActions(actionsByMobile.get(mobile) || [])
     if (!outcome) continue
+    const uploadedLeadId = String(lead.leadId || lead.id || "")
+    if (uploadedLeadId && quotedLeadIds.has(uploadedLeadId)) continue
     byMobile.set(mobile, {
-      id: String(lead.leadId || lead.id || mobile),
+      id: mobile,
       date,
       customerName: String(lead.customerName || "").trim() || "—",
       customerMobile: String(lead.customerMobile || ""),

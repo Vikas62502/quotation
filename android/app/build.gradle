@@ -1,7 +1,17 @@
 apply plugin: 'com.android.application'
 
+def localAppData = System.getenv("LOCALAPPDATA")
+def localAssets = localAppData ? new File(localAppData, "solar-quotation-android-assets") : null
+
 android {
     namespace = "com.hairbord.solarquotation"
+    if (localAssets != null && localAssets.exists()) {
+        sourceSets {
+            main {
+                assets.srcDirs = [localAssets]
+            }
+        }
+    }
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.hairbord.solarquotation"

@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { Suspense, useEffect, useMemo, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
 import { api, ApiError } from "@/lib/api"
+import { readScreenCache, writeScreenCache } from "@/lib/screen-data-cache"
 import { getRealtime, initRealtime } from "@/lib/realtime"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -722,12 +723,19 @@ export function HrWorkspace({
 
   useEffect(() => {
     const loadDealers = async () => {
+      const cachedDealers = readScreenCache<DealerOption[]>("hr-dealers")
+      if (Array.isArray(cachedDealers) && cachedDealers.length > 0) {
+        setDealers(cachedDealers)
+        setIsLoadingDealers(false)
+        return
+      }
       setIsLoadingDealers(true)
       try {
         if (useApi) {
           // Use backend dealer directory as single source of truth (same as Admin).
           const loadedDealers = await getAllDealersFromAdmin()
           setDealers(loadedDealers)
+          writeScreenCache("hr-dealers", loadedDealers)
         } else {
           setDealers(getLocalDealers())
         }
@@ -762,6 +770,15 @@ export function HrWorkspace({
         setUploadedBatchesLoadError(null)
         return
       }
+      if (realtimeTick === 0) {
+        const cachedBatches = readScreenCache<UploadedLeadBatch[]>("hr-uploaded-batches")
+        if (Array.isArray(cachedBatches)) {
+          setUploadedLeadBatches(cachedBatches)
+          setUploadedBatchesLoadError(null)
+          setIsLoadingUploadedBatches(false)
+          return
+        }
+      }
       setIsLoadingUploadedBatches(true)
       setUploadedBatchesLoadError(null)
       try {
@@ -772,6 +789,7 @@ export function HrWorkspace({
           (a, b) => new Date(b.uploadedAt || 0).getTime() - new Date(a.uploadedAt || 0).getTime(),
         )
         setUploadedLeadBatches(sorted)
+        writeScreenCache("hr-uploaded-batches", sorted)
       } catch (error) {
         setUploadedLeadBatches([])
         const message =
@@ -2398,7 +2416,15 @@ export function HrWorkspace({
   )
 }
 
-export default function HrDashboardPage() {
+function HrDashboardPage() {
   const searchParams = useSearchParams()
   return <HrWorkspace requestedTab={searchParams.get("tab") || undefined} />
+}
+
+export default function HrDashboardRoute() {
+  return (
+    <Suspense fallback={null}>
+      <HrDashboardPage />
+    </Suspense>
+  )
 }

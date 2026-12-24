@@ -6,8 +6,8 @@ import { resolve } from "node:path"
 const DEFAULT_LIVE_URL = "https://quotation.chairbordsolar.com"
 
 /**
- * The native shell loads this URL in the WebView (Next.js is not bundled in `public/` alone).
- * Override with CAPACITOR_LIVE_URL in the environment, `.env.local`, or `.env` (e.g. local dev).
+ * Bundled APK serves the exported Next.js app from inside the package.
+ * Set CAPACITOR_LIVE_URL only when the shell should open a remote site instead.
  */
 function resolveCapacitorLiveUrl(): string | undefined {
   const trim = (v: string) => v.trim().replace(/^["']|["']$/g, "")
@@ -30,12 +30,13 @@ function resolveCapacitorLiveUrl(): string | undefined {
   return undefined
 }
 
-const liveUrl = resolveCapacitorLiveUrl() ?? DEFAULT_LIVE_URL
+const bundled = process.env.CAPACITOR_BUNDLE === "1"
+const liveUrl = bundled ? undefined : resolveCapacitorLiveUrl() ?? DEFAULT_LIVE_URL
 
 const config: CapacitorConfig = {
   appId: "com.hairbord.solarquotation",
   appName: "Solar Quotation",
-  webDir: "public",
+  webDir: bundled ? "out" : "public",
   bundledWebRuntime: false,
   /**
    * WebView loads https://… (server.url) while NEXT_PUBLIC_API_URL is often http://… .
@@ -44,12 +45,18 @@ const config: CapacitorConfig = {
   android: {
     allowMixedContent: true,
   },
-  server: liveUrl
+  server: bundled
     ? {
-        url: liveUrl,
-        cleartext: liveUrl.startsWith("http://"),
+        // Same origin as the website so the live API and socket CORS accept the installed app.
+        hostname: "quotation.chairbordsolar.com",
+        androidScheme: "https",
       }
-    : undefined,
+    : liveUrl
+      ? {
+          url: liveUrl,
+          cleartext: liveUrl.startsWith("http://"),
+        }
+      : undefined,
 }
 
 export default config

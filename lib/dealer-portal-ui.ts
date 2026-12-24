@@ -75,8 +75,10 @@ export const DEALER_NAV_TONES: Record<string, { active: string; idle: string }> 
 }
 
 export function isDealerNavActive(pathname: string, href: string) {
-  if (href === "/dashboard") return pathname === "/dashboard"
-  return pathname === href || pathname.startsWith(`${href}/`)
+  const path = pathname.replace(/\/+$/, "") || "/"
+  const target = href.replace(/\/+$/, "") || "/"
+  if (target === "/dashboard") return path === "/dashboard"
+  return path === target || path.startsWith(`${target}/`)
 }
 
 export function dealerNavButtonClass(pathname: string, href: string) {

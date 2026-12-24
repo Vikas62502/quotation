@@ -60,16 +60,22 @@ import { cn } from "@/lib/utils"
 import { isDealerNavActive } from "@/lib/dealer-portal-ui"
 import * as TooltipPrimitive from "@radix-ui/react-tooltip"
 
-const isQuotationAppPath = (pathname: string) =>
-  pathname === "/dashboard" ||
-  pathname.startsWith("/dashboard/customers") ||
-  pathname.startsWith("/dashboard/quotations") ||
-  pathname.startsWith("/dashboard/payments") ||
-  pathname.startsWith("/dashboard/other-expense") ||
-  pathname.startsWith("/dashboard/calling-data") ||
-  pathname.startsWith("/dashboard/customer-journey") ||
-  pathname.startsWith("/dashboard/new-quotation") ||
-  pathname.startsWith("/dashboard/workspace")
+const appPath = (pathname: string) => pathname.replace(/\/+$/, "") || "/"
+
+const isQuotationAppPath = (pathname: string) => {
+  const path = appPath(pathname)
+  return (
+    path === "/dashboard" ||
+    path.startsWith("/dashboard/customers") ||
+    path.startsWith("/dashboard/quotations") ||
+    path.startsWith("/dashboard/payments") ||
+    path.startsWith("/dashboard/other-expense") ||
+    path.startsWith("/dashboard/calling-data") ||
+    path.startsWith("/dashboard/customer-journey") ||
+    path.startsWith("/dashboard/new-quotation") ||
+    path.startsWith("/dashboard/workspace")
+  )
+}
 
 const ACCESS_SIDEBAR_META: Partial<
   Record<UserAccessKey, { activeClass: string; iconClass: string; icon: LucideIcon }>
@@ -387,6 +393,17 @@ export function DashboardNav() {
     }
   }, [showDealerSidebar, sidebarOpen, pathname, isAdmin])
 
+  useEffect(() => {
+    if (!showDealerSidebar) {
+      document.documentElement.classList.remove("has-dealer-bottom-nav")
+      return
+    }
+    document.documentElement.classList.add("has-dealer-bottom-nav")
+    return () => {
+      document.documentElement.classList.remove("has-dealer-bottom-nav")
+    }
+  }, [showDealerSidebar])
+
   if (hideForOpsRoute || hideForOpsRole) return null
   if (!isAdmin && navItems.length === 0) return null
 
@@ -593,7 +610,7 @@ export function DashboardNav() {
             >
               <SolarLogo
                 size="sm"
-                className={sidebarOpen ? "[&_img]:h-8 [&_img]:w-auto" : "[&_img]:h-7 [&_img]:w-7"}
+                className={sidebarOpen ? "[&_img]:h-8 [&_img]:w-auto" : "[&_img]:h-7 [&_img]:w-auto"}
               />
             </button>
             <Button
@@ -616,7 +633,7 @@ export function DashboardNav() {
 
       <header
         className={cn(
-          "sticky top-0 z-50 border-b backdrop-blur",
+          "app-sticky-header sticky z-50 border-b backdrop-blur",
           isAdmin || showDealerSidebar
             ? "border-orange-100/80 bg-gradient-to-r from-orange-50/95 via-white/90 to-sky-50/95 dark:border-white/[0.06] dark:from-[#0c0c0c] dark:via-[#0c0c0c] dark:to-[#0c0c0c]"
             : "border-border/70 bg-background/95 supports-[backdrop-filter]:bg-background/80",
@@ -634,11 +651,11 @@ export function DashboardNav() {
             <button
               onClick={() => router.push(logoHref)}
               className={cn(
-                "flex shrink-0 items-center rounded-lg transition-opacity hover:opacity-90",
+                "flex min-w-0 shrink items-center rounded-lg transition-opacity hover:opacity-90",
                 (showDealerSidebar || (isAdmin && pathname.startsWith("/dashboard/admin"))) && "md:hidden",
               )}
             >
-              <SolarLogo size="md" />
+              <SolarLogo size="sm" className="max-w-[8.75rem] sm:max-w-[10.5rem] [&_img]:h-7 [&_img]:w-auto sm:[&_img]:h-8" />
             </button>
             {isAdmin && pathname.startsWith("/dashboard/admin") ? (
               <span className="hidden items-center rounded-full border border-orange-200/80 bg-orange-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-orange-800 sm:inline-flex dark:border-orange-400/20 dark:bg-orange-400/10 dark:text-orange-300">
@@ -830,6 +847,68 @@ export function DashboardNav() {
           />
         ) : null}
       </header>
+      {showDealerSidebar ? (
+        <nav
+          aria-label="App sections"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-orange-100/90 bg-white/95 px-1 pt-1 shadow-[0_-8px_24px_rgba(15,23,42,0.06)] backdrop-blur md:hidden dark:border-white/10 dark:bg-[#0c0c0c]/95"
+          style={{ paddingBottom: "max(0.35rem, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))" }}
+        >
+          <div className="grid grid-cols-5 gap-0.5">
+            {[
+              { href: "/dashboard", label: "Home", icon: Home },
+              { href: "/dashboard/quotations", label: "Quotes", icon: FileText },
+              { href: "/dashboard/calling-data", label: "Calling", icon: PhoneCall },
+              { href: "/dashboard/payments", label: "Pay", icon: Wallet },
+            ].map((item) => {
+              const active = isDealerNavActive(pathname, item.href)
+              return (
+                <button
+                  key={item.href}
+                  type="button"
+                  onClick={() => router.push(item.href)}
+                  className={cn(
+                    "flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[10px] font-semibold",
+                    active ? "bg-orange-50 text-orange-700 dark:bg-orange-400/15 dark:text-orange-300" : "text-zinc-500 dark:text-zinc-400",
+                  )}
+                >
+                  <item.icon className="size-5" />
+                  {item.label}
+                </button>
+              )
+            })}
+            <Sheet>
+              <SheetTrigger asChild>
+                <button
+                  type="button"
+                  className="flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[10px] font-semibold text-zinc-500 dark:text-zinc-400"
+                >
+                  <Menu className="size-5" />
+                  Menu
+                </button>
+              </SheetTrigger>
+              <SheetContent side="left" className="w-[min(85vw,20rem)] gap-0 overflow-hidden p-0 dark:border-white/10 dark:bg-[#0c0c0c]">
+                <SheetHeader className="shrink-0 space-y-0.5 border-b border-orange-100 px-3 pb-2.5 pr-12 pt-3 dark:border-white/10">
+                  <SheetTitle className="text-sm">Menu</SheetTitle>
+                  <SheetDescription className="text-[11px]">Quick navigation</SheetDescription>
+                </SheetHeader>
+                <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain px-2.5 py-2.5 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                  {renderSidebarNav(false, true)}
+                  <SheetClose asChild>
+                    <Button
+                      variant="outline"
+                      className="mt-2 h-10 w-full justify-start gap-2 border-destructive/30 text-destructive hover:text-destructive"
+                      onClick={handleLogout}
+                    >
+                      <LogOut className="h-4 w-4" />
+                      Logout
+                    </Button>
+                  </SheetClose>
+                </div>
+              </SheetContent>
+            </Sheet>
+          </div>
+        </nav>
+      ) : null}
     </>
   )
 }

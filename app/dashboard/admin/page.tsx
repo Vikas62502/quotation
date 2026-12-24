@@ -1,6 +1,6 @@
 "use client"
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, startTransition, type ReactNode } from "react"
+import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState, startTransition, type ReactNode } from "react"
 import dynamic from "next/dynamic"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
@@ -364,6 +364,12 @@ import { DeepcallCallMeta } from "@/components/deepcall/deepcall-call-meta"
 import { AdminVisitDetailsDialog } from "@/components/admin-visit-details-dialog"
 import { loadAdminVisitorReportRows, loadAdminVisitRowsForOverview } from "@/lib/load-admin-visitor-reports"
 import { fetchAllPaginatedQuotationListPages } from "@/lib/fetch-paginated-quotation-list"
+import {
+  patchScreenCacheRows,
+  quotationsCacheStamp,
+  readScreenCache,
+  writeScreenCache,
+} from "@/lib/screen-data-cache"
 import {
   buildVisitStatusSummary,
   getVisitStatusBadgeClass,
@@ -2116,8 +2122,8 @@ function limitedAdminAccessView(
   return { key: "calling_reports", title: "Calling Reports" }
 }
 
-export default function AdminPanelPage() {
-  const { isAuthenticated, dealer, role, access, logout, modulePermissions, officeLocation, accountManager } =
+function AdminPanelPage() {
+  const { isAuthenticated, authReady, dealer, role, access, logout, modulePermissions, officeLocation, accountManager } =
     useAuth()
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -2221,7 +2227,12 @@ export default function AdminPanelPage() {
   const [quotationExcelRememberedIds, setQuotationExcelRememberedIds] = useState<string[] | null>(null)
   const [visitorExcelRememberedIds, setVisitorExcelRememberedIds] = useState<string[] | null>(null)
   const visitorExcelColumnsStorageKey = "excel-columns:admin-visitor-reports"
-  const [operationalTab, setOperationalTab] = useState<AdminOperationalTab>("all")
+  const [operationalTab, setOperationalTab] = useState<AdminOperationalTab>(() => {
+    if (reportTabFromUrl === "installation" || reportTabFromUrl === "metering" || reportTabFromUrl === "confirmation") {
+      return reportTabFromUrl
+    }
+    return "all"
+  })
   const [operationalProgressTab, setOperationalProgressTab] = useState<AdminOperationalProgressTab>("all")
   const [installationTeamsDialogOpen, setInstallationTeamsDialogOpen] = useState(false)
   const [installationTeamForm, setInstallationTeamForm] = useState({ name: "", username: "", password: "" })
@@ -2341,7 +2352,12 @@ export default function AdminPanelPage() {
   const [documentsFormById, setDocumentsFormById] = useState<Record<string, any>>({})
   const [isSubmittingDocuments, setIsSubmittingDocuments] = useState(false)
   const [documentsZipDownloading, setDocumentsZipDownloading] = useState(false)
-  const [activeTab, setActiveTab] = useState("overview")
+  const [activeTab, setActiveTab] = useState(() => {
+    if (reportTabFromUrl === "installation" || reportTabFromUrl === "metering" || reportTabFromUrl === "confirmation") {
+      return "quotations"
+    }
+    return reportTabFromUrl || "overview"
+  })
   const [catalogSubTab, setCatalogSubTab] = useState<"products" | "price_set" | "pricing">("products")
   const [callingActions, setCallingActions] = useState<CallingActionRecord[]>([])
   const [journeyCallingActions, setJourneyCallingActions] = useState<CallingActionRecord[]>([])
@@ -2810,14 +2826,16 @@ export default function AdminPanelPage() {
     setQuotations((prev) =>
       prev.map((q) => (q.id === quotationId ? ({ ...q, installationTeamId: normalized } as Quotation) : q)),
     )
-    try {
-      const all = JSON.parse(localStorage.getItem("quotations") || "[]")
-      const next = Array.isArray(all)
-        ? all.map((row: any) => (row?.id === quotationId ? { ...row, installationTeamId: normalized } : row))
-        : all
-      localStorage.setItem("quotations", JSON.stringify(next))
-    } catch {
-      // no-op
+    if (!useApi) {
+      try {
+        const all = JSON.parse(localStorage.getItem("quotations") || "[]")
+        const next = Array.isArray(all)
+          ? all.map((row: any) => (row?.id === quotationId ? { ...row, installationTeamId: normalized } : row))
+          : all
+        localStorage.setItem("quotations", JSON.stringify(next))
+      } catch {
+        // no-op
+      }
     }
     if (useApi) {
       try {
@@ -2923,6 +2941,27 @@ export default function AdminPanelPage() {
 
   const loadCallingActionsForReports = useCallback(async () => {
     if (!useApi || !isAuthenticated || !getAuthToken()) return
+
+    const callingCacheName = `calling-reports:${[
+      callingRange,
+      callingCustomFromDate,
+      callingCustomToDate,
+      callingActionDealerFilter,
+      callingSourceFilter,
+      callingConnectionFilter,
+      quotationsCacheStamp(quotations),
+    ].join("|")}`
+    const cachedCalling = readScreenCache<{
+      actions: CallingActionRecord[]
+      approved: CallingActionRecord[]
+    }>(callingCacheName)
+    if (cachedCalling && Array.isArray(cachedCalling.actions)) {
+      setCallingActions(cachedCalling.actions)
+      setCallingReportApprovedActions(Array.isArray(cachedCalling.approved) ? cachedCalling.approved : [])
+      setCallingActionsUnavailable(false)
+      setIsCallingActionsLoading(false)
+      return
+    }
 
     const requestId = ++callingActionsRequestRef.current
     setIsCallingActionsLoading(true)
@@ -3066,6 +3105,7 @@ export default function AdminPanelPage() {
       setCallingActions(normalized)
       setCallingReportApprovedActions(approvedActions)
       setCallingActionsUnavailable(false)
+      writeScreenCache(callingCacheName, { actions: normalized, approved: approvedActions })
     } catch (error) {
       if (requestId !== callingActionsRequestRef.current) return
       const isAuthBlocked =
@@ -3096,10 +3136,16 @@ export default function AdminPanelPage() {
     callingSourceFilter,
     callingConnectionFilter,
     dealers,
+    quotations,
   ])
 
   const loadCallingReportSocialLeads = useCallback(async () => {
     if (!useApi || !isAuthenticated || !getAuthToken()) return
+    const cachedSocial = readScreenCache<CallingReportSocialLookup[]>("calling-report-social-leads")
+    if (Array.isArray(cachedSocial) && cachedSocial.length > 0) {
+      setCallingReportSocialLeads(cachedSocial)
+      return
+    }
     const collected: CallingReportSocialLookup[] = []
     const seen = new Set<string>()
     const addLookup = (row: CallingReportSocialLookup | null) => {
@@ -3178,7 +3224,10 @@ export default function AdminPanelPage() {
       // ignore
     }
 
-    if (collected.length > 0) setCallingReportSocialLeads(collected)
+    if (collected.length > 0) {
+      setCallingReportSocialLeads(collected)
+      writeScreenCache("calling-report-social-leads", collected)
+    }
   }, [useApi, isAuthenticated])
 
   const journeyCallingActionsRequestRef = useRef(0)
@@ -3194,6 +3243,14 @@ export default function AdminPanelPage() {
   const loadJourneyCallingActions = useCallback(async () => {
     if (!useApi || !isAuthenticated || !getAuthToken()) return
     if (journeyDateFilter === "custom" && (!journeyCustomFromDate || !journeyCustomToDate)) return
+
+    const journeyCacheName = `customer-journey:${journeyDateFilter}:${journeyCustomFromDate}:${journeyCustomToDate}`
+    const cachedJourney = readScreenCache<CallingActionRecord[]>(journeyCacheName)
+    if (Array.isArray(cachedJourney)) {
+      setJourneyCallingActions(cachedJourney)
+      setIsJourneyCallingActionsLoading(false)
+      return
+    }
 
     const requestId = ++journeyCallingActionsRequestRef.current
     setIsJourneyCallingActionsLoading(true)
@@ -3266,9 +3323,12 @@ export default function AdminPanelPage() {
         }
       })
 
-      setJourneyCallingActions(
-        mergeJourneyCallingActionRecords(withDealerName as CallingActionRecord[], journeyEnrichExtraRef.current),
+      const journeyRows = mergeJourneyCallingActionRecords(
+        withDealerName as CallingActionRecord[],
+        journeyEnrichExtraRef.current,
       )
+      setJourneyCallingActions(journeyRows)
+      writeScreenCache(journeyCacheName, journeyRows)
       setIsJourneyCallingActionsLoading(false)
     } catch (error) {
       if (requestId !== journeyCallingActionsRequestRef.current) return
@@ -3335,6 +3395,7 @@ export default function AdminPanelPage() {
   )
 
   useEffect(() => {
+    if (!authReady) return
     if (!isAuthenticated) {
       adminLoadRequestRef.current += 1
       router.push("/login")
@@ -3355,7 +3416,7 @@ export default function AdminPanelPage() {
     return () => {
       adminLoadRequestRef.current += 1
     }
-  }, [isAuthenticated, router, dealer, role, access])
+  }, [authReady, isAuthenticated, router, dealer, role, access])
 
   // Overview: pull a small recent slice of quotations in parallel with stats so the dealer
   // ranking and journey fill in fast. The full list still loads when an operational tab opens.
@@ -3559,12 +3620,11 @@ export default function AdminPanelPage() {
 
   // Load heavy quotations/installer data only when an operational tab needs it.
   useEffect(() => {
-    if (!isAuthenticated) return
+    if (!authReady || !isAuthenticated) return
     if (!isQuotationAdminAccess({ role, username: dealer?.username, access })) return
     if (heavyAdminDataLoadedRef.current) return
 
     const needsHeavyData = [
-      "overview",
       "quotations",
       "installation",
       "metering",
@@ -3581,7 +3641,7 @@ export default function AdminPanelPage() {
 
     const requestId = ++adminLoadRequestRef.current
     void loadData(requestId, { mode: "full" })
-  }, [activeTab, isAuthenticated, router, dealer, role, access])
+  }, [activeTab, authReady, isAuthenticated, router, dealer, role, access])
 
   // Deep-link / switcher: keep activeTab in sync with ?tab=
   useEffect(() => {
@@ -4000,15 +4060,79 @@ export default function AdminPanelPage() {
     resetFileLoginUnlockOtpState()
   }
 
+  useEffect(() => {
+    if (!heavyAdminDataLoadedRef.current || quotations.length === 0) return
+    const timer = window.setTimeout(() => {
+      writeScreenCache("admin-quotations", {
+        quotations,
+        total: quotationsListTotal,
+        installerQueueIds: [...installerQueueIds],
+        installerQueueApprovedIds: [...installerQueueApprovedIds],
+        dealers,
+        customers,
+      })
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [quotations, quotationsListTotal, installerQueueIds, installerQueueApprovedIds, dealers, customers])
+
+  const refreshUpdatedQuotation = async (quotationId: string) => {
+    const id = String(quotationId || "").trim()
+    if (!useApi || !id) return
+    try {
+      const response = await api.quotations.getById(id, { suppressErrorLog: true })
+      const root = response && typeof response === "object" ? (response as Record<string, unknown>) : {}
+      const nested =
+        root.data && typeof root.data === "object" && !Array.isArray(root.data)
+          ? (root.data as Record<string, unknown>)
+          : root
+      const raw = (
+        nested.quotation && typeof nested.quotation === "object" ? nested.quotation : nested
+      ) as Record<string, unknown>
+      const flat = flattenQuotationListRow(raw) as Quotation
+      if (!String(flat?.id || id)) return
+      setQuotations((prev) =>
+        prev.map((row) => (row.id === id ? ({ ...row, ...flat, id } as Quotation) : row)),
+      )
+      const patchedAccounts = patchScreenCacheRows<Quotation>("accounts-quotations", id, flat)
+      if (!patchedAccounts && String(flat.status || "").toLowerCase() === "approved") {
+        writeScreenCache("accounts-quotations-stale", true)
+      }
+    } catch {
+      // Keep the row already updated on screen.
+    }
+  }
+
   const loadData = async (
     requestId?: number,
-    options?: { mode?: "light" | "full" },
+    options?: { mode?: "light" | "full"; force?: boolean },
   ) => {
     const loadId = requestId ?? adminLoadRequestRef.current
     const mode = options?.mode ?? "full"
     const isStale = () => loadId !== adminLoadRequestRef.current || !getAuthToken()
 
     if (isStale()) return
+
+    if (mode === "full" && !options?.force) {
+      const cached = readScreenCache<{
+        quotations: Quotation[]
+        total: number | null
+        installerQueueIds: string[]
+        installerQueueApprovedIds: string[]
+        dealers: Dealer[]
+        customers: unknown[]
+      }>("admin-quotations")
+      if (cached && Array.isArray(cached.quotations) && cached.quotations.length > 0) {
+        setQuotations(cached.quotations)
+        setQuotationsListTotal(cached.total ?? cached.quotations.length)
+        setInstallerQueueIds(new Set(cached.installerQueueIds || []))
+        setInstallerQueueApprovedIds(new Set(cached.installerQueueApprovedIds || []))
+        if (Array.isArray(cached.dealers) && cached.dealers.length > 0) setDealers(cached.dealers)
+        if (Array.isArray(cached.customers)) setCustomers(cached.customers)
+        heavyAdminDataLoadedRef.current = true
+        setIsAdminDataLoading(false)
+        return
+      }
+    }
 
     setIsAdminDataLoading(true)
     setAdminLoadError(null)
@@ -4286,7 +4410,13 @@ export default function AdminPanelPage() {
         }
 
         try {
-          // Progressive list: paint page 1 ASAP, then pull remaining pages sequentially.
+          // Installation rows can paint from the installer queue while the quotation list is still paging.
+          const installerQueuesPromise = loadInstallerQueues()
+          void installerQueuesPromise.then(() => {
+            if (isStale()) return
+            paintQuotationPreview(Object.values(installerQueueById), null)
+          })
+          // Progressive list: paint page 1 ASAP, then pull remaining pages in small batches.
           // Avoids waiting on the full catalog before the Quotations table is usable.
           const listResult = await fetchAllPaginatedQuotationListPages(
             (page, limit) =>
@@ -4328,8 +4458,11 @@ export default function AdminPanelPage() {
             }
           }
 
-          await loadInstallerQueues()
-          paintQuotationPreview(adminQuotationRows, paginatedQuotationsTotal)
+          await installerQueuesPromise
+          paintQuotationPreview(
+            [...adminQuotationRows, ...Object.values(installerQueueById)],
+            paginatedQuotationsTotal,
+          )
         } catch (quotationsError) {
           if (isStale()) return
           if (
@@ -5155,6 +5288,21 @@ export default function AdminPanelPage() {
 
   const loadVisitorReports = useCallback(
     async (options?: { background?: boolean }) => {
+      const visitorCacheName = `visitor-reports:${JSON.stringify(buildVisitorReportApiFilters())}:${quotationsCacheStamp(quotations)}`
+      if (!options?.background) {
+        const cachedVisitor = readScreenCache<{
+          rows: AdminVisitReportRow[]
+          unavailable: boolean
+          source: string | null
+        }>(visitorCacheName)
+        if (cachedVisitor && Array.isArray(cachedVisitor.rows)) {
+          setVisitorReportRows(cachedVisitor.rows)
+          setVisitorReportUnavailable(Boolean(cachedVisitor.unavailable))
+          setVisitorReportLoadSource(cachedVisitor.source ?? null)
+          setVisitorReportLoading(false)
+          return
+        }
+      }
       if (options?.background) {
         setVisitorReportRefreshing(true)
       } else {
@@ -5171,6 +5319,11 @@ export default function AdminPanelPage() {
         setVisitorReportRows(result.rows)
         setVisitorReportUnavailable(result.unavailable)
         setVisitorReportLoadSource(result.source)
+        writeScreenCache(visitorCacheName, {
+          rows: result.rows,
+          unavailable: result.unavailable,
+          source: result.source,
+        })
       } catch (error) {
         console.error("Error loading visitor reports:", error)
         if (!options?.background) {
@@ -5219,16 +5372,8 @@ export default function AdminPanelPage() {
     const socket = getRealtime()
     if (!socket || !isAuthenticated) return
 
-    let refetchTimer: ReturnType<typeof setTimeout> | null = null
     const refetchAdminData = () => {
-      if (!getAuthToken()) return
-      // Debounce realtime reloads — mutations were re-triggering the whole fan-out.
-      if (refetchTimer) clearTimeout(refetchTimer)
-      refetchTimer = setTimeout(() => {
-        void loadData(++adminLoadRequestRef.current, {
-          mode: heavyAdminDataLoadedRef.current ? "full" : "light",
-        })
-      }, 1500)
+      // Updates stay on the current screen. A full dashboard reload is only started by Retry.
     }
 
     const onBackendMutation = (evt: any) => {
@@ -5258,7 +5403,6 @@ export default function AdminPanelPage() {
     socket.on("backend:mutation", onBackendMutation)
 
     return () => {
-      if (refetchTimer) clearTimeout(refetchTimer)
       socket.off("calling:actions-updated", refetchAdminData)
       socket.off("dealer:directory-updated", refetchAdminData)
       socket.off("backend:mutation", onBackendMutation)
@@ -6017,47 +6161,62 @@ export default function AdminPanelPage() {
       activeTab === "quotations" && operationalTab === sub && ADMIN_QUOTATION_OP_ACTIVE[sub],
     )
 
+  const writeAdminTabUrl = (tab: string, operational: AdminOperationalTab) => {
+    const params = new URLSearchParams(searchParams.toString())
+    const urlTab =
+      tab === "quotations" && (operational === "installation" || operational === "metering" || operational === "confirmation")
+        ? operational
+        : tab === "overview"
+          ? ""
+          : tab
+    if (urlTab) params.set("tab", urlTab)
+    else params.delete("tab")
+    const query = params.toString()
+    router.replace(query ? `/dashboard/admin?${query}` : "/dashboard/admin", { scroll: false })
+  }
+
   const onAdminMobileNavChange = (value: string) => {
-    startTransition(() => {
-      if (value.startsWith("quotations__")) {
-        const sub = value.replace("quotations__", "") as AdminOperationalTab
-        setActiveTab("quotations")
-        setOperationalTab(sub)
-        return
-      }
-      if (value.startsWith("catalog__")) {
-        const sub = value.replace("catalog__", "")
-        setActiveTab("catalog")
-        if (sub === "price_set") setCatalogSubTab("price_set")
-        else if (sub === "pricing") setCatalogSubTab("pricing")
-        else setCatalogSubTab("products")
-        return
-      }
-      // Legacy deep-links
-      if (value === "products" || value === "price_set" || value === "pricing") {
-        setActiveTab("catalog")
-        setCatalogSubTab(value)
-        return
-      }
-      setActiveTab(value)
-      if (value !== "quotations") setOperationalTab("all")
-    })
+    if (value.startsWith("quotations__")) {
+      const sub = value.replace("quotations__", "") as AdminOperationalTab
+      setActiveTab("quotations")
+      setOperationalTab(sub)
+      startTransition(() => writeAdminTabUrl("quotations", sub))
+      return
+    }
+    if (value.startsWith("catalog__")) {
+      const sub = value.replace("catalog__", "")
+      setActiveTab("catalog")
+      if (sub === "price_set") setCatalogSubTab("price_set")
+      else if (sub === "pricing") setCatalogSubTab("pricing")
+      else setCatalogSubTab("products")
+      startTransition(() => writeAdminTabUrl("catalog", "all"))
+      return
+    }
+    // Legacy deep-links
+    if (value === "products" || value === "price_set" || value === "pricing") {
+      setActiveTab("catalog")
+      setCatalogSubTab(value)
+      startTransition(() => writeAdminTabUrl("catalog", "all"))
+      return
+    }
+    setActiveTab(value)
+    if (value !== "quotations") setOperationalTab("all")
+    startTransition(() => writeAdminTabUrl(value, value === "quotations" ? operationalTab : "all"))
   }
 
   const onAdminDesktopTabChange = (value: string) => {
-    startTransition(() => {
-      if (value === "visitors" || value === "account-management") {
-        setActiveTab("dealers")
-        return
-      }
-      if (value === "products" || value === "price_set" || value === "pricing") {
-        setActiveTab("catalog")
-        setCatalogSubTab(value)
-        return
-      }
-      setActiveTab(value)
-      if (value !== "quotations") setOperationalTab("all")
-    })
+    if (value === "visitors" || value === "account-management") {
+      setActiveTab("dealers")
+      return
+    }
+    if (value === "products" || value === "price_set" || value === "pricing") {
+      setActiveTab("catalog")
+      setCatalogSubTab(value)
+      return
+    }
+    setActiveTab(value)
+    if (value !== "quotations") setOperationalTab("all")
+    startTransition(() => writeAdminTabUrl(value, value === "quotations" ? operationalTab : "all"))
   }
 
   // Overview cards: prefer unique-customer list when heavy data is loaded;
@@ -7534,8 +7693,12 @@ export default function AdminPanelPage() {
       approvalOtpRecipient?: ApprovalOtpRecipientKey
     },
   ) => {
+    const previousQuotation = quotations.find((q) => q.id === quotationId)
     try {
       if (useApi) {
+        setQuotations((prev) =>
+          prev.map((q) => (q.id === quotationId ? ({ ...q, status } as Quotation) : q)),
+        )
         if (status === "approved" && approval) {
           await api.admin.quotations.updateStatus(quotationId, status, approval)
           if (approval.loanAmount != null || approval.cashAmount != null || approval.paymentType || approval.proposal != null) {
@@ -7585,7 +7748,7 @@ export default function AdminPanelPage() {
             }
           }
         }
-        await loadData()
+        void refreshUpdatedQuotation(quotationId)
       } else {
         // Fallback to localStorage
         const at = approval?.statusApprovedAt || new Date().toISOString()
@@ -7644,6 +7807,9 @@ export default function AdminPanelPage() {
       // Approved quotations will be visible when account management users log in
     } catch (error) {
       console.error("Error updating quotation status:", error)
+      if (previousQuotation) {
+        setQuotations((prev) => prev.map((q) => (q.id === quotationId ? previousQuotation : q)))
+      }
       alert(error instanceof ApiError ? error.message : "Failed to update quotation status")
     }
   }
@@ -8539,7 +8705,7 @@ export default function AdminPanelPage() {
         })
         }
       } else {
-        void loadData(++adminLoadRequestRef.current)
+        void refreshUpdatedQuotation(id)
       }
     } catch (error) {
       toast({
@@ -8577,7 +8743,7 @@ export default function AdminPanelPage() {
         meterInstalledPhoto: meterFile,
         completeDcrReportImage: dcrFile,
       })
-      await loadData()
+      await refreshUpdatedQuotation(adminMcoDocsQuotationId)
       toast({ title: "Saved", description: "MCO documents uploaded." })
       setAdminMcoDocsModalOpen(false)
     } catch (error) {
@@ -8603,7 +8769,7 @@ export default function AdminPanelPage() {
     if (!(await requestAdminMeteringStepOtp(quotation, "Move to Confirmation"))) return
     try {
       await api.metering.updateStatus(quotation.id, "mark_completed")
-      await loadData()
+      await refreshUpdatedQuotation(quotation.id)
       toast({ title: "Moved", description: "Quotation moved to Confirmation (Baldev)." })
     } catch (error) {
       toast({
@@ -8717,7 +8883,7 @@ export default function AdminPanelPage() {
       clearIfUrl("inverterWarranty", setAdminInverterWarrantyFileByQuotation)
       clearIfUrl("workCompletionWarranty", setAdminWorkCompletionWarrantyFileByQuotation)
       // Background refresh — UI already shows Uploaded + preview from merged state.
-      void loadData(++adminLoadRequestRef.current)
+      void refreshUpdatedQuotation(quotation.id)
       toast({
         title: "Saved",
         description: "Final confirmation documents updated.",
@@ -8957,7 +9123,7 @@ export default function AdminPanelPage() {
         return next
       })
       try {
-        await loadData()
+        await refreshUpdatedQuotation(quotation.id)
       } catch {
         // local optimistic update already applied
       }
@@ -9067,7 +9233,7 @@ export default function AdminPanelPage() {
         return next
       })
       try {
-        await loadData()
+        await refreshUpdatedQuotation(quotation.id)
       } catch {
         // local optimistic update already applied
       }
@@ -9119,7 +9285,7 @@ export default function AdminPanelPage() {
       }
       applyMeteringWccAfterDiscomLocal(quotation.id, true)
       try {
-        await loadData()
+        await refreshUpdatedQuotation(quotation.id)
       } catch {
         // optimistic flag already applied
       }
@@ -9166,7 +9332,7 @@ export default function AdminPanelPage() {
         setOperationalTab("metering")
         setOperationalProgressTab("done")
         try {
-          await loadData(++adminLoadRequestRef.current)
+          await refreshUpdatedQuotation(quotation.id)
         } catch {
           // keep local stage if refresh fails
         }
@@ -9196,7 +9362,7 @@ export default function AdminPanelPage() {
           // Local tab placement still applies if backend does not know this stage yet.
         }
         try {
-          await loadData()
+          await refreshUpdatedQuotation(quotation.id)
         } catch {
           // no-op
         }
@@ -9267,7 +9433,7 @@ export default function AdminPanelPage() {
         }
 
         try {
-          await loadData()
+          await refreshUpdatedQuotation(quotation.id)
         } catch {
           // no-op
         }
@@ -9298,7 +9464,7 @@ export default function AdminPanelPage() {
         }
         applyAdminMeteringStageLocal(quotation.id, "processing")
         setOperationalProgressTab("pending")
-        await loadData()
+        await refreshUpdatedQuotation(quotation.id)
         applyAdminMeteringStageLocal(quotation.id, "processing")
         applyMeteringWccAfterDiscomLocal(quotation.id, false)
         toast({ title: "Stage updated", description: "Moved back to Meter Pending." })
@@ -9318,10 +9484,24 @@ export default function AdminPanelPage() {
     stage: AdminOperationalStage,
     options?: { suppressSuccessToast?: boolean },
   ): Promise<boolean> => {
+    const previousQuotation = quotations.find((q) => q.id === quotationId)
     try {
       if (useApi) {
+        setQuotations((prev) =>
+          prev.map((q) =>
+            q.id === quotationId
+              ? ({
+                  ...q,
+                  installationStatus: stage,
+                  installation_status: stage,
+                  meteringStatus: stage,
+                  metering_status: stage,
+                } as Quotation)
+              : q,
+          ),
+        )
         await api.admin.quotations.updateOperationalStatus(quotationId, stage)
-        await loadData()
+        void refreshUpdatedQuotation(quotationId)
       } else {
         const updated = quotations.map((q) =>
           q.id === quotationId
@@ -9346,6 +9526,9 @@ export default function AdminPanelPage() {
       return true
     } catch (error) {
       console.error("Error updating operational stage:", error)
+      if (previousQuotation) {
+        setQuotations((prev) => prev.map((q) => (q.id === quotationId ? previousQuotation : q)))
+      }
       toast({
         title: "Update failed",
         description: error instanceof ApiError ? error.message : "Failed to update installation/metering/confirmation stage.",
@@ -9417,7 +9600,7 @@ export default function AdminPanelPage() {
 
         applyAdminMeteringStageLocal(quotation.id, "processing")
         markAdminMeteringHandoff(quotation.id)
-        await loadData()
+        await refreshUpdatedQuotation(quotation.id)
       } else {
         applyAdminMeteringStageLocal(quotation.id, "processing")
         markAdminMeteringHandoff(quotation.id)
@@ -9487,12 +9670,12 @@ export default function AdminPanelPage() {
                 error instanceof ApiError ? error.message : "Could not update status on the server.",
               variant: "destructive",
             })
-            await loadData()
+            await refreshUpdatedQuotation(quotation.id)
             return
           }
         }
         if (ok) {
-          await loadData()
+          await refreshUpdatedQuotation(quotation.id)
           markAdminMeteringRetrieved(quotation.id)
       clearAdminMeteringHandoff(quotation.id)
           clearAdminMeteringProgress(quotation.id)
@@ -9552,7 +9735,7 @@ export default function AdminPanelPage() {
           })
           return
         }
-        await loadData()
+        await refreshUpdatedQuotation(quotation.id)
       }
 
       clearInstallerReleaseInLocalMap(quotation.id)
@@ -9626,7 +9809,7 @@ export default function AdminPanelPage() {
       })
       if (useApi) {
         try {
-          await loadData()
+          await refreshUpdatedQuotation(id)
         } catch {
           // keep local pending stamp
         }
@@ -10149,7 +10332,7 @@ export default function AdminPanelPage() {
           if (useApi) {
             await api.admin.quotations.updateOperationalStatus(uploadedId, targetStatus)
             try {
-              await loadData()
+              await refreshUpdatedQuotation(uploadedId)
             } catch {
               // keep local merge below
             }
@@ -10509,7 +10692,7 @@ export default function AdminPanelPage() {
       try {
         if (useApi) {
           await api.admin.quotations.updateFileLogin(quotation.id, { reset: true })
-          await loadData()
+          await refreshUpdatedQuotation(quotation.id)
         } else {
           const updated = quotations.map((q) =>
             q.id === quotation.id
@@ -10755,7 +10938,7 @@ export default function AdminPanelPage() {
           ...(needsBank ? { bankName, bankIfsc: ifscRaw } : {}),
           ...(subsidyTrim ? { fileSubsidyChequeDetails: subsidyTrim } : {}),
         })
-        await loadData()
+        await refreshUpdatedQuotation(fileLoginQuotationId)
       } else {
         const updated = quotations.map((q) =>
           q.id === fileLoginQuotationId
@@ -10811,7 +10994,7 @@ export default function AdminPanelPage() {
         if (updatedQuotation.discount !== undefined) {
           await api.quotations.updateDiscount(updatedQuotation.id, updatedQuotation.discount)
         }
-        await loadData()
+        await refreshUpdatedQuotation(updatedQuotation.id)
       } else {
         // Fallback to localStorage
         const updated = quotations.map((q) => (q.id === updatedQuotation.id ? updatedQuotation : q))
@@ -11348,6 +11531,7 @@ export default function AdminPanelPage() {
                   onClick={() =>
                     void loadData(++adminLoadRequestRef.current, {
                       mode: heavyAdminDataLoadedRef.current ? "full" : "light",
+                      force: true,
                     })
                   }
                 >
@@ -14767,18 +14951,20 @@ export default function AdminPanelPage() {
                                         ),
                                       )
                                       setInstallationScheduledDateInLocalMap(id, v || undefined)
-                                      try {
-                                        const all = JSON.parse(localStorage.getItem("quotations") || "[]")
-                                        const next = Array.isArray(all)
-                                          ? all.map((qRow: any) =>
-                                              qRow?.id === id
-                                                ? { ...qRow, installationScheduledAt: v || undefined }
-                                                : qRow,
-                                            )
-                                          : all
-                                        localStorage.setItem("quotations", JSON.stringify(next))
-                                      } catch {
-                                        // no-op
+                                      if (!useApi) {
+                                        try {
+                                          const all = JSON.parse(localStorage.getItem("quotations") || "[]")
+                                          const next = Array.isArray(all)
+                                            ? all.map((qRow: any) =>
+                                                qRow?.id === id
+                                                  ? { ...qRow, installationScheduledAt: v || undefined }
+                                                  : qRow,
+                                              )
+                                            : all
+                                          localStorage.setItem("quotations", JSON.stringify(next))
+                                        } catch {
+                                          // no-op
+                                        }
                                       }
                                       void (async () => {
                                         if (!useApi) return
@@ -15062,18 +15248,20 @@ export default function AdminPanelPage() {
                                           ),
                                         )
                                         setInstallationScheduledDateInLocalMap(id, v || undefined)
-                                        try {
-                                          const all = JSON.parse(localStorage.getItem("quotations") || "[]")
-                                          const next = Array.isArray(all)
-                                            ? all.map((qRow: any) =>
-                                                qRow?.id === id
-                                                  ? { ...qRow, installationScheduledAt: v || undefined }
-                                                  : qRow,
-                                              )
-                                            : all
-                                          localStorage.setItem("quotations", JSON.stringify(next))
-                                        } catch {
-                                          // no-op
+                                        if (!useApi) {
+                                          try {
+                                            const all = JSON.parse(localStorage.getItem("quotations") || "[]")
+                                            const next = Array.isArray(all)
+                                              ? all.map((qRow: any) =>
+                                                  qRow?.id === id
+                                                    ? { ...qRow, installationScheduledAt: v || undefined }
+                                                    : qRow,
+                                                )
+                                              : all
+                                            localStorage.setItem("quotations", JSON.stringify(next))
+                                          } catch {
+                                            // no-op
+                                          }
                                         }
                                         void (async () => {
                                           if (!useApi) return
@@ -15935,7 +16123,9 @@ export default function AdminPanelPage() {
                                         } catch {
                                           await api.admin.dealers.update(d.id, { isActive: true })
                                         }
-                                        await loadData()
+                                        setDealers((prev) =>
+                                          prev.map((dealer) => (dealer.id === d.id ? { ...dealer, isActive: true } : dealer)),
+                                        )
                                       } else {
                                         const updated = dealers.map((dealer) =>
                                           dealer.id === d.id ? { ...dealer, isActive: true } : dealer
@@ -16586,7 +16776,11 @@ export default function AdminPanelPage() {
                                           } else {
                                             await api.admin.accountManagers.deactivate(am.id)
                                           }
-                                          await loadData()
+                                          setAccountManagers((prev) =>
+                                            prev.map((row) =>
+                                              row.id === am.id ? { ...row, isActive: am.isActive === false } : row,
+                                            ),
+                                          )
                                           toast({
                                             title: "Success",
                                             description: `User ${am.isActive === false ? "activated" : "deactivated"} successfully!`,
@@ -17720,7 +17914,25 @@ export default function AdminPanelPage() {
                               pincode: customerEditForm.address.pincode,
                             },
                           })
-                          await loadData()
+                          setCustomers((prev) =>
+                            prev.map((customer) =>
+                              customer.id === editingCustomer.id
+                                ? {
+                                    ...customer,
+                                    firstName: customerEditForm.firstName.trim(),
+                                    lastName: customerEditForm.lastName.trim(),
+                                    email: customerEditForm.email.trim(),
+                                    mobile: customerEditForm.mobile,
+                                    address: {
+                                      street: customerEditForm.address.street.trim(),
+                                      city: customerEditForm.address.city.trim(),
+                                      state: customerEditForm.address.state,
+                                      pincode: customerEditForm.address.pincode,
+                                    },
+                                  }
+                                : customer,
+                            ),
+                          )
                         } else {
                           alert("Customer editing is only available when using the API")
                         }
@@ -18207,7 +18419,11 @@ export default function AdminPanelPage() {
                             } catch {
                               await api.admin.dealers.update(selectedDealer.id, { isActive: true })
                             }
-                            await loadData()
+                            setDealers((prev) =>
+                              prev.map((dealer) =>
+                                dealer.id === selectedDealer.id ? { ...dealer, isActive: true } : dealer,
+                              ),
+                            )
                             setDealerDialogOpen(false)
                           } else {
                             const updated = dealers.map((dealer) =>
@@ -18656,7 +18872,22 @@ export default function AdminPanelPage() {
                             await api.admin.dealers.update(editingDealer.id, withoutAccess)
                           }
                           saveAccessOverride(editingDealer.username, selectedAccess)
-                          await loadData()
+                          setDealers((prev) =>
+                            prev.map((dealer) =>
+                              dealer.id === editingDealer.id
+                                ? {
+                                    ...dealer,
+                                    firstName: dealerEditForm.firstName.trim(),
+                                    lastName: dealerEditForm.lastName.trim(),
+                                    email: dealerEditForm.email.trim(),
+                                    mobile: dealerEditForm.mobile,
+                                    isActive: dealerEditForm.isActive,
+                                    emailVerified: dealerEditForm.emailVerified,
+                                    access: selectedAccess,
+                                  }
+                                : dealer,
+                            ),
+                          )
                         } else {
                           // Fallback to localStorage
                           const allDealers = JSON.parse(localStorage.getItem("dealers") || "[]")
@@ -18855,7 +19086,7 @@ export default function AdminPanelPage() {
                             employeeId: newVisitor.employeeId || undefined,
                           })
                         }
-                        await loadData()
+                        await loadUsersDirectory()
                       } else {
                         // Fallback to localStorage
                         const allVisitors = JSON.parse(localStorage.getItem("visitors") || "[]")
@@ -19961,7 +20192,7 @@ export default function AdminPanelPage() {
                         // Do not reload from API after AUTH_004 local save — that would wipe Metering read-only / profile.
                         // Access-enum compat already persisted overrides; reload is OK so profile fields refresh.
                         if (!serverAuthBlockedLocalSave) {
-                          await loadData()
+                          await loadUsersDirectory()
                         }
                       }
 
@@ -22356,6 +22587,14 @@ export default function AdminPanelPage() {
         {installationSubmitOtpDialog}
       </main>
     </div>
+  )
+}
+
+export default function AdminPanelRoute() {
+  return (
+    <Suspense fallback={null}>
+      <AdminPanelPage />
+    </Suspense>
   )
 }
 

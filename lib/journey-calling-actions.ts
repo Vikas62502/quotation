@@ -348,6 +348,12 @@ export async function loadJourneyCallingActionsForAdmin(
     }
   }
 
+  const isNetworkFailure = (error: unknown) => {
+    if (error instanceof ApiError && error.code === "NETWORK_ERROR") return true
+    const message = error instanceof Error ? error.message : String(error || "")
+    return /failed to fetch|cannot connect|networkerror|err_connection_refused/i.test(message)
+  }
+
   try {
     await paginate(async (page) => {
       try {
@@ -362,7 +368,8 @@ export async function loadJourneyCallingActionsForAdmin(
         throw error
       }
     })
-  } catch {
+  } catch (error) {
+    if (isNetworkFailure(error)) throw error
     // fall through to HR / local
   }
 
@@ -375,8 +382,8 @@ export async function loadJourneyCallingActionsForAdmin(
         ...(options?.endDate ? { endDate: options.endDate } : {}),
       })
       mergeCallingActionRowsInto(collected, seenKeys, extractCallingActionsFromApiResponse(hr).rows)
-    } catch {
-      // ignore
+    } catch (error) {
+      if (isNetworkFailure(error)) throw error
     }
   }
 

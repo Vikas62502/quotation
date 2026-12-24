@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react"
 import { api, ApiError } from "./api"
+import { clearScreenCache, readScreenCache, writeScreenCache } from "./screen-data-cache"
 import { useAuth } from "./auth-context"
 import { calculateSystemSize, determinePhase } from "./pricing-tables"
 import {
@@ -414,8 +415,17 @@ export function QuotationProvider({ children }: { children: ReactNode }) {
     setCurrentProductsState(products)
   }, [])
 
-  const loadQuotations = async () => {
+  const loadQuotations = async (force = false) => {
     if (!dealer?.id) return
+    const dealerCacheName = `dealer-quotations:${dealer.id}`
+    if (!force) {
+      const cached = readScreenCache<Quotation[]>(dealerCacheName)
+      if (Array.isArray(cached)) {
+        setQuotations(cached)
+        setIsLoading(false)
+        return
+      }
+    }
     
     setIsLoading(true)
     setError(null)
@@ -428,6 +438,7 @@ export function QuotationProvider({ children }: { children: ReactNode }) {
           status: q.status || "pending",
         }))
         setQuotations(dealerQuotations)
+        writeScreenCache(dealerCacheName, dealerQuotations)
       } else {
         // Fallback to localStorage
         const all = JSON.parse(localStorage.getItem("quotations") || "[]")
@@ -435,6 +446,7 @@ export function QuotationProvider({ children }: { children: ReactNode }) {
           .filter((q: Quotation) => q.dealerId === dealer.id)
           .map((q: Quotation) => ({ ...q, status: q.status || "pending" }))
         setQuotations(dealerQuotations)
+        writeScreenCache(dealerCacheName, dealerQuotations)
       }
     } catch (err) {
       console.error("Error loading quotations:", err)
@@ -1040,7 +1052,8 @@ export function QuotationProvider({ children }: { children: ReactNode }) {
         const withTimestamps = mergeQuotationTimestampsFromApi(quotation, lastApiResponse)
 
         // Reload quotations
-        await loadQuotations()
+        clearScreenCache(`dealer-dashboard:${dealer.id}`)
+        await loadQuotations(true)
         
         // Backend returns pricing object with all saved values
         // Use backend pricing values (they are the source of truth)
@@ -1211,7 +1224,8 @@ export function QuotationProvider({ children }: { children: ReactNode }) {
         await markQuotationAsCurrentForCustomer(currentCustomer.mobile, quotationId, {
           useApi: true,
         })
-        await loadQuotations()
+        clearScreenCache(`dealer-dashboard:${dealer.id}`)
+        await loadQuotations(true)
         const refreshed = await api.quotations.getById(quotationId).catch(() => pricingResponse)
         const withTimestamps = mergeQuotationTimestampsFromApi(
           existingRaw as Quotation,
@@ -1262,7 +1276,10 @@ export function QuotationProvider({ children }: { children: ReactNode }) {
       await markQuotationAsCurrentForCustomer(currentCustomer.mobile, quotationId, {
         useApi: false,
       })
-      setQuotations(all.filter((q) => q.dealerId === dealer.id))
+      const revisedRows = all.filter((q) => q.dealerId === dealer.id)
+      setQuotations(revisedRows)
+      writeScreenCache(`dealer-quotations:${dealer.id}`, revisedRows)
+      clearScreenCache(`dealer-dashboard:${dealer.id}`)
       return updated
     } catch (err) {
       console.error("Error revising quotation system:", err)

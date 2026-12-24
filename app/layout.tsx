@@ -41,6 +41,12 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body className="font-sans antialiased mobile-app-shell">
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{if(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()){document.documentElement.classList.add('capacitor-native')}}catch(e){}",
+          }}
+        />
         <ThemeProvider
           attribute="class"
           defaultTheme="light"

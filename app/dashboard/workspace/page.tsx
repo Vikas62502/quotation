@@ -62,6 +62,7 @@ export default function WorkspacePage() {
   const router = useRouter()
   const {
     isAuthenticated,
+    authReady,
     access,
     modulePermissions,
     role,
@@ -114,6 +115,7 @@ export default function WorkspacePage() {
   }, [isAuthenticated, refreshEffectiveAccess])
 
   useEffect(() => {
+    if (!authReady) return
     if (!isAuthenticated) {
       router.push("/login")
       return
@@ -129,7 +131,7 @@ export default function WorkspacePage() {
     if (options.length === 1) {
       router.replace(options[0].href)
     }
-  }, [isAuthenticated, effectiveAccess, options, router])
+  }, [authReady, isAuthenticated, effectiveAccess, options, router])
 
   if (!isAuthenticated || effectiveAccess.includes("admin") || options.length <= 1) {
     return (

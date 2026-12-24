@@ -110,12 +110,52 @@ function ensureAndroidSdk() {
 ensureJava()
 ensureAndroidSdk()
 
-const liveUrl = process.env.CAPACITOR_LIVE_URL || "https://quotation.chairbordsolar.com"
-process.env.CAPACITOR_LIVE_URL = liveUrl
-console.log(`Capacitor WebView URL: ${liveUrl}`)
+const liveUrl = (process.env.CAPACITOR_LIVE_URL || "").trim()
+const bundled = !liveUrl
+if (bundled) {
+  process.env.CAPACITOR_BUNDLE = "1"
+  delete process.env.CAPACITOR_LIVE_URL
+  // .env.local points the website at localhost. The installed app must call the live API.
+  process.env.NEXT_PUBLIC_API_URL = "https://api.inventory.chairbordsolar.com/api"
+  process.env.NEXT_PUBLIC_USE_API = "true"
+  console.log("Building the app UI into the APK")
+  console.log(`API: ${process.env.NEXT_PUBLIC_API_URL}`)
+  process.env.NEXT_PRIVATE_SKIP_TURBO = "1"
+  run(process.execPath, [path.join(root, "node_modules", "next", "dist", "bin", "next"), "build"])
+  const exportIndex = path.join(root, "out", "index.html")
+  if (!fs.existsSync(exportIndex)) {
+    console.error(`ERROR: Static export did not produce ${exportIndex}`)
+    process.exit(1)
+  }
+} else {
+  process.env.CAPACITOR_LIVE_URL = liveUrl
+  console.log(`Capacitor WebView URL: ${liveUrl}`)
+}
 
 const capCli = path.join(root, "node_modules", "@capacitor", "cli", "bin", "capacitor")
 run(process.execPath, [capCli, "sync", "android"])
+
+function copyRegularFiles(fromDir, toDir) {
+  fs.mkdirSync(toDir, { recursive: true })
+  for (const entry of fs.readdirSync(fromDir, { withFileTypes: true })) {
+    const from = path.join(fromDir, entry.name)
+    const to = path.join(toDir, entry.name)
+    if (entry.isDirectory()) {
+      copyRegularFiles(from, to)
+      continue
+    }
+    // Read the bytes so OneDrive placeholders become normal files Gradle can package.
+    fs.writeFileSync(to, fs.readFileSync(from))
+  }
+}
+
+if (process.env.LOCALAPPDATA) {
+  const assetsSrc = path.join(root, "android", "app", "src", "main", "assets")
+  const assetsDest = path.join(process.env.LOCALAPPDATA, "solar-quotation-android-assets")
+  fs.rmSync(assetsDest, { recursive: true, force: true })
+  copyRegularFiles(assetsSrc, assetsDest)
+  console.log(`Copied app assets to ${assetsDest}`)
+}
 
 function localGradle() {
   const home = process.env.USERPROFILE || process.env.HOME
@@ -139,9 +179,20 @@ run(gradle, ["assembleDebug", "--no-daemon"], {
   shell: isWin,
 })
 
-const src = path.join(root, "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk")
-if (!fs.existsSync(src)) {
-  console.error(`ERROR: Gradle did not produce ${src}`)
+function debugApkPath() {
+  const candidates = []
+  if (process.env.LOCALAPPDATA) {
+    candidates.push(path.join(process.env.LOCALAPPDATA, "solar-quotation-android-build", "app", "outputs", "apk", "debug", "app-debug.apk"))
+  }
+  candidates.push(path.join(root, "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk"))
+  return candidates
+    .filter((file) => fs.existsSync(file))
+    .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0]
+}
+
+const src = debugApkPath()
+if (!src) {
+  console.error("ERROR: Gradle did not produce app-debug.apk")
   process.exit(1)
 }
 
