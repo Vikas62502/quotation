@@ -224,6 +224,86 @@ export function buildDemapRows(input: {
   return [...byMobile.values()].sort((a, b) => a.customerName.localeCompare(b.customerName))
 }
 
+function splitCsvLine(line: string): string[] {
+  const cells: string[] = []
+  let current = ""
+  let quoted = false
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index]
+    if (char === '"') {
+      if (quoted && line[index + 1] === '"') {
+        current += '"'
+        index += 1
+      } else {
+        quoted = !quoted
+      }
+      continue
+    }
+    if (char === "," && !quoted) {
+      cells.push(current.trim())
+      current = ""
+      continue
+    }
+    current += char
+  }
+  cells.push(current.trim())
+  return cells
+}
+
+function headerKey(value: string): string {
+  return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "")
+}
+
+function csvMobile(value: string): string {
+  const digits = value.replace(/\D/g, "")
+  if (digits.length >= 10) return digits.slice(-10)
+  return digits
+}
+
+export function parseDemapCsv(text: string, fallbackDate: string): DemapLeadRow[] {
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+  if (lines.length === 0) return []
+  const first = splitCsvLine(lines[0]).map(headerKey)
+  const hasHeader = first.some((cell) => ["mobile", "customermobile", "phone", "leadid", "name", "customername"].includes(cell))
+  const headers = hasHeader ? first : []
+  const dataLines = hasHeader ? lines.slice(1) : lines
+  const column = (cells: string[], names: string[], fallbackIndex: number) => {
+    for (const name of names) {
+      const index = headers.indexOf(name)
+      if (index >= 0) return cells[index] || ""
+    }
+    return headers.length === 0 ? cells[fallbackIndex] || "" : ""
+  }
+  const rows: DemapLeadRow[] = []
+  const seen = new Set<string>()
+  for (const line of dataLines) {
+    const cells = splitCsvLine(line)
+    const mobile = csvMobile(column(cells, ["mobile", "customermobile", "phone", "phonenumber", "contact"], hasHeader ? -1 : 0))
+    const leadId = column(cells, ["leadid", "lead"], hasHeader ? -1 : 1).trim()
+    const usableMobile = mobile.length === 10 ? mobile : ""
+    if (!usableMobile && !leadId) continue
+    const demappedRaw = column(cells, ["demapped"], -1).trim().toLowerCase()
+    if (demappedRaw === "yes" || demappedRaw === "true" || demappedRaw === "1") continue
+    const key = leadId || usableMobile
+    if (seen.has(key)) continue
+    seen.add(key)
+    const outcomeRaw = column(cells, ["outcome", "eligibility"], -1)
+    rows.push({
+      id: leadId || usableMobile,
+      date: column(cells, ["date"], -1) || fallbackDate,
+      customerName: column(cells, ["name", "customername", "customer"], hasHeader ? -1 : 2) || "—",
+      customerMobile: usableMobile,
+      dealerName: column(cells, ["dealer", "dealername"], -1),
+      stage: column(cells, ["stage"], -1) || "Calling Data",
+      outcome: outcomeRaw.toLowerCase().includes("not interested") || outcomeRaw.toLowerCase().includes("not_interested") ? "Not interested" : "Not connected",
+      leadId,
+      quotationId: column(cells, ["quotationid", "quotation"], -1),
+      demapped: false,
+    })
+  }
+  return rows
+}
+
 export function demapRowsToCsv(rows: DemapLeadRow[]): string {
   const header = ["Date", "Name", "Mobile", "Dealer", "Stage", "Outcome", "Lead Id", "Quotation Id", "Demapped"]
   const escape = (value: string) => `"${String(value || "").replace(/"/g, '""')}"`

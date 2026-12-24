@@ -2406,6 +2406,8 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
   const [isLoading, setIsLoading] = useState(true)
   const accountsCacheReadyRef = useRef(false)
   const quotationsRef = useRef<Quotation[]>([])
+  const accountsModalOpenRef = useRef(false)
+  const accountsBackgroundRef = useRef<ReactNode>(null)
   const [isInitialLoad, setIsInitialLoad] = useState(true)
   const [activeTab, setActiveTab] = useState("payments")
   const [expensesSection, setExpensesSection] = useState<"vendor" | "office">("vendor")
@@ -2875,16 +2877,21 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
 
   useEffect(() => {
     if (!accountsCacheReadyRef.current) return
+    if (accountsModalOpenRef.current) return
     writeScreenCache("accounts-quotations", quotations)
   }, [quotations])
 
   const loadApprovedQuotations = useCallback(async (options?: { force?: boolean; quiet?: boolean }) => {
+    // While a Manage / details modal is open, the list behind it stays as it is.
+    if (accountsModalOpenRef.current && quotationsRef.current.length > 0 && !options?.force) {
+      return
+    }
     const cacheStale = readScreenCache<boolean>("accounts-quotations-stale") === true
     if (!options?.force && !cacheStale) {
       const cached = readScreenCache<Quotation[]>("accounts-quotations")
       if (Array.isArray(cached)) {
         accountsCacheReadyRef.current = true
-        setQuotations(cached)
+        if (quotationsRef.current.length === 0) setQuotations(cached)
         setIsLoading(false)
         return
       }
@@ -2904,7 +2911,12 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
       canViewWorkflowModule(modulePermissions, "accounts", permCtx) ||
       shouldLoadAllAccountsQuotations(modulePermissions, permCtx)
 
-    if (!options?.quiet || quotationsRef.current.length === 0) setIsLoading(true)
+    if (
+      (!options?.quiet || quotationsRef.current.length === 0) &&
+      !(accountsModalOpenRef.current && quotationsRef.current.length > 0)
+    ) {
+      setIsLoading(true)
+    }
     try {
       if (useApi) {
         // Check if we have an auth token
@@ -3334,7 +3346,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
     if (isAuthenticated && canAccess) {
       loadApprovedQuotations()
     }
-  }, [isAuthenticated, role, dealer, access, router, isInitialLoad, loadApprovedQuotations])
+  }, [isAuthenticated, role, dealer?.id, dealer?.username, access, router, isInitialLoad, loadApprovedQuotations])
 
   useEffect(() => {
     if (!isAuthenticated) return
@@ -3526,6 +3538,8 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
 
   // Initialize payment phases for quotations (permission-scoped — Selected one / office / everyone)
   useEffect(() => {
+    // Modal edits stay on the open row. Rebuilding every payment would refresh the list behind it.
+    if (installmentDialogOpen || dialogOpen) return
     const payments: CustomerPayment[] = permissionVisibleQuotations.map((q) => {
         const qx = q as Quotation & { remaining?: number; remainingAmount?: number }
         const flatQx = quotationListRowToFlatRecord(qx as unknown)
@@ -3815,6 +3829,8 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
     officeOutsideVendors,
     subvendorLedgerMap,
     siteAdditionVersion,
+    installmentDialogOpen,
+    dialogOpen,
   ])
 
   const paymentDealerOptions = useMemo(() => {
@@ -6340,8 +6356,12 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
     }
   }
 
-  return (
-    <div className={embedded ? "bg-transparent" : "admin-portal-canvas"}>
+  const accountsModalOpen =
+    installmentDialogOpen || dialogOpen || accountsProfitUnlockOpen || Boolean(expenseRejectTarget)
+  accountsModalOpenRef.current = accountsModalOpen
+
+  const accountsBackground = (
+    <>
       {embedded ? null : <AccessSwitchBar current="accounts" title="Accounts" />}
 
       <main className={embedded ? "w-full" : "w-full max-w-[1600px] mx-auto px-3 sm:px-4 py-3 sm:py-4"}>
@@ -7955,6 +7975,17 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
           </TabsContent>
         </Tabs>
       </main>
+    </>
+  )
+  if (!accountsModalOpen) {
+    accountsBackgroundRef.current = accountsBackground
+  }
+
+  return (
+    <div className={embedded ? "bg-transparent" : "admin-portal-canvas"}>
+      {accountsModalOpen && accountsBackgroundRef.current
+        ? accountsBackgroundRef.current
+        : accountsBackground}
 
       {/* Unlock Cost of site / Profit (OTP → Kamlesh / Sunil / Mohan Sir) */}
       <Dialog

@@ -11837,11 +11837,12 @@ function AdminPanelPage() {
                   <div className="flex w-full shrink-0 flex-col gap-2 sm:flex-row xl:w-auto xl:justify-end">
                     <div className="relative w-full sm:w-64">
                       <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                      <Input
+                      <DebouncedSearchInput
                         value={callingReportSearch}
-                        onChange={(e) => setCallingReportSearch(e.target.value)}
+                        onDebouncedChange={setCallingReportSearch}
                         placeholder="Search name, mobile, dealer..."
                         className="h-9 border-rose-200 bg-white pl-8 dark:border-white/10 dark:bg-[#1a1a1a]"
+                        delayMs={200}
                       />
                     </div>
                     <Button

@@ -565,6 +565,25 @@ async function apiRequestOnce<T = any>(endpoint: string, options: RequestOptions
       throw error
     }
 
+    const networkFailure =
+      error instanceof Error &&
+      (error.message.includes("Failed to fetch") ||
+        error.message.includes("NetworkError") ||
+        error.message.includes("ERR_CONNECTION_REFUSED") ||
+        error.name === "AbortError")
+
+    if (networkFailure) {
+      console.debug("[API] Network request failed:", {
+        endpoint,
+        method,
+        message: error instanceof Error ? error.message : String(error),
+      })
+      throw new ApiError(
+        `Cannot connect to the server (${getApiBaseUrl()}). Check your internet connection.`,
+        "NETWORK_ERROR"
+      )
+    }
+
     console.error('[API] ===== EXCEPTION CAUGHT =====')
     console.error('[API] Error type:', error instanceof Error ? error.constructor.name : typeof error)
     console.error('[API] Error message:', error instanceof Error ? error.message : String(error))
@@ -580,15 +599,6 @@ async function apiRequestOnce<T = any>(endpoint: string, options: RequestOptions
     }
     if (error instanceof Error) {
       console.error('[API] Generic Error detected')
-      // Handle network/connection errors
-      if (error.message.includes("Failed to fetch") || error.message.includes("NetworkError") || error.message.includes("ERR_CONNECTION_REFUSED")) {
-        console.error('[API] Network error detected:', error.message)
-        console.error('[API] =================================')
-        throw new ApiError(
-          `Cannot connect to the server (${getApiBaseUrl()}). Check your internet connection.`,
-          "NETWORK_ERROR"
-        )
-      }
       console.error('[API] Converting to ApiError with message:', error.message)
       console.error('[API] =================================')
       throw new ApiError(error.message, "NETWORK_ERROR")
@@ -1065,6 +1075,120 @@ export async function fetchSentToInstallerQuotationRows(): Promise<any[]> {
   } catch {
     return []
   }
+}
+
+type DemapListResult = { mobiles: string[]; rows: unknown[]; count: number }
+type DemapWriteBody = {
+  date: string
+  fromDate?: string
+  toDate?: string
+  leadIds: string[]
+  mobiles: string[]
+  historyBatchId?: string
+  historySource?: string
+  historyFileName?: string
+  historyRequestedCount?: number
+}
+export type DemapHistoryRow = {
+  id: string
+  source: string
+  fileName: string | null
+  fromDate: string | null
+  toDate: string | null
+  requestedCount: number
+  demappedCount: number
+  demappedBy: string | null
+  demappedByName: string | null
+  createdAt: string | null
+  updatedAt: string | null
+}
+
+export async function listDemapEligibleLeads(
+  date: string,
+  range?: { fromDate?: string; toDate?: string; page?: number; limit?: number },
+): Promise<DemapListResult> {
+  const queryParams = new URLSearchParams()
+  queryParams.set("date", date)
+  if (range?.fromDate) queryParams.set("fromDate", range.fromDate)
+  if (range?.toDate) queryParams.set("toDate", range.toDate)
+  if (range?.page) queryParams.set("page", String(range.page))
+  if (range?.limit) queryParams.set("limit", String(range.limit))
+  const query = `?${queryParams.toString()}`
+  const endpoints = [`/admin/leads/demap${query}`, `/hr/leads/demap${query}`]
+  let lastError: unknown = null
+  for (const endpoint of endpoints) {
+    try {
+      const payload = await apiRequest(endpoint, { requiresAuth: true, suppressErrorLog: true })
+      const rows = readDemapRows(payload)
+      return { mobiles: readDemappedMobiles(payload), rows, count: readDemapCount(payload, rows.length) }
+    } catch (error) {
+      lastError = error
+      const missing =
+        error instanceof ApiError &&
+        (error.code === "HTTP_404" || error.code === "HTTP_405" || error.code === "HTTP_501")
+      if (!missing) throw error
+    }
+  }
+  throw lastError
+}
+
+export async function demapCallingLeads(body: DemapWriteBody): Promise<{ demapped: number }> {
+  const endpoints = ["/admin/leads/demap", "/hr/leads/demap"]
+  let lastError: unknown = null
+  for (const endpoint of endpoints) {
+    try {
+      const payload = await apiRequest(endpoint, {
+        method: "POST",
+        requiresAuth: true,
+        body: {
+          date: body.date,
+          fromDate: body.fromDate || body.date,
+          toDate: body.toDate || body.date,
+          leadIds: body.leadIds,
+          mobiles: body.mobiles,
+          historyBatchId: body.historyBatchId,
+          historySource: body.historySource,
+          historyFileName: body.historyFileName,
+          historyRequestedCount: body.historyRequestedCount,
+          otpRequired: false,
+          resumeJourneyOnReupload: true,
+        },
+      })
+      const root = (payload as { data?: unknown })?.data ?? payload
+      const record = root && typeof root === "object" ? (root as Record<string, unknown>) : {}
+      const fallback = body.leadIds.length || body.mobiles.length
+      const demapped = Number(record.demapped ?? record.count ?? fallback)
+      return { demapped: Number.isFinite(demapped) ? demapped : fallback }
+    } catch (error) {
+      lastError = error
+      const missing =
+        error instanceof ApiError &&
+        (error.code === "HTTP_404" || error.code === "HTTP_405" || error.code === "HTTP_501")
+      if (!missing) throw error
+    }
+  }
+  throw lastError
+}
+
+export async function listDemapHistory(): Promise<DemapHistoryRow[]> {
+  const endpoints = ["/admin/leads/demap/history", "/hr/leads/demap/history"]
+  let lastError: unknown = null
+  for (const endpoint of endpoints) {
+    try {
+      const payload = await apiRequest(endpoint, { requiresAuth: true, suppressErrorLog: true })
+      const root = (payload as { data?: unknown; rows?: unknown })?.data ?? payload
+      const record = root && typeof root === "object" ? (root as { rows?: unknown }) : {}
+      const rows = Array.isArray(record.rows) ? record.rows : Array.isArray((payload as { rows?: unknown })?.rows) ? (payload as { rows: unknown[] }).rows : []
+      return rows.filter((row): row is DemapHistoryRow => Boolean(row && typeof row === "object" && "id" in (row as object)))
+    } catch (error) {
+      lastError = error
+      const missing =
+        error instanceof ApiError &&
+        (error.code === "HTTP_404" || error.code === "HTTP_405" || error.code === "HTTP_501")
+      if (!missing) throw error
+    }
+  }
+  throw lastError
 }
 
 // API Service Methods
@@ -5928,63 +6052,9 @@ export const api = {
     },
 
     demapLeads: {
-      list: async (date: string, range?: { fromDate?: string; toDate?: string; page?: number; limit?: number }): Promise<{ mobiles: string[]; rows: unknown[]; count: number }> => {
-        const queryParams = new URLSearchParams()
-        queryParams.set("date", date)
-        if (range?.fromDate) queryParams.set("fromDate", range.fromDate)
-        if (range?.toDate) queryParams.set("toDate", range.toDate)
-        if (range?.page) queryParams.set("page", String(range.page))
-        if (range?.limit) queryParams.set("limit", String(range.limit))
-        const query = `?${queryParams.toString()}`
-        const endpoints = [`/admin/leads/demap${query}`, `/hr/leads/demap${query}`]
-        let lastError: unknown = null
-        for (const endpoint of endpoints) {
-          try {
-            const payload = await apiRequest(endpoint, { requiresAuth: true, suppressErrorLog: true })
-            const rows = readDemapRows(payload)
-            return { mobiles: readDemappedMobiles(payload), rows, count: readDemapCount(payload, rows.length) }
-          } catch (error) {
-            lastError = error
-            const missing =
-              error instanceof ApiError &&
-              (error.code === "HTTP_404" || error.code === "HTTP_405" || error.code === "HTTP_501")
-            if (!missing) throw error
-          }
-        }
-        throw lastError
-      },
-      demap: async (body: { date: string; fromDate?: string; toDate?: string; leadIds: string[]; mobiles: string[] }): Promise<{ demapped: number }> => {
-        const endpoints = ["/admin/leads/demap", "/hr/leads/demap"]
-        let lastError: unknown = null
-        for (const endpoint of endpoints) {
-          try {
-            const payload = await apiRequest(endpoint, {
-              method: "POST",
-              requiresAuth: true,
-              body: {
-                date: body.date,
-                fromDate: body.fromDate || body.date,
-                toDate: body.toDate || body.date,
-                leadIds: body.leadIds,
-                mobiles: body.mobiles,
-                otpRequired: false,
-                resumeJourneyOnReupload: true,
-              },
-            })
-            const root = (payload as { data?: unknown })?.data ?? payload
-            const record = root && typeof root === "object" ? (root as Record<string, unknown>) : {}
-            const demapped = Number(record.demapped ?? record.count ?? body.mobiles.length)
-            return { demapped: Number.isFinite(demapped) ? demapped : body.mobiles.length }
-          } catch (error) {
-            lastError = error
-            const missing =
-              error instanceof ApiError &&
-              (error.code === "HTTP_404" || error.code === "HTTP_405" || error.code === "HTTP_501")
-            if (!missing) throw error
-          }
-        }
-        throw lastError
-      },
+      list: listDemapEligibleLeads,
+      demap: demapCallingLeads,
+      history: listDemapHistory,
     },
   },
 
