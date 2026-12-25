@@ -49,6 +49,7 @@ import {
 import type { Quotation } from "@/lib/quotation-context"
 import { keepCurrentQuotationsOnly } from "@/lib/quotation-current"
 import { summarizeQuotationPayment } from "@/lib/dealer-payment-summary"
+import { resolveInstallationJourneyStatus } from "@/lib/customer-journey"
 import { getQuotationSystemKw } from "@/lib/quotation-system-kw"
 import { api, ApiError, apiErrorToUserMessage } from "@/lib/api"
 import { useToast } from "@/hooks/use-toast"
@@ -326,6 +327,27 @@ type InsideLedgerRow = {
   pi: number
   gstCharges: number
   others: number
+  installationDone: boolean
+  paymentComplete: boolean
+  paymentRemaining: number
+}
+
+function quotationInstallationDone(quotation: Quotation) {
+  return resolveInstallationJourneyStatus(quotation) === "completed"
+}
+
+function quotationPaymentComplete(quotation: Quotation) {
+  return summarizeQuotationPayment(quotation).remainingAmount <= 0
+}
+
+function ledgerRowMatchesOfficeFilters(
+  row: InsideLedgerRow,
+  installationDoneOnly: boolean,
+  paymentCompleteOnly: boolean,
+) {
+  if (installationDoneOnly && !row.installationDone) return false
+  if (paymentCompleteOnly && !row.paymentComplete) return false
+  return true
 }
 
 function officeOutsideToLedgerRow(
@@ -377,6 +399,9 @@ function officeOutsideToLedgerRow(
     pi,
     gstCharges,
     others,
+    installationDone: false,
+    paymentComplete: (stored.remaining ?? Math.max(0, subtotal - receivedAmount)) <= 0,
+    paymentRemaining: stored.remaining ?? Math.max(0, subtotal - receivedAmount),
   }
 }
 
@@ -425,6 +450,7 @@ export function AdminSubvendorPanel({
   search: searchProp,
   onSearchChange,
   hideSearch = false,
+  onRefreshQuotations,
 }: {
   dealers?: SubvendorDealerOption[]
   quotations?: Quotation[]
@@ -433,6 +459,7 @@ export function AdminSubvendorPanel({
   search?: string
   onSearchChange?: (value: string) => void
   hideSearch?: boolean
+  onRefreshQuotations?: () => Promise<void> | void
 }) {
   const { toast } = useToast()
   const useApi = process.env.NEXT_PUBLIC_USE_API !== "false"
@@ -459,6 +486,11 @@ export function AdminSubvendorPanel({
   const [outsideRecords, setOutsideRecords] = useState<OfficeOutsideRecord[]>([])
   const [outsideDetailsOpen, setOutsideDetailsOpen] = useState(false)
   const [insideDetailsOpen, setInsideDetailsOpen] = useState(false)
+  const [installationDoneOnly, setInstallationDoneOnly] = useState(true)
+  const [paymentCompleteOnly, setPaymentCompleteOnly] = useState(true)
+  const [officeGridDealerId, setOfficeGridDealerId] = useState("all")
+  const [officeRefreshKey, setOfficeRefreshKey] = useState(0)
+  const [officeRefreshing, setOfficeRefreshing] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -504,7 +536,7 @@ export function AdminSubvendorPanel({
     return () => {
       cancelled = true
     }
-  }, [useApi])
+  }, [useApi, officeRefreshKey])
 
   const dealersById = useMemo(() => new Map(dealers.map((d) => [d.id, d])), [dealers])
 
@@ -678,6 +710,9 @@ export function AdminSubvendorPanel({
           pi,
           gstCharges: officeInsideGstCharges(proposal, pi),
           others: stored.others ?? 0,
+          installationDone: quotationInstallationDone(quotation),
+          paymentComplete: payment.remainingAmount <= 0,
+          paymentRemaining: payment.remainingAmount,
         }
       })
       .sort((a, b) => a.customerName.localeCompare(b.customerName))
@@ -750,8 +785,10 @@ export function AdminSubvendorPanel({
       const dealerId = String(quotation.dealerId || quotation.dealer?.id || "")
       const vendor = vendorsByDealerId.get(dealerId)
       if (!vendor || !stats[vendor.id]) continue
-      const stored = getLedgerAmounts(ledgerMap, quotation.id)
       const payment = summarizeQuotationPayment(quotation)
+      if (installationDoneOnly && !quotationInstallationDone(quotation)) continue
+      if (paymentCompleteOnly && payment.remainingAmount > 0) continue
+      const stored = getLedgerAmounts(ledgerMap, quotation.id)
       const fileCharges = resolveLedgerFileCharges(
         stored.fileCharges,
         getQuotationSystemKw(quotation),
@@ -846,7 +883,7 @@ export function AdminSubvendorPanel({
       item.totalRemaining = item.billSum <= 0 ? 0 : Math.round(item.profitVendor - item.paid)
     }
     return stats
-  }, [insideRows, ledgerMap, leaserPayments, outsideRecords, outsideRows, quotations, vendorBills, vendorsByDealerId])
+  }, [insideRows, installationDoneOnly, ledgerMap, leaserPayments, outsideRecords, outsideRows, paymentCompleteOnly, quotations, vendorBills, vendorsByDealerId])
 
   const customersByVendorId = useMemo(() => {
     const out: Record<string, { quotationId: string; name: string; mobile: string; kw: string }[]> = {}
@@ -972,6 +1009,9 @@ export function AdminSubvendorPanel({
         pi,
         gstCharges: officeInsideGstCharges(proposal, pi),
         others: stored.others ?? 0,
+        installationDone: quotationInstallationDone(quotation),
+        paymentComplete: payment.remainingAmount <= 0,
+        paymentRemaining: payment.remainingAmount,
       })
     }
     for (const record of outsideRecords) {
@@ -1383,6 +1423,28 @@ export function AdminSubvendorPanel({
     </>
   )
 
+  const officeGridRows = useMemo(() => {
+    const next: InsideLedgerRow[] = []
+    for (const vendor of insideRows) {
+      if (officeGridDealerId !== "all" && vendor.dealerId !== officeGridDealerId) continue
+      for (const row of filesByVendorId[vendor.id] || []) {
+        if (!ledgerRowMatchesOfficeFilters(row, installationDoneOnly, paymentCompleteOnly)) continue
+        next.push(row)
+      }
+    }
+    return next.sort((a, b) => a.customerName.localeCompare(b.customerName, "en-IN"))
+  }, [filesByVendorId, insideRows, installationDoneOnly, officeGridDealerId, paymentCompleteOnly])
+
+  const refreshOfficeGrid = async () => {
+    setOfficeRefreshing(true)
+    try {
+      setOfficeRefreshKey((key) => key + 1)
+      await onRefreshQuotations?.()
+    } finally {
+      setOfficeRefreshing(false)
+    }
+  }
+
   const insideVendorBody = (
     <>
       <div className="flex items-center gap-1.5">
@@ -1403,6 +1465,59 @@ export function AdminSubvendorPanel({
           </div>
         )}
       </div>
+      <div className="flex flex-col gap-2 rounded-xl border border-indigo-200/70 bg-white p-2 sm:flex-row sm:items-center sm:justify-between sm:p-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            type="button"
+            size="sm"
+            variant={installationDoneOnly ? "default" : "outline"}
+            className={installationDoneOnly ? "h-8 bg-indigo-600 text-xs hover:bg-indigo-700" : "h-8 text-xs"}
+            aria-pressed={installationDoneOnly}
+            onClick={() => {
+              setInstallationDoneOnly((value) => !value)
+              void refreshOfficeGrid()
+            }}
+          >
+            Installation done
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={paymentCompleteOnly ? "default" : "outline"}
+            className={paymentCompleteOnly ? "h-8 bg-emerald-600 text-xs hover:bg-emerald-700" : "h-8 text-xs"}
+            aria-pressed={paymentCompleteOnly}
+            onClick={() => {
+              setPaymentCompleteOnly((value) => !value)
+              void refreshOfficeGrid()
+            }}
+          >
+            Payment complete
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-8 text-xs"
+            disabled={officeRefreshing}
+            onClick={() => void refreshOfficeGrid()}
+          >
+            {officeRefreshing ? "Refreshing…" : "Refresh"}
+          </Button>
+        </div>
+        <Select value={officeGridDealerId} onValueChange={setOfficeGridDealerId}>
+          <SelectTrigger className="h-8 w-full border-indigo-200 sm:w-52">
+            <SelectValue placeholder="All dealers" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All dealers</SelectItem>
+            {insideRows.map((vendor) => (
+              <SelectItem key={vendor.id} value={vendor.dealerId}>
+                {vendor.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       {filtered.length > 0 ? (
         <DealerLeaserManager
           vendors={filtered}
@@ -1412,12 +1527,60 @@ export function AdminSubvendorPanel({
           payments={leaserPayments}
           quotations={quotations}
           onSave={saveLeaserPayments}
+          selectedDealerId={officeGridDealerId === "all" ? undefined : officeGridDealerId}
+          onSelectDealer={(dealerId) => {
+            setOfficeGridDealerId((current) => (current === dealerId ? "all" : dealerId))
+            void refreshOfficeGrid()
+          }}
         />
       ) : (
         <div className="rounded-xl border border-dashed border-border/70 bg-muted/10 px-4 py-8 text-center text-sm text-muted-foreground">
           No dealers yet. Open <span className="font-medium text-foreground">Dealers</span> to select one.
         </div>
       )}
+      <div className="overflow-x-auto rounded-xl border border-indigo-200/70 bg-white shadow-sm">
+        <div className="border-b border-indigo-100 px-3 py-2">
+          <p className="text-sm font-semibold text-indigo-950">Installation grid</p>
+          <p className="text-[11px] text-indigo-900/60">
+            {officeGridDealerId === "all" ? "Click a dealer to show that dealer’s files. " : ""}
+            {officeGridRows.length} file{officeGridRows.length === 1 ? "" : "s"}
+            {installationDoneOnly ? " · installation done" : ""}
+            {paymentCompleteOnly ? " · payment complete" : ""}
+          </p>
+        </div>
+        {officeGridRows.length === 0 ? (
+          <p className="px-3 py-6 text-center text-sm text-muted-foreground">No files match these filters.</p>
+        ) : (
+          <table className="min-w-full text-left text-xs">
+            <thead className="bg-indigo-50 text-[10px] uppercase tracking-wide text-indigo-900/70">
+              <tr>
+                <th className="px-3 py-2">Dealer</th>
+                <th className="px-3 py-2">Customer</th>
+                <th className="px-3 py-2">Mobile</th>
+                <th className="px-3 py-2">kW</th>
+                <th className="px-3 py-2">Paid</th>
+                <th className="px-3 py-2">Remaining</th>
+                <th className="px-3 py-2">Installation</th>
+                <th className="px-3 py-2">Payment</th>
+              </tr>
+            </thead>
+            <tbody>
+              {officeGridRows.map((row) => (
+                <tr key={row.quotationId} className="border-t border-indigo-50">
+                  <td className="px-3 py-2">{row.vendorName}</td>
+                  <td className="px-3 py-2 font-medium text-indigo-950">{row.customerName}</td>
+                  <td className="px-3 py-2">{row.customerMobile || "—"}</td>
+                  <td className="px-3 py-2">{row.systemSize}</td>
+                  <td className="px-3 py-2 tabular-nums">{formatLedgerInr(row.receivedAmount)}</td>
+                  <td className="px-3 py-2 tabular-nums">{formatLedgerInr(row.paymentRemaining)}</td>
+                  <td className="px-3 py-2">{row.installationDone ? "Done" : "Pending"}</td>
+                  <td className="px-3 py-2">{row.paymentComplete ? "Complete" : "Remaining"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
       <Dialog open={insideDetailsOpen} onOpenChange={setInsideDetailsOpen}>
         <DialogContent className="max-w-[calc(100%-1rem)] sm:max-w-4xl w-full max-h-[90vh] overflow-y-auto">
           <DialogHeader>
@@ -2062,6 +2225,8 @@ function DealerLeaserManager({
   onSaveBills,
   heading = "Dealer leaser",
   variant = "office_inside",
+  selectedDealerId,
+  onSelectDealer,
 }: {
   vendors: AdminSubvendorRecord[]
   statsById: Record<string, VendorLeaserStats>
@@ -2074,6 +2239,8 @@ function DealerLeaserManager({
   onSaveBills?: (vendorId: string, nextBills: SubvendorVendorBill[]) => Promise<void> | void
   heading?: string
   variant?: "office_inside" | "office_outside"
+  selectedDealerId?: string
+  onSelectDealer?: (dealerId: string) => void
 }) {
   const { toast } = useToast()
   const [manageVendorId, setManageVendorId] = useState<string | null>(null)
@@ -2601,16 +2768,27 @@ function DealerLeaserManager({
             const filePaid = showingProfitFiles ? profitFilesPaid : stats.paidAmount
             const fileProposal = showingProfitFiles ? profitFilesProposal : stats.proposal
             return (
-              <div key={vendor.id} className={cn("px-1 py-1", showingProfitFiles && "bg-violet-50/60")}>
+              <div
+                key={vendor.id}
+                className={cn(
+                  "px-1 py-1",
+                  showingProfitFiles && "bg-violet-50/60",
+                  selectedDealerId && selectedDealerId === vendor.dealerId && "bg-indigo-50",
+                )}
+              >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
+                  <button
+                    type="button"
+                    className="min-w-0 text-left"
+                    onClick={() => onSelectDealer?.(vendor.dealerId)}
+                  >
                     <p className="truncate text-[12px] font-semibold leading-tight text-indigo-950" title={vendor.name}>
                       {vendor.name}
                       <span className="ml-1.5 font-normal tabular-nums text-muted-foreground">
                         {vendor.mobile || vendor.contactName || vendor.dealerId || ""}
                       </span>
                     </p>
-                  </div>
+                  </button>
                   <Button
                     size="sm"
                     className="h-6 shrink-0 bg-orange-500 px-2 text-[10px] font-semibold text-white hover:bg-orange-600"
@@ -2715,9 +2893,14 @@ function DealerLeaserManager({
                     "group grid items-center gap-x-3 gap-y-1 px-3 py-2 transition-colors hover:bg-indigo-50/60",
                     isOutside ? LEASER_OUTSIDE_GRID : LEASER_INSIDE_GRID,
                     showingProfitFiles && "bg-violet-50/50",
+                    selectedDealerId && selectedDealerId === vendor.dealerId && "bg-indigo-50",
                   )}
                 >
-                  <div className={cn(LEASER_STICKY_VENDOR, "min-w-0 overflow-hidden px-0.5", stickyBg, stickyHover)}>
+                  <button
+                    type="button"
+                    className={cn(LEASER_STICKY_VENDOR, "min-w-0 overflow-hidden px-0.5 text-left", stickyBg, stickyHover)}
+                    onClick={() => onSelectDealer?.(vendor.dealerId)}
+                  >
                     <p className="truncate text-[13px] font-semibold leading-snug text-indigo-950" title={vendor.name}>
                       {vendor.name}
                     </p>
@@ -2734,7 +2917,7 @@ function DealerLeaserManager({
                     >
                       {isOutside ? "Outside vendor" : "Dealer office"}
                     </span>
-                  </div>
+                  </button>
 
                   <LeaserMetric
                     hideLabel

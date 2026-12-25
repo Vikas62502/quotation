@@ -49,6 +49,8 @@ import {
 } from "@/lib/visit-report"
 import { DayGreeting } from "@/components/day-greeting"
 import { DealerFyAnalytics } from "@/components/dealer-fy-analytics"
+import { DealerRemainingAmountList } from "@/components/dealer-remaining-amount-list"
+import { DealerDueStatementCard } from "@/components/dealer-due-statement-card"
 
 const DEALER_STAT_TONES = {
   violet: { bg: "linear-gradient(135deg, #c084fc 0%, #7c3aed 100%)", shadow: "shadow-violet-300/50" },
@@ -685,6 +687,16 @@ export default function DashboardPage() {
         </div>
 
         <DealerFyAnalytics quotations={quotations} loading={isLoading} className="mb-3 lg:mb-4" />
+
+        <DealerRemainingAmountList
+          dealerId={dealer?.id}
+          onOpenQuotation={(quotation) => {
+            setSelectedQuotation(quotation)
+            setDialogOpen(true)
+          }}
+        />
+
+        <DealerDueStatementCard />
 
         {standaloneVisits.length > 0 ? (
           <Card className="mb-3 min-w-0 gap-0 overflow-hidden border-orange-200/80 bg-white py-0 shadow-sm dark:border-white/[0.08] dark:bg-[#141414]">

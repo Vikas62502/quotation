@@ -6859,6 +6859,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                   embedded
                   dealers={subvendorDealers}
                   quotations={quotations}
+                  onRefreshQuotations={() => loadApprovedQuotations({ force: true, quiet: true })}
                 />
                 </CardContent>
               </Card>

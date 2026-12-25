@@ -1326,6 +1326,14 @@ export const api = {
       return apiRequest("/dealers/me")
     },
 
+    getDueStatement: async () => {
+      return apiRequest("/dealers/me/due-statement", { suppressErrorLog: true })
+    },
+
+    prepareDueStatement: async () => {
+      return apiRequest("/dealers/me/due-statement", { method: "POST" })
+    },
+
     /** True when this login is a Dealer Office (office-inside) dealer. */
     getDealerOffice: async () => {
       return apiRequest("/dealers/me/dealer-office", { suppressErrorLog: true })
@@ -6055,6 +6063,18 @@ export const api = {
       list: listDemapEligibleLeads,
       demap: demapCallingLeads,
       history: listDemapHistory,
+    },
+
+    dealerDueStatements: {
+      preview: async () => {
+        return apiRequest("/admin/dealer-due-statements/preview", { method: "POST" })
+      },
+      sendAll: async () => {
+        return apiRequest("/admin/dealer-due-statements/dispatch", {
+          method: "POST",
+          body: { sendWhatsApp: true },
+        })
+      },
     },
   },
 
