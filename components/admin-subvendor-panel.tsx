@@ -238,7 +238,7 @@ function MobileLeaserStat({
 const LEASER_OUTSIDE_GRID =
   "grid-cols-[minmax(14rem,16rem)_repeat(10,minmax(6.75rem,1fr))_minmax(6.75rem,7.25rem)]"
 const LEASER_INSIDE_GRID =
-  "grid-cols-[minmax(14rem,16rem)_repeat(8,minmax(6.75rem,1fr))_minmax(6.75rem,7.25rem)]"
+  "grid-cols-[minmax(14rem,16rem)_repeat(9,minmax(6.75rem,1fr))_minmax(6.75rem,7.25rem)]"
 const LEASER_STICKY_VENDOR =
   "sticky left-0 z-[12] bg-white shadow-[8px_0_14px_-10px_rgba(15,23,42,0.28)]"
 const LEASER_STICKY_ACTIONS =
@@ -261,6 +261,12 @@ function filesWithPi(files: InsideLedgerRow[]) {
 
 function filePaidAmount(row: InsideLedgerRow) {
   return Math.max(0, Math.round(Number(row.receivedAmount) || 0))
+}
+
+function customerPaymentRemaining(row: InsideLedgerRow) {
+  const fromPaid = Math.max(0, Math.round(Number(row.subtotal) || 0) - filePaidAmount(row))
+  const fromPayment = Math.max(0, Math.round(Number(row.paymentRemaining) || 0))
+  return Math.max(fromPaid, fromPayment)
 }
 
 function fileProposalAmount(row: InsideLedgerRow) {
@@ -1532,6 +1538,8 @@ export function AdminSubvendorPanel({
             setOfficeGridDealerId((current) => (current === dealerId ? "all" : dealerId))
             void refreshOfficeGrid()
           }}
+          installationDoneOnly={installationDoneOnly}
+          paymentCompleteOnly={paymentCompleteOnly}
         />
       ) : (
         <div className="rounded-xl border border-dashed border-border/70 bg-muted/10 px-4 py-8 text-center text-sm text-muted-foreground">
@@ -2227,6 +2235,8 @@ function DealerLeaserManager({
   variant = "office_inside",
   selectedDealerId,
   onSelectDealer,
+  installationDoneOnly = false,
+  paymentCompleteOnly = false,
 }: {
   vendors: AdminSubvendorRecord[]
   statsById: Record<string, VendorLeaserStats>
@@ -2241,6 +2251,8 @@ function DealerLeaserManager({
   variant?: "office_inside" | "office_outside"
   selectedDealerId?: string
   onSelectDealer?: (dealerId: string) => void
+  installationDoneOnly?: boolean
+  paymentCompleteOnly?: boolean
 }) {
   const { toast } = useToast()
   const [manageVendorId, setManageVendorId] = useState<string | null>(null)
@@ -2249,6 +2261,7 @@ function DealerLeaserManager({
   const [billDrafts, setBillDrafts] = useState<VendorBillDraft[]>([])
   const [saving, setSaving] = useState(false)
   const [profitFilesVendorId, setProfitFilesVendorId] = useState<string | null>(null)
+  const [remainingFilesVendorId, setRemainingFilesVendorId] = useState<string | null>(null)
   const isOutside = variant === "office_outside"
   const leaserListScrollRef = useRef<HTMLDivElement | null>(null)
   const {
@@ -2276,6 +2289,26 @@ function DealerLeaserManager({
   const profitFilesProfit = profitFiles.reduce((sum, row) => sum + row.profitVendor, 0)
   const profitFilesPaid = profitFiles.reduce((sum, row) => sum + filePaidAmount(row), 0)
   const profitFilesProposal = profitFiles.reduce((sum, row) => sum + fileProposalAmount(row), 0)
+  const remainingFilesVendor = vendors.find((row) => row.id === remainingFilesVendorId) ?? null
+  const remainingFiles = useMemo(() => {
+    if (!remainingFilesVendorId) return []
+    return (filesByVendorId[remainingFilesVendorId] || [])
+      .filter((row) => {
+        if (installationDoneOnly && !row.installationDone) return false
+        if (paymentCompleteOnly && !row.paymentComplete) return false
+        return customerPaymentRemaining(row) > 0
+      })
+      .sort((a, b) => customerPaymentRemaining(b) - customerPaymentRemaining(a))
+  }, [filesByVendorId, installationDoneOnly, paymentCompleteOnly, remainingFilesVendorId])
+  const remainingFilesTotal = remainingFiles.reduce((sum, row) => sum + customerPaymentRemaining(row), 0)
+  const remainingFilesLoan = remainingFiles.reduce(
+    (sum, row) => sum + Math.max(0, Math.round(Number(row.loanAmount) || 0)),
+    0,
+  )
+  const remainingFilesCash = remainingFiles.reduce(
+    (sum, row) => sum + Math.max(0, Math.round(Number(row.cashAmount) || 0)),
+    0,
+  )
 
   const downloadProfitFilesExcel = async () => {
     if (!profitFilesVendor) return
@@ -2767,6 +2800,7 @@ function DealerLeaserManager({
             const fileSubtotal = showingProfitFiles ? profitFilesSubtotal : stats.subtotal
             const filePaid = showingProfitFiles ? profitFilesPaid : stats.paidAmount
             const fileProposal = showingProfitFiles ? profitFilesProposal : stats.proposal
+            const fileRemaining = Math.max(0, fileSubtotal - filePaid)
             return (
               <div
                 key={vendor.id}
@@ -2811,6 +2845,12 @@ function DealerLeaserManager({
                   ) : (
                     <>
                       <MobileLeaserStat label="Paid" value={formatLedgerInr(filePaid)} />
+                      <MobileLeaserStat
+                        label="Remaining"
+                        value={formatLedgerInr(fileRemaining)}
+                        valueClassName="text-amber-800"
+                        onClick={() => setRemainingFilesVendorId(vendor.id)}
+                      />
                       <MobileLeaserStat label="Proposal" value={formatLedgerInr(fileProposal)} />
                       <MobileLeaserStat label="Cost" value={formatLedgerInr(stats.costOfSite)} />
                     </>
@@ -2837,7 +2877,7 @@ function DealerLeaserManager({
           })}
         </div>
         <div className="hidden overflow-x-auto overscroll-x-contain pb-1 lg:block">
-          <div className={cn("min-w-[78rem]", isOutside && "min-w-[94rem]")}>
+          <div className={cn("min-w-[86rem]", isOutside && "min-w-[94rem]")}>
           <div
             className={cn(
               "sticky top-0 z-20 grid items-center gap-x-3 gap-y-1 border-b border-indigo-200/70 bg-indigo-50 px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-indigo-900/70",
@@ -2860,13 +2900,14 @@ function DealerLeaserManager({
             ) : (
               <>
                 <p>Paid</p>
+                <p>Remaining</p>
                 <p>Proposal</p>
                 <p>Cost of site</p>
               </>
             )}
             <p>Profit vendor</p>
             <p>Payment</p>
-            <p>Remaining</p>
+            <p>{isOutside ? "Remaining" : "Leaser left"}</p>
             <p className={cn(LEASER_STICKY_ACTIONS, "bg-indigo-50 text-right")}>
               Actions
             </p>
@@ -2882,6 +2923,7 @@ function DealerLeaserManager({
               const fileSubtotal = showingProfitFiles ? profitFilesSubtotal : stats.subtotal
               const filePaid = showingProfitFiles ? profitFilesPaid : stats.paidAmount
               const fileProposal = showingProfitFiles ? profitFilesProposal : stats.proposal
+              const fileRemaining = Math.max(0, fileSubtotal - filePaid)
               const stickyBg = showingProfitFiles ? "bg-violet-50" : "bg-white"
               const stickyHover = showingProfitFiles
                 ? "group-hover:bg-violet-50"
@@ -2974,6 +3016,15 @@ function DealerLeaserManager({
                       />
                       <LeaserMetric
                         hideLabel
+                        label="Remaining"
+                        value={formatLedgerInr(fileRemaining)}
+                        valueClassName="text-amber-800 underline decoration-amber-300 underline-offset-2"
+                        hint="Subtotal − paid"
+                        asButton
+                        onClick={() => setRemainingFilesVendorId(vendor.id)}
+                      />
+                      <LeaserMetric
+                        hideLabel
                         label="Proposal"
                         value={formatLedgerInr(fileProposal)}
                         valueClassName={showingProfitFiles ? "text-violet-700" : undefined}
@@ -3014,7 +3065,7 @@ function DealerLeaserManager({
                   />
                   <LeaserMetric
                     hideLabel
-                    label="Remaining"
+                    label={isOutside ? "Remaining" : "Leaser left"}
                     value={formatLedgerInr(stats.totalRemaining)}
                     valueClassName={stats.totalRemaining < 0 ? "text-rose-700" : undefined}
                     hint={
@@ -3059,6 +3110,81 @@ function DealerLeaserManager({
         ) : null}
       </div>
 
+
+      <Dialog
+        open={Boolean(remainingFilesVendorId) && !isOutside}
+        onOpenChange={(open) => {
+          if (!open) setRemainingFilesVendorId(null)
+        }}
+      >
+        <DialogContent className="max-w-[calc(100%-1rem)] sm:max-w-3xl w-full max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Payment remaining</DialogTitle>
+            <DialogDescription>
+              {remainingFilesVendor
+                ? `${remainingFilesVendor.name} — customers whose payment is still remaining. Remaining is subtotal − paid.`
+                : "Customers whose payment is still remaining."}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-3 gap-2">
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wide text-amber-800">Remaining</p>
+              <p className="text-sm font-semibold tabular-nums text-amber-950">{formatLedgerInr(remainingFilesTotal)}</p>
+              <p className="text-[11px] text-amber-800">{remainingFiles.length} customer{remainingFiles.length === 1 ? "" : "s"}</p>
+            </div>
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wide text-amber-800">Loan</p>
+              <p className="text-sm font-semibold tabular-nums text-amber-950">{formatLedgerInr(remainingFilesLoan)}</p>
+            </div>
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wide text-amber-800">Cash</p>
+              <p className="text-sm font-semibold tabular-nums text-amber-950">{formatLedgerInr(remainingFilesCash)}</p>
+            </div>
+          </div>
+          {remainingFiles.length === 0 ? (
+            <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">
+              No customer with remaining payment for this dealer.
+            </p>
+          ) : (
+            <div className="max-h-[min(55vh,28rem)] space-y-1.5 overflow-auto pr-1">
+              {remainingFiles.map((row) => (
+                <div key={row.quotationId} className="rounded-lg border border-amber-200/80 bg-white px-3 py-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-amber-950">{row.customerName}</p>
+                      <p className="truncate text-[11px] text-muted-foreground">
+                        {row.customerMobile && row.customerMobile !== "—" ? row.customerMobile : row.quotationId}
+                        {row.systemSize && row.systemSize !== "—" ? ` · ${row.systemSize}` : ""}
+                        {row.paymentTypeLabel && row.paymentTypeLabel !== "—" ? ` · ${row.paymentTypeLabel}` : ""}
+                      </p>
+                    </div>
+                    <p className="shrink-0 text-sm font-semibold tabular-nums text-amber-900">
+                      {formatLedgerInr(customerPaymentRemaining(row))}
+                    </p>
+                  </div>
+                  <p className="mt-1 text-[11px] tabular-nums text-muted-foreground">
+                    Subtotal {formatLedgerInr(row.subtotal)} · Paid {formatLedgerInr(filePaidAmount(row))}
+                  </p>
+                  <div className="mt-1.5 grid grid-cols-2 gap-2">
+                    <div className="rounded-md bg-amber-50/80 px-2 py-1">
+                      <p className="text-[10px] uppercase tracking-wide text-amber-800">Loan</p>
+                      <p className="text-xs font-semibold tabular-nums text-amber-950">
+                        {formatLedgerInr(Math.max(0, Math.round(Number(row.loanAmount) || 0)))}
+                      </p>
+                    </div>
+                    <div className="rounded-md bg-amber-50/80 px-2 py-1">
+                      <p className="text-[10px] uppercase tracking-wide text-amber-800">Cash</p>
+                      <p className="text-xs font-semibold tabular-nums text-amber-950">
+                        {formatLedgerInr(Math.max(0, Math.round(Number(row.cashAmount) || 0)))}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={Boolean(profitFilesVendorId) && !isOutside}
