@@ -5309,6 +5309,7 @@ export const api = {
               fileSubsidyChequeDetails?: string
               fileLoginAt?: string
               fileLoginDealerEditAccess?: boolean
+              division?: string
             },
       ) => {
         let body: Record<string, unknown>
@@ -5344,6 +5345,7 @@ export const api = {
               ? { fileSubsidyChequeDetails: p.fileSubsidyChequeDetails.trim() }
               : {}),
             ...(p.fileLoginAt ? { fileLoginAt: p.fileLoginAt, file_login_at: p.fileLoginAt } : {}),
+            ...(p.division ? { division: p.division, officeLocation: p.division, office_location: p.division } : {}),
             ...(typeof p.fileLoginDealerEditAccess === "boolean"
               ? { fileLoginDealerEditAccess: p.fileLoginDealerEditAccess }
               : {}),
@@ -6063,6 +6065,15 @@ export const api = {
       list: listDemapEligibleLeads,
       demap: demapCallingLeads,
       history: listDemapHistory,
+    },
+
+    divisions: {
+      list: async () => {
+        return apiRequest("/admin/divisions")
+      },
+      add: async (name: string) => {
+        return apiRequest("/admin/divisions", { method: "POST", body: { name } })
+      },
     },
 
     dealerDueStatements: {

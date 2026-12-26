@@ -4,7 +4,7 @@
  */
 
 export const OFFICE_LOCATIONS = ["Jaipur", "Ajmer", "Chomu"] as const
-export type OfficeLocation = (typeof OFFICE_LOCATIONS)[number]
+export type OfficeLocation = string
 
 export type WorkflowModuleKey =
   | "accounts"
@@ -210,9 +210,12 @@ export function normalizeModuleFieldPermissions(raw: unknown): ModuleFieldPermis
 }
 
 export function normalizeOfficeLocation(raw: unknown): OfficeLocation | "" {
-  const s = String(raw || "").trim()
-  if (OFFICE_LOCATIONS.includes(s as OfficeLocation)) return s as OfficeLocation
-  return ""
+  const s = String(raw || "")
+    .trim()
+    .replace(/\s+/g, " ")
+  if (!s || s.length > 64) return ""
+  const known = OFFICE_LOCATIONS.find((loc) => loc.toLowerCase() === s.toLowerCase())
+  return known || s
 }
 
 export function getModulePermissionOverrides(): Record<string, ModuleFieldPermissions> {

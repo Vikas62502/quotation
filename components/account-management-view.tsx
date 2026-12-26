@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
+import { quotationMatchesDivisionAccess } from "@/lib/divisions"
 import { clearScreenCache, readScreenCache, writeScreenCache } from "@/lib/screen-data-cache"
 import { Button } from "@/components/ui/button"
 import {
@@ -2376,7 +2377,7 @@ function PaymentDateRangeFilter({
 }
 
 export function AccountManagementView({ embedded = false }: { embedded?: boolean } = {}) {
-  const { isAuthenticated, role, logout, accountManager, dealer, access, modulePermissions, officeLocation } = useAuth()
+  const { isAuthenticated, role, logout, accountManager, dealer, access, modulePermissions, officeLocation, divisionAccess } = useAuth()
   const router = useRouter()
   const { toast } = useToast()
   const [quotations, setQuotations] = useState<Quotation[]>([])
@@ -2585,14 +2586,23 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
   const accountsProfitLastActivityRef = useRef(Date.now())
   const permissionVisibleQuotations = useMemo(
     () =>
-      filterQuotationsByWorkflowPermission(
-        quotations as unknown as Record<string, unknown>[],
-        modulePermissions,
-        "accounts",
-        accountsPermissionCtx,
-      ) as unknown as Quotation[],
+      (
+        filterQuotationsByWorkflowPermission(
+          quotations as unknown as Record<string, unknown>[],
+          modulePermissions,
+          "accounts",
+          accountsPermissionCtx,
+        ) as unknown as Quotation[]
+      ).filter((quotation) =>
+        quotationMatchesDivisionAccess(
+          quotation,
+          divisionAccess,
+          officeLocation,
+          role === "admin" || role === "super-admin",
+        ),
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ctx fields listed below
-    [quotations, modulePermissions, sessionUserId, officeLocation, role],
+    [quotations, modulePermissions, sessionUserId, officeLocation, role, divisionAccess],
   )
   const [subsidyDraftDetails, setSubsidyDraftDetails] = useState("")
   const [subsidyDraftAmount, setSubsidyDraftAmount] = useState("")
@@ -3047,8 +3057,9 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                 0,
               createdAt: String(flat.createdAt ?? new Date().toISOString()),
               dealerId: String(flat.dealerId ?? ""),
-              officeLocation: (flat.officeLocation ?? flat.office_location) as string | undefined,
-              office_location: (flat.officeLocation ?? flat.office_location) as string | undefined,
+              officeLocation: (flat.officeLocation ?? flat.office_location ?? flat.division) as string | undefined,
+              office_location: (flat.officeLocation ?? flat.office_location ?? flat.division) as string | undefined,
+              division: (flat.division ?? flat.officeLocation ?? flat.office_location) as string | undefined,
               dealer: (flat.dealer as Quotation["dealer"]) || null,
               status: "approved" as const,
               paymentMode: (flat.paymentMode ?? flat.payment_mode) as string | undefined,

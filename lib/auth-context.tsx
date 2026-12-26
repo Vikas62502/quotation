@@ -12,6 +12,7 @@ import { readInstallationTeams } from "./installation-teams"
 import { disconnectRealtime, initRealtime } from "./realtime"
 import { mapBackendRoleToAdminUserRole, buildInventoryAuthUserFromQuotationSession } from "./admin-access"
 import { authService as inventoryAuthService } from "@/inventory-sa/lib/auth"
+import { normalizeDivisionAccess, type DivisionAccess } from "./divisions"
 import {
   type UserAccessKey,
   clearSessionAccess,
@@ -183,6 +184,7 @@ interface AuthContextType {
   /** Installation / Metering read vs write (separate from dashboard access). */
   modulePermissions: ModuleFieldPermissions
   officeLocation: OfficeLocation | ""
+  divisionAccess: import("./divisions").DivisionAccess
   isAuthenticated: boolean
   /** False until localStorage session has been read (avoids refresh redirect races). */
   authReady: boolean
@@ -215,6 +217,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [access, setAccess] = useState<UserAccessKey[]>([])
   const [modulePermissions, setModulePermissions] = useState<ModuleFieldPermissions>({})
   const [officeLocation, setOfficeLocation] = useState<OfficeLocation | "">("")
+  const [divisionAccess, setDivisionAccess] = useState<DivisionAccess>("everyone")
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [authReady, setAuthReady] = useState(false)
 
@@ -287,6 +290,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const office = resolveUserOfficeLocation(username, user?.officeLocation ?? user?.office_location)
     setModulePermissions(perms)
     setOfficeLocation(office)
+    setDivisionAccess(normalizeDivisionAccess(user?.divisionAccess ?? user?.division_access))
     return granted
   }
 
@@ -340,6 +344,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const office = resolveUserOfficeLocation(user.username, user.officeLocation ?? user.office_location)
         setModulePermissions(perms)
         setOfficeLocation(office)
+        setDivisionAccess(normalizeDivisionAccess(user.divisionAccess ?? user.division_access))
         setInstallationTeamUser(null)
         if (sessionAccess.length > 1) {
           applyAccessProfiles(user, sessionAccess)
@@ -797,6 +802,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAccess([])
     setModulePermissions({})
     setOfficeLocation("")
+    setDivisionAccess("everyone")
 
     localStorage.removeItem("authToken")
     localStorage.removeItem("refreshToken")
@@ -1551,6 +1557,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         access,
         modulePermissions,
         officeLocation,
+        divisionAccess,
         isAuthenticated,
         authReady,
         login,

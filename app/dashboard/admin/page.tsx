@@ -172,11 +172,12 @@ import {
   type OfficeLocation,
 } from "@/lib/module-field-permissions"
 import {
-  OfficeLocationSelect,
   WorkflowModuleInlineControls,
   isWorkflowAccessKey,
   patchModuleFieldPermission,
 } from "@/components/module-field-permissions-editor"
+import { DivisionAccessFields, DivisionPicker } from "@/components/division-fields"
+import { normalizeDivisionAccess, quotationDivision, type DivisionAccess } from "@/lib/divisions"
 import { syncAssignableVisitorsFromUsers } from "@/lib/visitor-assignable-directory"
 import { syncAssignableQuotationFromUsers } from "@/lib/quotation-assignable-directory"
 import { useQuotationDocumentFileUpload } from "@/hooks/use-quotation-document-file-upload"
@@ -2448,6 +2449,8 @@ function AdminPanelPage() {
   const [fileLoginBankIfsc, setFileLoginBankIfsc] = useState("")
   const [fileLoginSubsidyCheque, setFileLoginSubsidyCheque] = useState("")
   const [fileLoginAtInput, setFileLoginAtInput] = useState("")
+  const [fileLoginDivision, setFileLoginDivision] = useState("")
+  const [divisions, setDivisions] = useState<string[]>(["Jaipur", "Ajmer", "Chomu"])
   const [optimisticFileLoginSelect, setOptimisticFileLoginSelect] = useState<Record<string, string>>({})
   const [isSavingFileLogin, setIsSavingFileLogin] = useState(false)
   /** Unlock Already Login / Loggined → Not set / Pending requires OTP (same format as approve, purpose file_login_unlock). */
@@ -2538,6 +2541,7 @@ function AdminPanelPage() {
     isActive: true,
     emailVerified: false,
     officeLocation: "" as OfficeLocation | "",
+    divisionAccess: "everyone" as DivisionAccess,
     moduleFieldPermissions: {} as ModuleFieldPermissions,
   })
   const [newAccountManager, setNewAccountManager] = useState(emptyUnifiedUserForm)
@@ -4716,6 +4720,9 @@ function AdminPanelPage() {
             fileLoginDealerEditAccess: Boolean(
               q.fileLoginDealerEditAccess ?? q.file_login_dealer_edit_access,
             ),
+            officeLocation: quotationDivision(q) || null,
+            office_location: quotationDivision(q) || null,
+            division: quotationDivision(q) || null,
             consentEmailSentAt: q.consentEmailSentAt ?? q.consent_email_sent_at,
             consentEmailSentTo: q.consentEmailSentTo ?? q.consent_email_sent_to,
             consentEmailSent: q.consentEmailSent ?? q.consent_email_sent,
@@ -5861,6 +5868,7 @@ function AdminPanelPage() {
           am.username,
           (am as any).officeLocation ?? (am as any).office_location,
         ),
+        divisionAccess: normalizeDivisionAccess((am as any).divisionAccess ?? (am as any).division_access),
         moduleFieldPermissions: syncModuleFieldPermissionsWithAccess(
           access,
           resolveUserModulePermissions(
@@ -5908,6 +5916,7 @@ function AdminPanelPage() {
           visitor.username,
           (visitor as any).officeLocation ?? (visitor as any).office_location,
         ),
+        divisionAccess: normalizeDivisionAccess((visitor as any).divisionAccess ?? (visitor as any).division_access),
         moduleFieldPermissions: syncModuleFieldPermissionsWithAccess(
           access.length ? access : (["visitor"] as UserAccessKey[]),
           resolveUserModulePermissions(
@@ -5955,6 +5964,7 @@ function AdminPanelPage() {
         d.username,
         (d as any).officeLocation ?? (d as any).office_location,
       ),
+      divisionAccess: normalizeDivisionAccess((d as any).divisionAccess ?? (d as any).division_access),
       moduleFieldPermissions: syncModuleFieldPermissionsWithAccess(
         access,
         resolveUserModulePermissions(
@@ -5978,7 +5988,12 @@ function AdminPanelPage() {
       moduleFieldPermissions: syncModuleFieldPermissionsWithAccess(presetAccess, {}),
     })
     setAccountManagerDialogOpen(true)
+    void loadDivisions()
   }
+
+  useEffect(() => {
+    if (accountManagerDialogOpen) void loadDivisions()
+  }, [accountManagerDialogOpen])
 
   useEffect(() => {
     if (filterDealer !== "all" && !activeDealers.some((d) => d.id === filterDealer)) {
@@ -10681,7 +10696,26 @@ function AdminPanelPage() {
     setFileLoginBankIfsc(q.fileBankIfsc || "")
     setFileLoginSubsidyCheque(q.fileSubsidyChequeDetails || "")
     setFileLoginAtInput(toDateTimeLocalValue(q.fileLoginAt || new Date().toISOString()))
+    setFileLoginDivision(quotationDivision(q))
     setFileLoginDialogOpen(true)
+    void loadDivisions()
+  }
+
+  const loadDivisions = async () => {
+    try {
+      const data = (await api.admin.divisions.list()) as { divisions?: string[] }
+      const list = Array.isArray(data?.divisions) ? data.divisions : []
+      if (list.length) setDivisions(list)
+    } catch {
+      /* keep the default Jaipur, Ajmer, Chomu list */
+    }
+  }
+
+  const addDivision = async (name: string) => {
+    const data = (await api.admin.divisions.add(name)) as { name?: string; divisions?: string[] }
+    const list = Array.isArray(data?.divisions) ? data.divisions : []
+    if (list.length) setDivisions(list)
+    else setDivisions((prev) => (prev.some((item) => item.toLowerCase() === name.toLowerCase()) ? prev : [...prev, name]))
   }
 
   const clearFileLoginStatus = async (quotation: Quotation) => {
@@ -10917,6 +10951,14 @@ function AdminPanelPage() {
         return
       }
     }
+    if (!fileLoginDivision.trim()) {
+      toast({
+        title: "Division required",
+        description: "Choose the division for this file, or add it if it is not in the list.",
+        variant: "destructive",
+      })
+      return
+    }
     setIsSavingFileLogin(true)
     try {
       const at = parseDateTimeLocalToIso(fileLoginAtInput)
@@ -10938,6 +10980,7 @@ function AdminPanelPage() {
           fileLoginAt: at,
           ...(needsBank ? { bankName, bankIfsc: ifscRaw } : {}),
           ...(subsidyTrim ? { fileSubsidyChequeDetails: subsidyTrim } : {}),
+          division: fileLoginDivision.trim(),
         })
         await refreshUpdatedQuotation(fileLoginQuotationId)
       } else {
@@ -10951,6 +10994,8 @@ function AdminPanelPage() {
                 fileBankIfsc: needsBank ? ifscRaw : undefined,
                 fileSubsidyChequeDetails: subsidyTrim || undefined,
                 fileLoginAt: at,
+                officeLocation: fileLoginDivision.trim(),
+                division: fileLoginDivision.trim(),
                 fileLoginDealerEditAccess:
                   fileLoginStatusChoice === "already_login" ||
                   fileLoginStatusChoice === "login_now"
@@ -19347,11 +19392,17 @@ function AdminPanelPage() {
 
               <div className="space-y-4">
                 <Label className="text-base font-semibold">Personal Information</Label>
-                <OfficeLocationSelect
-                  officeLocation={newAccountManager.officeLocation}
-                  onOfficeLocationChange={(value) =>
+                <DivisionAccessFields
+                  divisionAccess={newAccountManager.divisionAccess}
+                  division={newAccountManager.officeLocation}
+                  divisions={divisions}
+                  onDivisionAccessChange={(value) =>
+                    setNewAccountManager((prev) => ({ ...prev, divisionAccess: value }))
+                  }
+                  onDivisionChange={(value) =>
                     setNewAccountManager((prev) => ({ ...prev, officeLocation: value }))
                   }
+                  onAddDivision={addDivision}
                 />
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
@@ -19662,6 +19713,14 @@ function AdminPanelPage() {
                       })
                       return
                     }
+                    if (newAccountManager.divisionAccess === "selected" && !newAccountManager.officeLocation) {
+                      toast({
+                        title: "Validation Error",
+                        description: "Select one division for this user.",
+                        variant: "destructive",
+                      })
+                      return
+                    }
                     if (newAccountManager.mobile.length !== 10) {
                       toast({
                         title: "Validation Error",
@@ -19715,6 +19774,9 @@ function AdminPanelPage() {
                       emailVerified: newAccountManager.emailVerified,
                       officeLocation: newAccountManager.officeLocation || undefined,
                       office_location: newAccountManager.officeLocation || undefined,
+                      division: newAccountManager.officeLocation || undefined,
+                      divisionAccess: newAccountManager.divisionAccess,
+                      division_access: newAccountManager.divisionAccess,
                       moduleFieldPermissions: syncedModulePermissions,
                       modulePermissions: syncedModulePermissions,
                     }
@@ -19904,6 +19966,11 @@ function AdminPanelPage() {
                                 permissions: accessForApi,
                                 moduleFieldPermissions: syncedModulePermissions,
                                 modulePermissions: syncedModulePermissions,
+                                officeLocation: newAccountManager.officeLocation || undefined,
+                                office_location: newAccountManager.officeLocation || undefined,
+                                division: newAccountManager.officeLocation || undefined,
+                                divisionAccess: newAccountManager.divisionAccess,
+                                division_access: newAccountManager.divisionAccess,
                               })
                             }
                           }
@@ -19964,6 +20031,11 @@ function AdminPanelPage() {
                                 role: primaryRole,
                                 moduleFieldPermissions: syncedModulePermissions,
                                 modulePermissions: syncedModulePermissions,
+                                officeLocation: newAccountManager.officeLocation || undefined,
+                                office_location: newAccountManager.officeLocation || undefined,
+                                division: newAccountManager.officeLocation || undefined,
+                                divisionAccess: newAccountManager.divisionAccess,
+                                division_access: newAccountManager.divisionAccess,
                               })
                             }
                           }
@@ -20023,6 +20095,11 @@ function AdminPanelPage() {
                                     access: selectedAccess,
                                     permissions: selectedAccess,
                                     isActive: true,
+                                    officeLocation: newAccountManager.officeLocation || undefined,
+                                    office_location: newAccountManager.officeLocation || undefined,
+                                    division: newAccountManager.officeLocation || undefined,
+                                    divisionAccess: newAccountManager.divisionAccess,
+                                    division_access: newAccountManager.divisionAccess,
                                   })
                                 } catch {
                                   /* optional */
@@ -20085,6 +20162,7 @@ function AdminPanelPage() {
                             permissions: selectedAccess,
                             role: primaryRole,
                             officeLocation: newAccountManager.officeLocation || undefined,
+                            divisionAccess: newAccountManager.divisionAccess,
                             moduleFieldPermissions: syncedModulePermissions,
                             modulePermissions: syncedModulePermissions,
                           }
@@ -20808,6 +20886,13 @@ function AdminPanelPage() {
                   </div>
                 </div>
               )}
+              <DivisionPicker
+                divisions={divisions}
+                value={fileLoginDivision}
+                onChange={setFileLoginDivision}
+                onAddDivision={addDivision}
+                required
+              />
               {(fileLoginPaymentType === "cash" || fileLoginPaymentType === "mix") && (
                 <div className="space-y-2">
                   <Label htmlFor="file-login-subsidy-cheque">Subsidy cheque details</Label>

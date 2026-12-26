@@ -186,6 +186,9 @@ export interface Quotation {
   updatedAt?: string
   dealerId: string
   dealer?: DealerInfo | null // NEW: Dealer/admin information from backend
+  officeLocation?: string | null
+  office_location?: string | null
+  division?: string | null
   status?: QuotationStatus
   /** True when this is the active quotation for the customer (among revisions). */
   isCurrent?: boolean
