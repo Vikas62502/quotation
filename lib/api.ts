@@ -6069,10 +6069,10 @@ export const api = {
       preview: async () => {
         return apiRequest("/admin/dealer-due-statements/preview", { method: "POST" })
       },
-      sendAll: async () => {
+      sendAll: async (dealerId?: string) => {
         return apiRequest("/admin/dealer-due-statements/dispatch", {
           method: "POST",
-          body: { sendWhatsApp: true },
+          body: dealerId ? { sendWhatsApp: true, dealerId } : { sendWhatsApp: true },
         })
       },
     },

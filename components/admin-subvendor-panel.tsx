@@ -346,16 +346,6 @@ function quotationPaymentComplete(quotation: Quotation) {
   return summarizeQuotationPayment(quotation).remainingAmount <= 0
 }
 
-function ledgerRowMatchesOfficeFilters(
-  row: InsideLedgerRow,
-  installationDoneOnly: boolean,
-  paymentCompleteOnly: boolean,
-) {
-  if (installationDoneOnly && !row.installationDone) return false
-  if (paymentCompleteOnly && !row.paymentComplete) return false
-  return true
-}
-
 function officeOutsideToLedgerRow(
   row: OfficeOutsideRecord,
   vendor: AdminSubvendorRecord,
@@ -494,7 +484,6 @@ export function AdminSubvendorPanel({
   const [insideDetailsOpen, setInsideDetailsOpen] = useState(false)
   const [installationDoneOnly, setInstallationDoneOnly] = useState(true)
   const [paymentCompleteOnly, setPaymentCompleteOnly] = useState(true)
-  const [officeGridDealerId, setOfficeGridDealerId] = useState("all")
   const [officeRefreshKey, setOfficeRefreshKey] = useState(0)
   const [officeRefreshing, setOfficeRefreshing] = useState(false)
 
@@ -616,7 +605,9 @@ export function AdminSubvendorPanel({
     return out
   }, [ledgerMap, outsideRecords, outsideRows, quotations, vendorsByDealerId])
 
+  const showInsideLedger = !(embedded && lockKind === "office_inside")
   const ledgerRows = useMemo(() => {
+    if (!showInsideLedger) return []
     const approved = quotations.filter(isApprovedQuotation)
     const current = keepCurrentQuotationsOnly(approved, approved)
     const q = ledgerSearch.trim().toLowerCase()
@@ -722,7 +713,7 @@ export function AdminSubvendorPanel({
         }
       })
       .sort((a, b) => a.customerName.localeCompare(b.customerName))
-  }, [insideDealerIds, ledgerMap, ledgerSearch, ledgerVendorId, quotations, vendorsByDealerId])
+  }, [insideDealerIds, ledgerMap, ledgerSearch, ledgerVendorId, quotations, showInsideLedger, vendorsByDealerId])
 
   const ledgerTotals = useMemo(
     () =>
@@ -1429,18 +1420,6 @@ export function AdminSubvendorPanel({
     </>
   )
 
-  const officeGridRows = useMemo(() => {
-    const next: InsideLedgerRow[] = []
-    for (const vendor of insideRows) {
-      if (officeGridDealerId !== "all" && vendor.dealerId !== officeGridDealerId) continue
-      for (const row of filesByVendorId[vendor.id] || []) {
-        if (!ledgerRowMatchesOfficeFilters(row, installationDoneOnly, paymentCompleteOnly)) continue
-        next.push(row)
-      }
-    }
-    return next.sort((a, b) => a.customerName.localeCompare(b.customerName, "en-IN"))
-  }, [filesByVendorId, insideRows, installationDoneOnly, officeGridDealerId, paymentCompleteOnly])
-
   const refreshOfficeGrid = async () => {
     setOfficeRefreshing(true)
     try {
@@ -1479,10 +1458,7 @@ export function AdminSubvendorPanel({
             variant={installationDoneOnly ? "default" : "outline"}
             className={installationDoneOnly ? "h-8 bg-indigo-600 text-xs hover:bg-indigo-700" : "h-8 text-xs"}
             aria-pressed={installationDoneOnly}
-            onClick={() => {
-              setInstallationDoneOnly((value) => !value)
-              void refreshOfficeGrid()
-            }}
+            onClick={() => setInstallationDoneOnly((value) => !value)}
           >
             Installation done
           </Button>
@@ -1492,10 +1468,7 @@ export function AdminSubvendorPanel({
             variant={paymentCompleteOnly ? "default" : "outline"}
             className={paymentCompleteOnly ? "h-8 bg-emerald-600 text-xs hover:bg-emerald-700" : "h-8 text-xs"}
             aria-pressed={paymentCompleteOnly}
-            onClick={() => {
-              setPaymentCompleteOnly((value) => !value)
-              void refreshOfficeGrid()
-            }}
+            onClick={() => setPaymentCompleteOnly((value) => !value)}
           >
             Payment complete
           </Button>
@@ -1510,19 +1483,6 @@ export function AdminSubvendorPanel({
             {officeRefreshing ? "Refreshing…" : "Refresh"}
           </Button>
         </div>
-        <Select value={officeGridDealerId} onValueChange={setOfficeGridDealerId}>
-          <SelectTrigger className="h-8 w-full border-indigo-200 sm:w-52">
-            <SelectValue placeholder="All dealers" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All dealers</SelectItem>
-            {insideRows.map((vendor) => (
-              <SelectItem key={vendor.id} value={vendor.dealerId}>
-                {vendor.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
       </div>
       {filtered.length > 0 ? (
         <DealerLeaserManager
@@ -1533,11 +1493,6 @@ export function AdminSubvendorPanel({
           payments={leaserPayments}
           quotations={quotations}
           onSave={saveLeaserPayments}
-          selectedDealerId={officeGridDealerId === "all" ? undefined : officeGridDealerId}
-          onSelectDealer={(dealerId) => {
-            setOfficeGridDealerId((current) => (current === dealerId ? "all" : dealerId))
-            void refreshOfficeGrid()
-          }}
           installationDoneOnly={installationDoneOnly}
           paymentCompleteOnly={paymentCompleteOnly}
         />
@@ -1546,49 +1501,6 @@ export function AdminSubvendorPanel({
           No dealers yet. Open <span className="font-medium text-foreground">Dealers</span> to select one.
         </div>
       )}
-      <div className="overflow-x-auto rounded-xl border border-indigo-200/70 bg-white shadow-sm">
-        <div className="border-b border-indigo-100 px-3 py-2">
-          <p className="text-sm font-semibold text-indigo-950">Installation grid</p>
-          <p className="text-[11px] text-indigo-900/60">
-            {officeGridDealerId === "all" ? "Click a dealer to show that dealer’s files. " : ""}
-            {officeGridRows.length} file{officeGridRows.length === 1 ? "" : "s"}
-            {installationDoneOnly ? " · installation done" : ""}
-            {paymentCompleteOnly ? " · payment complete" : ""}
-          </p>
-        </div>
-        {officeGridRows.length === 0 ? (
-          <p className="px-3 py-6 text-center text-sm text-muted-foreground">No files match these filters.</p>
-        ) : (
-          <table className="min-w-full text-left text-xs">
-            <thead className="bg-indigo-50 text-[10px] uppercase tracking-wide text-indigo-900/70">
-              <tr>
-                <th className="px-3 py-2">Dealer</th>
-                <th className="px-3 py-2">Customer</th>
-                <th className="px-3 py-2">Mobile</th>
-                <th className="px-3 py-2">kW</th>
-                <th className="px-3 py-2">Paid</th>
-                <th className="px-3 py-2">Remaining</th>
-                <th className="px-3 py-2">Installation</th>
-                <th className="px-3 py-2">Payment</th>
-              </tr>
-            </thead>
-            <tbody>
-              {officeGridRows.map((row) => (
-                <tr key={row.quotationId} className="border-t border-indigo-50">
-                  <td className="px-3 py-2">{row.vendorName}</td>
-                  <td className="px-3 py-2 font-medium text-indigo-950">{row.customerName}</td>
-                  <td className="px-3 py-2">{row.customerMobile || "—"}</td>
-                  <td className="px-3 py-2">{row.systemSize}</td>
-                  <td className="px-3 py-2 tabular-nums">{formatLedgerInr(row.receivedAmount)}</td>
-                  <td className="px-3 py-2 tabular-nums">{formatLedgerInr(row.paymentRemaining)}</td>
-                  <td className="px-3 py-2">{row.installationDone ? "Done" : "Pending"}</td>
-                  <td className="px-3 py-2">{row.paymentComplete ? "Complete" : "Remaining"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
       <Dialog open={insideDetailsOpen} onOpenChange={setInsideDetailsOpen}>
         <DialogContent className="max-w-[calc(100%-1rem)] sm:max-w-4xl w-full max-h-[90vh] overflow-y-auto">
           <DialogHeader>

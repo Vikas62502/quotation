@@ -20,6 +20,14 @@ const nextConfig = {
   // Docker keeps the Next server. The Android app ships the static export inside the APK.
   output: bundledApp ? "export" : "standalone",
   trailingSlash: bundledApp,
+  async rewrites() {
+    return [
+      {
+        source: "/:token([A-Za-z0-9_-]{32})",
+        destination: "/dealer-statement/:token",
+      },
+    ]
+  },
 };
 
 export default nextConfig;

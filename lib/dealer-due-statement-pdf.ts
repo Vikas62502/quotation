@@ -35,28 +35,42 @@ export async function downloadDealerDueStatementPdf(
   doc.text(`Date: ${formatStatementDate(statement.statementDate)}`, 14, 36)
   doc.text(`Link: ${statement.url}`, 14, 42)
   doc.text(
-    `Total ${formatStatementAmount(snapshot.totalAmount)}   Paid ${formatStatementAmount(snapshot.paidAmount)}   Remaining ${formatStatementAmount(snapshot.remainingAmount)}`,
+    `Total due ${formatStatementAmount(snapshot.remainingAmount)}   Cash due ${formatStatementAmount(snapshot.cashDue)}   Loan due ${formatStatementAmount(snapshot.loanDue)}`,
     14,
     48,
   )
-  doc.text("Installation done and payment still remaining. PDF opens with the dealer portal password.", 14, 54)
+  doc.text("Installation done and payment still remaining. PDF opens with the portal password.", 14, 54)
 
-  autoTable(doc, {
-    startY: 60,
-    head: [["Customer", "Mobile", "Type", "Total", "Paid", "Cash due", "Loan due", "Remaining"]],
-    body: snapshot.customers.map((row) => [
-      row.customerName,
-      row.customerMobile,
-      row.paymentType,
-      formatStatementAmount(row.subtotal),
-      formatStatementAmount(row.paidAmount),
-      formatStatementAmount(row.cashDue),
-      formatStatementAmount(row.loanDue),
-      formatStatementAmount(row.remainingAmount),
-    ]),
-    styles: { fontSize: 8 },
-    headStyles: { fillColor: [180, 83, 9] },
-  })
+  if (snapshot.kind === "admin" || (snapshot.dealers && snapshot.dealers.length > 0)) {
+    autoTable(doc, {
+      startY: 60,
+      head: [["Dealer", "Customers", "Cash due", "Loan due", "Remaining"]],
+      body: (snapshot.dealers || []).map((dealer) => [
+        dealer.dealerName,
+        String(dealer.customerCount),
+        formatStatementAmount(dealer.cashDue),
+        formatStatementAmount(dealer.loanDue),
+        formatStatementAmount(dealer.remainingAmount),
+      ]),
+      styles: { fontSize: 8 },
+      headStyles: { fillColor: [180, 83, 9] },
+    })
+  } else {
+    autoTable(doc, {
+      startY: 60,
+      head: [["Section", "Customer", "Mobile", "Due"]],
+      body: [
+        ...snapshot.customers
+          .filter((row) => row.cashDue > 0)
+          .map((row) => ["Cash", row.customerName, row.customerMobile, formatStatementAmount(row.cashDue)]),
+        ...snapshot.customers
+          .filter((row) => row.loanDue > 0)
+          .map((row) => ["Loan", row.customerName, row.customerMobile, formatStatementAmount(row.loanDue)]),
+      ],
+      styles: { fontSize: 8 },
+      headStyles: { fillColor: [180, 83, 9] },
+    })
+  }
 
   await savePdfForDevice(doc, `dealer-due-${statement.dealerId}-${statement.statementDate}.pdf`)
 }

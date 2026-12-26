@@ -11519,7 +11519,6 @@ function AdminPanelPage() {
 
           {/* Overview Tab */}
           <TabsContent value="overview" className="@container space-y-3">
-            <AdminDealerDueStatementSend enabled={isFullAdmin && activeTab === "overview"} />
             {adminLoadError ? (
               <div className="rounded-xl border border-rose-200 bg-gradient-to-r from-rose-50 to-white p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-sm">
                 <div>
@@ -11784,6 +11783,7 @@ function AdminPanelPage() {
               enabled={activeTab === "overview"}
               refreshToken={productNeededRefreshToken}
             />
+            <AdminDealerDueStatementSend enabled={isFullAdmin && activeTab === "overview"} />
           </TabsContent>
 
           <TabsContent value="customer-journey" className="space-y-4">

@@ -67,6 +67,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import type { Quotation } from "@/lib/quotation-context"
 import { QuotationDetailsDialog } from "@/components/quotation-details-dialog"
 import { AdminSubvendorPanel } from "@/components/admin-subvendor-panel"
+import { AdminDealerDueStatementSend } from "@/components/admin-dealer-due-statement-send"
 import {
   customerFromOfficeOutsideRecord,
   fetchOfficeOutsideSentRecordsFromApi,
@@ -6851,7 +6852,8 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
             </Tabs>
           </TabsContent>
 
-          <TabsContent value="subvendors" className="mt-0 space-y-0">
+          <TabsContent value="subvendors" className="mt-0 space-y-3">
+            <AdminDealerDueStatementSend enabled={isAccountsAdminViewer} />
             <Card className="border-border/50 shadow-sm py-0">
               <CardContent className="p-1.5 sm:p-4">
                 <AdminSubvendorPanel

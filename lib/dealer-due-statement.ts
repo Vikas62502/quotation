@@ -13,13 +13,24 @@ export type DealerDueCustomer = {
 }
 
 export type DealerDueSnapshot = {
+  kind?: "dealer" | "admin"
   totalAmount: number
   paidAmount: number
   remainingAmount: number
   cashDue: number
   loanDue: number
   customerCount: number
+  dealerCount?: number
   customers: DealerDueCustomer[]
+  dealers?: Array<{
+    dealerId: string
+    dealerName: string
+    customerCount: number
+    remainingAmount: number
+    cashDue: number
+    loanDue: number
+    customers: DealerDueCustomer[]
+  }>
 }
 
 export type DealerDueStatementMeta = {

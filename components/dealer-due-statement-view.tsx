@@ -97,7 +97,9 @@ export function DealerDueStatementView({
               Daily due statement
             </CardTitle>
             <p className="text-sm text-amber-900/70">
-              Customers whose installation is done and payment is still remaining.
+              {dealerId === "admin" || meta?.dealerId === "admin"
+                ? "All dealers with installation done and payment still remaining."
+                : "Customers whose installation is done and payment is still remaining, split into cash and loan."}
             </p>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -121,14 +123,16 @@ export function DealerDueStatementView({
                 }}
               >
                 <div className="space-y-1.5">
-                  <Label htmlFor="statement-password">Portal password</Label>
+                  <Label htmlFor="statement-password">
+                    {meta.dealerId === "admin" ? "Admin password" : "Portal password"}
+                  </Label>
                   <Input
                     id="statement-password"
                     type="password"
                     autoComplete="current-password"
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
-                    placeholder="Enter the dealer login password"
+                    placeholder={meta.dealerId === "admin" ? "Enter the admin login password" : "Enter the dealer login password"}
                   />
                 </div>
                 {error ? <p className="text-sm font-medium text-red-700">{error}</p> : null}
@@ -141,43 +145,19 @@ export function DealerDueStatementView({
             {snapshot ? (
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  <Stat label="Total" value={snapshot.totalAmount} />
-                  <Stat label="Paid" value={snapshot.paidAmount} />
+                  <Stat label="Total due" value={snapshot.remainingAmount} />
                   <Stat label="Cash due" value={snapshot.cashDue} />
-                  <Stat label="Remaining" value={snapshot.remainingAmount} />
+                  <Stat label="Loan due" value={snapshot.loanDue} />
+                  <Stat label="Customers" value={snapshot.customerCount} money={false} />
                 </div>
-                <div className="overflow-x-auto rounded-lg border">
-                  <table className="min-w-full text-left text-sm">
-                    <thead className="bg-amber-50 text-xs uppercase text-amber-900">
-                      <tr>
-                        <th className="px-3 py-2">Customer</th>
-                        <th className="px-3 py-2">Mobile</th>
-                        <th className="px-3 py-2">Type</th>
-                        <th className="px-3 py-2">Paid</th>
-                        <th className="px-3 py-2">Remaining</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {snapshot.customers.length === 0 ? (
-                        <tr>
-                          <td className="px-3 py-4 text-muted-foreground" colSpan={5}>
-                            No remaining amount after installation for this date.
-                          </td>
-                        </tr>
-                      ) : (
-                        snapshot.customers.map((row) => (
-                          <tr key={row.quotationId} className="border-t">
-                            <td className="px-3 py-2">{row.customerName}</td>
-                            <td className="px-3 py-2">{row.customerMobile}</td>
-                            <td className="px-3 py-2 capitalize">{row.paymentType}</td>
-                            <td className="px-3 py-2">{formatStatementAmount(row.paidAmount)}</td>
-                            <td className="px-3 py-2 font-semibold">{formatStatementAmount(row.remainingAmount)}</td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                {snapshot.kind === "admin" || (snapshot.dealers && snapshot.dealers.length > 0) ? (
+                  <AdminDealerBreakdown dealers={snapshot.dealers || []} />
+                ) : (
+                  <>
+                    <CustomerDueTable title="Cash" rows={snapshot.customers.filter((row) => row.cashDue > 0)} amountKey="cashDue" />
+                    <CustomerDueTable title="Loan" rows={snapshot.customers.filter((row) => row.loanDue > 0)} amountKey="loanDue" />
+                  </>
+                )}
                 {error ? <p className="text-sm font-medium text-red-700">{error}</p> : null}
                 <Button type="button" variant="outline" disabled={downloading} onClick={() => void downloadPdf()}>
                   <Download className="mr-2 size-4" />
@@ -192,11 +172,83 @@ export function DealerDueStatementView({
   )
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
+function Stat({ label, value, money = true }: { label: string; value: number; money?: boolean }) {
   return (
     <div className="rounded-lg border bg-white px-3 py-2">
       <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{label}</p>
-      <p className="text-sm font-bold tabular-nums">{formatStatementAmount(value)}</p>
+      <p className="text-sm font-bold tabular-nums">{money ? formatStatementAmount(value) : value}</p>
+    </div>
+  )
+}
+
+function CustomerDueTable({
+  title,
+  rows,
+  amountKey,
+}: {
+  title: string
+  rows: Array<{ quotationId: string; customerName: string; customerMobile: string; cashDue: number; loanDue: number }>
+  amountKey: "cashDue" | "loanDue"
+}) {
+  return (
+    <div className="overflow-x-auto rounded-lg border">
+      <p className="bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-950">{title}</p>
+      <table className="min-w-full text-left text-sm">
+        <thead className="text-xs uppercase text-amber-900">
+          <tr>
+            <th className="px-3 py-2">Customer</th>
+            <th className="px-3 py-2">Mobile</th>
+            <th className="px-3 py-2">{title} due</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.length === 0 ? (
+            <tr>
+              <td className="px-3 py-3 text-muted-foreground" colSpan={3}>
+                No {title.toLowerCase()} due for this date.
+              </td>
+            </tr>
+          ) : (
+            rows.map((row) => (
+              <tr key={`${title}-${row.quotationId}`} className="border-t">
+                <td className="px-3 py-2">{row.customerName}</td>
+                <td className="px-3 py-2">{row.customerMobile}</td>
+                <td className="px-3 py-2 font-semibold">{formatStatementAmount(row[amountKey])}</td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function AdminDealerBreakdown({
+  dealers,
+}: {
+  dealers: NonNullable<DealerDueStatementMeta["snapshot"]>["dealers"]
+}) {
+  const rows = dealers || []
+  if (rows.length === 0) {
+    return <p className="text-sm text-muted-foreground">No dealer has remaining amount for this date.</p>
+  }
+  return (
+    <div className="space-y-3">
+      {rows.map((dealer) => (
+        <div key={dealer.dealerId} className="rounded-lg border">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-amber-50 px-3 py-2 text-sm">
+            <p className="font-semibold text-amber-950">{dealer.dealerName}</p>
+            <p className="tabular-nums text-amber-950">
+              Remaining {formatStatementAmount(dealer.remainingAmount)} · Cash {formatStatementAmount(dealer.cashDue)} · Loan{" "}
+              {formatStatementAmount(dealer.loanDue)}
+            </p>
+          </div>
+          <div className="space-y-2 p-2">
+            <CustomerDueTable title="Cash" rows={dealer.customers.filter((row) => row.cashDue > 0)} amountKey="cashDue" />
+            <CustomerDueTable title="Loan" rows={dealer.customers.filter((row) => row.loanDue > 0)} amountKey="loanDue" />
+          </div>
+        </div>
+      ))}
     </div>
   )
 }
