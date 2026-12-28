@@ -58,6 +58,7 @@ import {
 } from "@/lib/user-access"
 import { cn } from "@/lib/utils"
 import { isDealerNavActive } from "@/lib/dealer-portal-ui"
+import { useDealerOfficePerson } from "@/lib/dealer-office-other-expenses"
 import * as TooltipPrimitive from "@radix-ui/react-tooltip"
 
 const appPath = (pathname: string) => pathname.replace(/\/+$/, "") || "/"
@@ -70,6 +71,7 @@ const isQuotationAppPath = (pathname: string) => {
     path.startsWith("/dashboard/quotations") ||
     path.startsWith("/dashboard/payments") ||
     path.startsWith("/dashboard/other-expense") ||
+    path.startsWith("/dashboard/leaser") ||
     path.startsWith("/dashboard/calling-data") ||
     path.startsWith("/dashboard/customer-journey") ||
     path.startsWith("/dashboard/new-quotation") ||
@@ -168,6 +170,8 @@ type DealerSidebarItem = {
   icon: LucideIcon
   activeClass: string
   iconClass: string
+  /** Shown only when the logged-in dealer is a Dealer Office (office_inside). */
+  dealerOfficeOnly?: boolean
 }
 
 const DEALER_SIDEBAR_GROUPS: { label: string; items: DealerSidebarItem[] }[] = [
@@ -202,6 +206,14 @@ const DEALER_SIDEBAR_GROUPS: { label: string; items: DealerSidebarItem[] }[] = [
         activeClass: "bg-amber-100 text-amber-800 border-amber-200/80",
         iconClass: "text-amber-500",
       },
+      {
+        href: "/dashboard/leaser",
+        label: "Leaser",
+        icon: Landmark,
+        activeClass: "bg-indigo-100 text-indigo-800 border-indigo-200/80",
+        iconClass: "text-indigo-500",
+        dealerOfficeOnly: true,
+      },
     ],
   },
   {
@@ -226,7 +238,9 @@ const DEALER_SIDEBAR_GROUPS: { label: string; items: DealerSidebarItem[] }[] = [
 ]
 
 const dealerNavItems = DEALER_SIDEBAR_GROUPS.flatMap((g) =>
-  g.items.map((item) => ({ href: item.href, label: item.label, icon: item.icon })),
+  g.items
+    .filter((item) => !item.dealerOfficeOnly)
+    .map((item) => ({ href: item.href, label: item.label, icon: item.icon })),
 )
 
 const getNavItems = (
@@ -298,6 +312,7 @@ export function DashboardNav() {
   })
   const navItems = getNavItems(isAdmin, role, effectiveAccess, pathname)
   const accessOptions = getAccessOptions(effectiveAccess)
+  const dealerOffice = useDealerOfficePerson(!isAdmin && role === "dealer" ? dealer?.id : null)
   const [pricingViewScope, setPricingViewScope] = useState<PricingPdfScope | null>(null)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   usePricingTables()
@@ -505,9 +520,11 @@ export function DashboardNav() {
           ) : (
             <div className="mx-1.5 my-1 h-px bg-orange-100" />
           )}
-          {group.items.map((item) =>
-            renderSidebarItem({ ...item, itemKey: `main-${item.href}` }, compact, inSheet),
-          )}
+          {group.items
+            .filter((item) => !item.dealerOfficeOnly || dealerOffice)
+            .map((item) =>
+              renderSidebarItem({ ...item, itemKey: `main-${item.href}` }, compact, inSheet),
+            )}
         </div>
       ))}
 

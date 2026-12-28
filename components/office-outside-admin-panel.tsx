@@ -376,6 +376,8 @@ export function OfficeOutsideAdminPanel({
       category: "Other",
       notes: "",
       profitRatio: 0,
+      profitPerKw: 0,
+      profitMode: "percent",
       fileCostPerKw: 1000,
       leaserPaid: 0,
       leaserRemaining: 0,

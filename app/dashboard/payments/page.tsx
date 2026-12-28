@@ -234,7 +234,7 @@ export default function DealerPaymentsPage() {
       row.subtotal,
       row.paidAmount,
       row.remainingAmount,
-      row.paymentType === "mix" || row.paymentType === "loan" ? row.loanAmount : "",
+      row.paymentType === "mix" || row.paymentType === "loan" ? row.loanAmountWithExpenses : "",
       row.paymentType === "mix" || row.paymentType === "cash" ? row.cashAmount : "",
       row.paymentType === "mix" || row.paymentType === "loan" ? row.loanPaid : "",
       row.paymentType === "mix" || row.paymentType === "cash" ? row.cashPaid : "",
@@ -484,11 +484,11 @@ export default function DealerPaymentsPage() {
                       <p className="text-sm font-medium">{row.paymentTypeLabel}</p>
                       {row.paymentType === "mix" ? (
                         <p className="text-[10px] text-muted-foreground mt-0.5 leading-snug">
-                          L {formatInr(row.loanAmount)} · C {formatInr(row.cashAmount)}
+                          L {formatInr(row.loanAmountWithExpenses)} · C {formatInr(row.cashAmount)}
                         </p>
-                      ) : row.paymentType === "loan" && row.loanAmount > 0 ? (
+                      ) : row.paymentType === "loan" && row.loanAmountWithExpenses > 0 ? (
                         <p className="text-[10px] text-muted-foreground mt-0.5">
-                          Loan {formatInr(row.loanAmount)}
+                          Loan {formatInr(row.loanAmountWithExpenses)}
                         </p>
                       ) : null}
                       <Badge variant="outline" className={cn("mt-1 text-[10px]", statusBadgeClass(row.paymentStatus))}>

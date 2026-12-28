@@ -68,7 +68,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import type { Quotation } from "@/lib/quotation-context"
 import { QuotationDetailsDialog } from "@/components/quotation-details-dialog"
 import { AdminSubvendorPanel } from "@/components/admin-subvendor-panel"
-import { AdminDealerDueStatementSend } from "@/components/admin-dealer-due-statement-send"
 import {
   customerFromOfficeOutsideRecord,
   fetchOfficeOutsideSentRecordsFromApi,
@@ -141,6 +140,7 @@ import {
   mergeRajeshPortalIntoLedger,
   rajeshPortalNeedsApply,
 } from "@/lib/rajesh-customer-portal-ledger"
+import { loanExpenseAddAmount } from "@/lib/loan-expense-add"
 import {
   resolveLedgerFileCharges,
   leaserPaymentSignedAmount,
@@ -968,25 +968,64 @@ function getMixCashCap(payment: CustomerPayment): number {
   return 0
 }
 
-/** Amount = subtotal. Total amount = loan + cash. */
-function getPaymentLoanCashSplit(payment: CustomerPayment): {
+/**
+ * Verified expenses added onto the loan amount (loan / cash+loan files only).
+ * Office expenses (approved) + vendor expense + others + approved Dealer Office other expense.
+ * Remaining is unchanged — a ₹0 remaining file still shows the expense on the loan.
+ */
+function getPaymentLoanExpenseAdd(
+  payment: CustomerPayment,
+  amounts?: SubvendorLedgerAmounts | null,
+  officeExpensesOverride?: number,
+): number {
+  const type = paymentTypeOf(payment)
+  if (type !== "loan" && type !== "mix") return 0
+  const office =
+    officeExpensesOverride != null
+      ? officeExpensesOverride
+      : Math.max(0, Math.round(Number(payment.siteAdditionCost) || 0))
+  return loanExpenseAddAmount({
+    officeExpenses: office,
+    vendorExpense: amounts?.others,
+    others: amounts?.accountExpenses,
+    otherExpense: isOfficeOutsidePayment(payment)
+      ? 0
+      : approvedDealerOfficeOtherExpenseTotal(payment.quotationId),
+  })
+}
+
+/** Loan amount shown in Accounts: loan cap after bank fees + verified expenses. */
+function getPaymentLoanDisplay(payment: CustomerPayment, expenseAdd: number): number {
+  return getMixLoanCap(payment) + Math.max(0, Math.round(expenseAdd || 0))
+}
+
+/** Amount = subtotal. Total amount = loan + cash. Loan includes verified expenses. */
+function getPaymentLoanCashSplit(
+  payment: CustomerPayment,
+  expenseAdd = 0,
+): {
   amount: number
   loanAmount: number
   cashAmount: number
   totalAmount: number
+  loanExpenseAdd: number
 } {
   const amount = getPaymentOriginalSubtotal(payment)
   const type = paymentTypeOf(payment)
   let loanAmount = Math.max(0, Math.round(Number(payment.loanAmount) || 0))
   let cashAmount = Math.max(0, Math.round(Number(payment.cashAmount) || 0))
+  let loanExpenseAdd = 0
   if (type === "loan") {
-    loanAmount = loanAmount > 0 ? Math.min(loanAmount, amount) : amount
+    // Bank fees reduce the loan amount left; expenses add onto it. Cash stays 0 on a loan file.
+    loanExpenseAdd = Math.max(0, Math.round(expenseAdd || 0))
+    loanAmount = getPaymentLoanDisplay(payment, loanExpenseAdd)
     cashAmount = 0
   } else if (type === "cash") {
     cashAmount = cashAmount > 0 ? Math.min(cashAmount, amount) : amount
     loanAmount = 0
   } else if (type === "mix") {
-    loanAmount = getMixLoanCap(payment)
+    loanExpenseAdd = Math.max(0, Math.round(expenseAdd || 0))
+    loanAmount = getPaymentLoanDisplay(payment, loanExpenseAdd)
     cashAmount = getMixCashCap(payment)
   }
   return {
@@ -994,6 +1033,7 @@ function getPaymentLoanCashSplit(payment: CustomerPayment): {
     loanAmount,
     cashAmount,
     totalAmount: loanAmount + cashAmount,
+    loanExpenseAdd,
   }
 }
 
@@ -2825,6 +2865,16 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
     ? getSiteAdditionRecord(activePayment.quotationId)
     : null
   const activeSiteAdditionTotal = siteAdditionTotal(activeSiteAdditionRecord)
+  void otherExpenseVersion
+  const activeLoanExpenseAdd = activePayment
+    ? getPaymentLoanExpenseAdd(
+        activePayment,
+        subvendorLedgerDrafts
+          ? amountsFromLedgerDrafts(subvendorLedgerDrafts)
+          : getLedgerAmounts(subvendorLedgerMap, activePayment.quotationId),
+        activeSiteAdditionTotal,
+      )
+    : 0
   const activeSiteAdditionPendingTotal = siteAdditionPendingTotal(activeSiteAdditionRecord)
   const activeSiteAdditionPendingLines = siteAdditionPendingLinesFlat(activeSiteAdditionRecord)
   const pendingSiteAdditionNote =
@@ -4714,7 +4764,13 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
       const isMix = paymentTypeValue === "mix"
       const isLoan = paymentTypeValue === "loan"
       const isCash = paymentTypeValue === "cash"
-      const loanAmt = isMix || isLoan ? getMixLoanCap(payment) : ""
+      const loanAmt =
+        isMix || isLoan
+          ? getPaymentLoanDisplay(
+              payment,
+              getPaymentLoanExpenseAdd(payment, getLedgerAmounts(subvendorLedgerMap, payment.quotationId)),
+            )
+          : ""
       const cashAmt = isMix || isCash ? getMixCashCap(payment) : ""
       const loanPaid = isMix || isLoan ? getTotalPaidForSide(payment.phases, "loan") : ""
       const cashPaid = isMix || isCash ? getTotalPaidForSide(payment.phases, "cash") : ""
@@ -6864,7 +6920,6 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
           </TabsContent>
 
           <TabsContent value="subvendors" className="mt-0 space-y-3">
-            <AdminDealerDueStatementSend enabled={isAccountsAdminViewer} />
             <Card className="border-border/50 shadow-sm py-0">
               <CardContent className="p-1.5 sm:p-4">
                 <AdminSubvendorPanel
@@ -7660,16 +7715,29 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                                   {paymentType === "mix" ? (
                                     <div className="space-y-0.5 text-[10px] leading-snug text-slate-500">
                                       <p className="whitespace-nowrap tabular-nums">
-                                        Loan ₹{getMixLoanCap(payment).toLocaleString("en-IN")}
+                                        Loan ₹
+                                        {getPaymentLoanDisplay(
+                                          payment,
+                                          getPaymentLoanExpenseAdd(
+                                            payment,
+                                            getLedgerAmounts(subvendorLedgerMap, payment.quotationId),
+                                          ),
+                                        ).toLocaleString("en-IN")}
                                       </p>
                                       <p className="whitespace-nowrap tabular-nums">
                                         Cash ₹{getMixCashCap(payment).toLocaleString("en-IN")}
                                       </p>
                                     </div>
-                                  ) : paymentType === "loan" &&
-                                    (payment.loanAmount || getMixLoanCap(payment)) ? (
+                                  ) : paymentType === "loan" ? (
                                     <p className="whitespace-nowrap text-[10px] tabular-nums text-slate-500">
-                                      Loan ₹{(payment.loanAmount || getMixLoanCap(payment)).toLocaleString("en-IN")}
+                                      Loan ₹
+                                      {getPaymentLoanDisplay(
+                                        payment,
+                                        getPaymentLoanExpenseAdd(
+                                          payment,
+                                          getLedgerAmounts(subvendorLedgerMap, payment.quotationId),
+                                        ),
+                                      ).toLocaleString("en-IN")}
                                     </p>
                                   ) : null}
                                   <span
@@ -8548,7 +8616,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                 </div>
                 <div className="shrink-0 space-y-1 sm:text-right">
                   {(() => {
-                    const split = getPaymentLoanCashSplit(activePayment)
+                    const split = getPaymentLoanCashSplit(activePayment, activeLoanExpenseAdd)
                     const status = getEffectivePaymentStatus(activePayment)
                     return (
                       <>
@@ -8627,7 +8695,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
               {["loan", "cash", "mix"].includes(getPaymentTypeValue(activePayment)) && (
                 <div className="rounded-lg border border-cyan-200/70 bg-cyan-50/50 px-3 py-1.5 text-[11px] leading-snug text-slate-700">
                   {(() => {
-                    const split = getPaymentLoanCashSplit(activePayment)
+                    const split = getPaymentLoanCashSplit(activePayment, activeLoanExpenseAdd)
                     const showBank = ["loan", "mix"].includes(getPaymentTypeValue(activePayment))
                     return (
                       <>
@@ -8643,6 +8711,11 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                       <span className="font-medium tabular-nums">
                         ₹{split.loanAmount.toLocaleString("en-IN")}
                       </span>
+                      {split.loanExpenseAdd > 0 ? (
+                        <span className="ml-1 text-[10px] text-violet-700">
+                          (incl. +₹{split.loanExpenseAdd.toLocaleString("en-IN")} expenses)
+                        </span>
+                      ) : null}
                         <span className="mx-2 text-border">·</span>
                           <span className="text-muted-foreground">Cash amount: </span>
                           <span className="font-medium tabular-nums">

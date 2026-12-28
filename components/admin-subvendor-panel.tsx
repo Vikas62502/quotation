@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { downloadCsvFile } from "@/lib/excel-column-export"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Badge } from "@/components/ui/badge"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import {
@@ -58,11 +59,16 @@ import {
   dealerDisplayName,
   deleteAdminSubvendor,
   formatFileCostPerKwInput,
+  formatDealerOfficeProfitHint,
+  formatProfitPerKwInput,
   formatProfitRatioInput,
   formatProfitRatioLabel,
   parseFileCostPerKw,
   parseInrAmount,
+  parseProfitPerKw,
   parseProfitRatio,
+  profitFromRoundedKw,
+  resolveProfitMode,
   vendorProfitShare,
   resolveLedgerFileCharges,
   formatInrAmountInput,
@@ -90,6 +96,7 @@ import {
   updateAdminSubvendor,
   writeAdminSubvendors,
   type AdminSubvendorRecord,
+  type ProfitMode,
   type SubvendorDealerOption,
   type SubvendorKind,
   type SubvendorLeaserPayment,
@@ -402,11 +409,16 @@ function officeOutsideToLedgerRow(
 }
 
 function officeInsideProfitShare(
+  systemKw: number,
   subtotal: number,
-  amounts: Parameters<typeof officeInsideProfitFromAmounts>[1],
-  profitRatio: number,
+  amounts: SubvendorLedgerAmounts,
+  vendor: Pick<AdminSubvendorRecord, "profitMode" | "profitPerKw" | "profitRatio">,
 ) {
-  return vendorProfitShare(officeInsideProfitFromAmounts(subtotal, amounts), profitRatio)
+  if ((amounts.pi ?? 0) <= 0) return 0
+  if (vendor.profitMode === "percent") {
+    return vendorProfitShare(officeInsideProfitFromAmounts(subtotal, amounts), vendor.profitRatio)
+  }
+  return profitFromRoundedKw(systemKw, vendor.profitPerKw)
 }
 
 function ledgerStatus(row: Pick<InsideLedgerRow, "receivedAmount" | "remaining">) {
@@ -425,6 +437,8 @@ const emptyForm = {
   category: "Other",
   notes: "",
   profitRatio: "",
+  profitPerKw: "",
+  profitMode: "kw" as ProfitMode,
   fileCostPerKw: "1000",
   leaserPaid: "",
   leaserRemaining: "",
@@ -594,7 +608,8 @@ export function AdminSubvendorPanel({
         others: stored.others ?? 0,
       }
       out[vendor.id] =
-        (out[vendor.id] || 0) + officeInsideProfitShare(payment.subtotal, vendorAmounts, vendor.profitRatio)
+        (out[vendor.id] || 0) +
+        officeInsideProfitShare(getQuotationSystemKw(quotation), payment.subtotal, vendorAmounts, vendor)
     }
     for (const record of outsideRecords) {
       const vendor = outsideRows.find((row) => row.id === record.outsideVendorId)
@@ -604,6 +619,57 @@ export function AdminSubvendorPanel({
     }
     return out
   }, [ledgerMap, outsideRecords, outsideRows, quotations, vendorsByDealerId])
+
+  const dealerOfficeProfitPreview = useMemo(() => {
+    if (!editingId || kind !== "office_inside") return 0
+    const vendor = insideRows.find((row) => row.id === editingId)
+    if (!vendor) return 0
+    const draft = {
+      profitMode: resolveProfitMode(form.profitMode, form.profitPerKw, form.profitRatio),
+      profitPerKw: parseProfitPerKw(form.profitPerKw),
+      profitRatio: parseProfitRatio(form.profitRatio),
+    }
+    const fileCostPerKw = parseFileCostPerKw(form.fileCostPerKw)
+    const approved = quotations.filter(isApprovedQuotation)
+    const current = keepCurrentQuotationsOnly(approved, approved)
+    let total = 0
+    for (const quotation of current) {
+      const dealerId = String(quotation.dealerId || quotation.dealer?.id || "")
+      if (dealerId !== vendor.dealerId) continue
+      const stored = getLedgerAmounts(ledgerMap, quotation.id)
+      const payment = summarizeQuotationPayment(quotation)
+      const proposal = stored.proposal ?? 0
+      const pi = stored.pi ?? 0
+      const fileCharges = resolveLedgerFileCharges(
+        stored.fileCharges,
+        getQuotationSystemKw(quotation),
+        fileCostPerKw,
+      )
+      total += officeInsideProfitShare(
+        getQuotationSystemKw(quotation),
+        payment.subtotal,
+        {
+          proposal,
+          pi,
+          fileCharges,
+          gstCharges: officeInsideGstCharges(proposal, pi),
+          others: stored.others ?? 0,
+        },
+        draft,
+      )
+    }
+    return total
+  }, [
+    editingId,
+    form.fileCostPerKw,
+    form.profitMode,
+    form.profitPerKw,
+    form.profitRatio,
+    insideRows,
+    kind,
+    ledgerMap,
+    quotations,
+  ])
 
   const showInsideLedger = !(embedded && lockKind === "office_inside")
   const ledgerRows = useMemo(() => {
@@ -693,6 +759,7 @@ export function AdminSubvendorPanel({
             others: stored.others ?? 0,
           }),
           profitVendor: officeInsideProfitShare(
+            getQuotationSystemKw(quotation),
             payment.subtotal,
             {
               proposal,
@@ -701,7 +768,7 @@ export function AdminSubvendorPanel({
               gstCharges: officeInsideGstCharges(proposal, pi),
               others: stored.others ?? 0,
             },
-            vendor?.profitRatio ?? 0,
+            vendor ?? { profitMode: "kw", profitPerKw: 0, profitRatio: 0 },
           ),
           fileCharges,
           pi,
@@ -817,9 +884,10 @@ export function AdminSubvendorPanel({
       )
       stats[vendor.id].costOfSite += costOfSite
       stats[vendor.id].profitVendor += officeInsideProfitShare(
+        getQuotationSystemKw(quotation),
         payment.subtotal,
         vendorAmounts,
-        vendor.profitRatio,
+        vendor,
       )
     }
     for (const vendor of insideRows) {
@@ -992,6 +1060,7 @@ export function AdminSubvendorPanel({
           others: stored.others ?? 0,
         }),
         profitVendor: officeInsideProfitShare(
+          getQuotationSystemKw(quotation),
           payment.subtotal,
           {
             proposal,
@@ -1000,7 +1069,7 @@ export function AdminSubvendorPanel({
             gstCharges: officeInsideGstCharges(proposal, pi),
             others: stored.others ?? 0,
           },
-          vendor.profitRatio,
+          vendor,
         ),
         fileCharges,
         pi,
@@ -1081,6 +1150,8 @@ export function AdminSubvendorPanel({
       category: row.category || "Other",
       notes: row.notes,
       profitRatio: formatProfitRatioInput(row.profitRatio),
+      profitPerKw: formatProfitPerKwInput(row.profitPerKw),
+      profitMode: resolveProfitMode(row.profitMode, row.profitPerKw, row.profitRatio),
       fileCostPerKw: formatFileCostPerKwInput(row.fileCostPerKw),
       leaserPaid: formatInrAmountInput(row.leaserPaid),
       leaserRemaining: formatInrAmountInput(row.leaserRemaining),
@@ -1099,6 +1170,8 @@ export function AdminSubvendorPanel({
         category: form.category.trim() || "Other",
         notes: form.notes.trim(),
         profitRatio: parseProfitRatio(form.profitRatio),
+        profitPerKw: parseProfitPerKw(form.profitPerKw),
+        profitMode: resolveProfitMode(form.profitMode, form.profitPerKw, form.profitRatio),
         fileCostPerKw: parseFileCostPerKw(form.fileCostPerKw),
         leaserPaid: parseInrAmount(form.leaserPaid),
         leaserRemaining: parseInrAmount(form.leaserRemaining),
@@ -1117,6 +1190,8 @@ export function AdminSubvendorPanel({
         category: form.category.trim() || "Other",
         notes: form.notes.trim(),
         profitRatio: parseProfitRatio(form.profitRatio),
+        profitPerKw: parseProfitPerKw(form.profitPerKw),
+        profitMode: "percent",
         fileCostPerKw: parseFileCostPerKw(form.fileCostPerKw),
         leaserPaid: parseInrAmount(form.leaserPaid),
         leaserRemaining: parseInrAmount(form.leaserRemaining),
@@ -1199,6 +1274,8 @@ export function AdminSubvendorPanel({
       category: row.category || "Other",
       notes: row.notes,
       profitRatio: row.profitRatio,
+      profitPerKw: row.profitPerKw,
+      profitMode: row.profitMode,
       fileCostPerKw: row.fileCostPerKw,
       leaserPaid: parseInrAmount(paidRaw),
       leaserRemaining: parseInrAmount(remainingRaw),
@@ -1722,24 +1799,87 @@ export function AdminSubvendorPanel({
                 File charges = rounded kW × this rate. 4.4 kW → 4, 4.6 kW → 5.
               </p>
             </div>
-            <div>
-              <Label>Profit ratio (%)</Label>
-              <Input
-                inputMode="decimal"
-                className="tabular-nums"
-                placeholder="0"
-                value={form.profitRatio}
-                onChange={(e) => setForm((p) => ({ ...p, profitRatio: e.target.value }))}
-              />
-              <p className="text-[11px] text-muted-foreground mt-1">
-                Percent of complete profit (subtotal − cost of site). 50 means Profit vendor is 50% of that amount.
-              </p>
-              {editingId ? (
-                <p className="text-sm font-semibold tabular-nums text-emerald-800 dark:text-emerald-300 mt-1.5">
-                  Profit {formatLedgerInr(vendorProfitById[editingId] ?? 0)}
+            {kind === "office_inside" ? (
+              <div className="space-y-3">
+                <div>
+                  <Label>Profit</Label>
+                  <ToggleGroup
+                    type="single"
+                    value={form.profitMode}
+                    onValueChange={(value) => {
+                      if (value === "kw" || value === "percent") {
+                        setForm((p) => ({ ...p, profitMode: value }))
+                      }
+                    }}
+                    variant="outline"
+                    className="mt-1 w-full"
+                  >
+                    <ToggleGroupItem value="kw" aria-label="Profit by kW">
+                      kW
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="percent" aria-label="Profit by percent">
+                      Percent
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                  <p className="text-[11px] text-muted-foreground mt-1">
+                    One method works at a time.
+                  </p>
+                </div>
+                {form.profitMode === "kw" ? (
+                  <div>
+                    <Label>Profit (₹ / kW)</Label>
+                    <Input
+                      inputMode="numeric"
+                      className="tabular-nums"
+                      placeholder="0"
+                      value={form.profitPerKw}
+                      onChange={(e) => setForm((p) => ({ ...p, profitPerKw: e.target.value }))}
+                    />
+                    <p className="text-[11px] text-muted-foreground mt-1">
+                      Profit = rounded kW × this rate. 4.4 kW → 4, 4.6 kW → 5. ₹0 until PI is entered.
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    <Label>Profit ratio (%)</Label>
+                    <Input
+                      inputMode="decimal"
+                      className="tabular-nums"
+                      placeholder="0"
+                      value={form.profitRatio}
+                      onChange={(e) => setForm((p) => ({ ...p, profitRatio: e.target.value }))}
+                    />
+                    <p className="text-[11px] text-muted-foreground mt-1">
+                      Percent of complete profit (subtotal − cost of site). 50 means Profit vendor is 50% of that amount.
+                    </p>
+                  </div>
+                )}
+                {editingId ? (
+                  <p className="text-sm font-semibold tabular-nums text-emerald-800 dark:text-emerald-300">
+                    Profit {formatLedgerInr(dealerOfficeProfitPreview)}
+                    <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
+                      {form.profitMode === "percent"
+                        ? `${formatProfitRatioLabel(parseProfitRatio(form.profitRatio))} of complete profit`
+                        : "rounded kW × rate"}
+                    </span>
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <div>
+                <Label>Profit ratio (%)</Label>
+                <Input
+                  inputMode="decimal"
+                  className="tabular-nums"
+                  placeholder="0"
+                  value={form.profitRatio}
+                  onChange={(e) => setForm((p) => ({ ...p, profitRatio: e.target.value }))}
+                />
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  Percent of complete profit (subtotal − cost of site). 50 means Profit vendor is 50% of that amount.
                 </p>
-              ) : null}
-            </div>
+              </div>
+            )}
             <div className="rounded-lg border border-border/60 bg-muted/20 px-3 py-3 space-y-3">
               <p className="text-sm font-medium">Leaser</p>
               <div className="grid grid-cols-2 gap-3">
@@ -2963,7 +3103,7 @@ function DealerLeaserManager({
                       label="Profit vendor"
                       value={formatLedgerInr(stats.profitVendor)}
                       valueClassName="text-emerald-800 dark:text-emerald-300"
-                      hint={`${formatProfitRatioLabel(vendor.profitRatio)} of profit · PI files`}
+                      hint={`${formatDealerOfficeProfitHint(vendor.profitMode, vendor.profitPerKw, vendor.profitRatio)} · PI files`}
                       asButton
                       onClick={() =>
                         setProfitFilesVendorId((current) => (current === vendor.id ? null : vendor.id))
@@ -3355,7 +3495,7 @@ function DealerLeaserManager({
                       </p>
                       {manageVendor.kind === "office_inside" ? (
                         <p className="text-[10px] text-muted-foreground tabular-nums mt-0.5">
-                          {formatProfitRatioLabel(manageVendor.profitRatio)} of profit
+                          {formatDealerOfficeProfitHint(manageVendor.profitMode, manageVendor.profitPerKw, manageVendor.profitRatio)}
                         </p>
                       ) : (
                         <p className="text-[10px] text-muted-foreground mt-0.5">
@@ -3787,7 +3927,9 @@ function VendorGrid({
                     {formatLedgerInr(profitAmount)}
                   </p>
                   <p className="mt-0.5 truncate text-[10px] tabular-nums text-emerald-800/65">
-                    {profitHint === "complete" ? "Complete" : formatProfitRatioLabel(row.profitRatio)}
+                    {profitHint === "complete"
+                      ? "Complete"
+                      : formatDealerOfficeProfitHint(row.profitMode, row.profitPerKw, row.profitRatio)}
                   </p>
                 </div>
                 <div className="rounded-lg border border-indigo-200/70 bg-indigo-50/40 px-1.5 py-1.5">
@@ -3843,6 +3985,9 @@ function InsideVendorLedger({
   const [manageDrafts, setManageDrafts] = useState<Record<LedgerAmountField, string> | null>(null)
   const [saving, setSaving] = useState(false)
   const manageRow = rows.find((row) => row.quotationId === manageRowId) ?? null
+  const manageVendor = manageRow
+    ? vendors.find((row) => row.dealerId === manageRow.dealerId) ?? null
+    : null
 
   const openManage = (row: InsideLedgerRow) => {
     setManageRowId(row.quotationId)
@@ -4160,7 +4305,12 @@ function InsideVendorLedger({
                 {(() => {
                   const liveAmounts = amountsFromLedgerDrafts(manageDrafts)
                   const vendorCost = officeInsideDeductedTotal(liveAmounts)
-                  const vendorProfit = officeInsideProfitFromAmounts(manageRow.subtotal, liveAmounts)
+                  const vendorProfit = officeInsideProfitShare(
+                    manageRow.systemKw,
+                    manageRow.subtotal,
+                    liveAmounts,
+                    manageVendor ?? { profitMode: "kw", profitPerKw: 0, profitRatio: 0 },
+                  )
                   return (
                     <>
                       <div>
@@ -4183,7 +4333,9 @@ function InsideVendorLedger({
                           {formatLedgerInr(vendorProfit)}
                         </p>
                         <p className="text-[11px] text-muted-foreground mt-0.5">
-                          Subtotal − cost of site vendor · 0 if PI is 0
+                          {manageVendor?.profitMode === "percent"
+                            ? `${formatProfitRatioLabel(manageVendor.profitRatio)} of (subtotal − cost of site) · 0 if PI is 0`
+                            : "Rounded kW × profit rate · 0 if PI is 0"}
                         </p>
                       </div>
                     </>

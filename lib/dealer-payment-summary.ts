@@ -1,5 +1,6 @@
 import type { Quotation } from "@/lib/quotation-context"
 import { formatPersonName } from "@/lib/name-display"
+import { loanExpenseAddFromQuotation } from "@/lib/loan-expense-add"
 
 export type DealerPaymentStatus = "pending" | "partial" | "completed"
 export type DealerPaymentType = "loan" | "cash" | "mix" | "unknown"
@@ -25,6 +26,10 @@ export type DealerPaymentRow = {
   paidAmount: number
   remainingAmount: number
   loanAmount: number
+  /** Verified expenses (office / vendor / others / approved other expense) added onto the loan. */
+  loanExpenseAdd: number
+  /** loanAmount + loanExpenseAdd — shown as the loan figure. Remaining is unchanged. */
+  loanAmountWithExpenses: number
   cashAmount: number
   loanPaid: number
   cashPaid: number
@@ -296,6 +301,9 @@ export function summarizeQuotationPayment(q: Quotation): DealerPaymentRow {
       ? Math.max(0, cashAmount - cashPaid)
       : 0
 
+  const loanExpenseAdd =
+    paymentType === "mix" || paymentType === "loan" ? loanExpenseAddFromQuotation(qx) : 0
+
   let paymentStatus: DealerPaymentStatus = "pending"
   if (remainingAmount <= 0 && (paidAmount > 0 || discount > 0 || bankFees > 0 || settled)) {
     paymentStatus = "completed"
@@ -315,6 +323,8 @@ export function summarizeQuotationPayment(q: Quotation): DealerPaymentRow {
     paidAmount,
     remainingAmount,
     loanAmount,
+    loanExpenseAdd,
+    loanAmountWithExpenses: loanAmount + loanExpenseAdd,
     cashAmount,
     loanPaid,
     cashPaid,

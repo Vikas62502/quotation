@@ -1339,6 +1339,11 @@ export const api = {
       return apiRequest("/dealers/me/dealer-office", { suppressErrorLog: true })
     },
 
+    /** Dealer Office login — own leaser (files, profit vendor, leaser payments). */
+    getMyLeaser: async () => {
+      return apiRequest("/dealers/me/leaser", { suppressErrorLog: true })
+    },
+
     updateProfile: async (profileData: any) => {
       return apiRequest("/dealers/me", {
         method: "PUT",
@@ -5334,6 +5339,7 @@ export const api = {
             fileSubsidyChequeDetails?: string
             fileLoginAt?: string
             fileLoginDealerEditAccess?: boolean
+            division?: string
           }
           body = {
             fileLoginStatus: p.fileLoginStatus,

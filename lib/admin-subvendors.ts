@@ -2,6 +2,9 @@ export const ADMIN_SUBVENDORS_STORAGE_KEY = "adminSubvendors"
 
 export type SubvendorKind = "office_inside" | "office_outside"
 
+/** Dealer Office profit method. Only the selected mode is used in the calculation. */
+export type ProfitMode = "kw" | "percent"
+
 export type SubvendorDealerOption = {
   id: string
   username: string
@@ -25,6 +28,10 @@ export type AdminSubvendorRecord = {
   notes: string
   /** Vendor profit share as a percent of complete profit (0–100). 50 → 50% of (subtotal − cost). */
   profitRatio: number
+  /** Dealer Office profit rate: INR per rounded kW (4.4 → 4, 4.6 → 5). */
+  profitPerKw: number
+  /** Active Dealer Office profit method. The other value is stored and unused until selected. */
+  profitMode: ProfitMode
   /** File charges rate: INR per rounded kW (4.4 → 4, 4.6 → 5). */
   fileCostPerKw: number
   /** Amount paid on this vendor's leaser. */
@@ -108,6 +115,61 @@ export function fileChargesFromVendorRate(kw: number, ratePerKw: number | null |
   return roundKwForFileCost(kw) * parseFileCostPerKw(ratePerKw)
 }
 
+/** Whole INR per kW. Empty/missing/invalid → 0. */
+export function parseProfitPerKw(raw: unknown): number {
+  const cleaned = String(raw ?? "").replace(/[₹,\s]/g, "").trim()
+  if (cleaned === "") return 0
+  const n = Number(cleaned)
+  if (!Number.isFinite(n) || n < 0) return 0
+  return Math.round(n)
+}
+
+export function formatProfitPerKwInput(value: number) {
+  if (!Number.isFinite(value) || value <= 0) return ""
+  return String(Math.round(value))
+}
+
+export function formatProfitPerKwLabel(value: number) {
+  return `₹${parseProfitPerKw(value).toLocaleString("en-IN")}/kW`
+}
+
+/** Profit = rounded kW × rate. 4.4 kW → 4, 4.6 kW → 5. */
+export function profitFromRoundedKw(kw: number, ratePerKw: number | null | undefined): number {
+  return Math.round(roundKwForFileCost(kw) * parseProfitPerKw(ratePerKw))
+}
+
+export function normalizeProfitMode(raw: unknown): ProfitMode | null {
+  const key = String(raw ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_")
+  if (key === "kw" || key === "per_kw") return "kw"
+  if (key === "percent" || key === "ratio") return "percent"
+  return null
+}
+
+/** Stored mode wins. Missing mode uses kW when a kW rate is set, otherwise percent when a ratio is set. */
+export function resolveProfitMode(
+  raw: unknown,
+  profitPerKw: unknown,
+  profitRatio: unknown,
+): ProfitMode {
+  const stored = normalizeProfitMode(raw)
+  if (stored) return stored
+  if (parseProfitPerKw(profitPerKw) > 0) return "kw"
+  if (parseProfitRatio(profitRatio) > 0) return "percent"
+  return "kw"
+}
+
+export function formatDealerOfficeProfitHint(
+  mode: ProfitMode,
+  profitPerKw: number,
+  profitRatio: number,
+) {
+  if (mode === "percent") return `${formatProfitRatioLabel(profitRatio)} · complete profit`
+  return `${formatProfitPerKwLabel(profitPerKw)} · rounded kW`
+}
+
 /**
  * Ledger file charges from vendor ₹/kW rate.
  * Rate 0 → always 0 (ignores stale stored charges from when rate was 1000).
@@ -142,6 +204,12 @@ export function normalizeAdminSubvendor(raw: unknown): AdminSubvendorRecord | nu
     category: asText(row.category).trim() || "Other",
     notes: asText(row.notes).trim(),
     profitRatio: parseProfitRatio(row.profitRatio ?? row.profit_ratio),
+    profitPerKw: parseProfitPerKw(row.profitPerKw ?? row.profit_per_kw),
+    profitMode: resolveProfitMode(
+      row.profitMode ?? row.profit_mode,
+      row.profitPerKw ?? row.profit_per_kw,
+      row.profitRatio ?? row.profit_ratio,
+    ),
     fileCostPerKw: parseFileCostPerKw(
       row.fileCostPerKw ?? row.file_cost_per_kw ?? row.fileCost ?? row.file_cost,
     ),
@@ -247,6 +315,10 @@ export function subvendorToApiBody(
     notes: row.notes,
     profitRatio: parseProfitRatio(row.profitRatio),
     profit_ratio: parseProfitRatio(row.profitRatio),
+    profitPerKw: parseProfitPerKw(row.profitPerKw),
+    profit_per_kw: parseProfitPerKw(row.profitPerKw),
+    profitMode: resolveProfitMode(row.profitMode, row.profitPerKw, row.profitRatio),
+    profit_mode: resolveProfitMode(row.profitMode, row.profitPerKw, row.profitRatio),
     fileCostPerKw: parseFileCostPerKw(row.fileCostPerKw),
     file_cost_per_kw: parseFileCostPerKw(row.fileCostPerKw),
     leaserPaid: parseInrAmount(row.leaserPaid),
