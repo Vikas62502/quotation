@@ -50,6 +50,7 @@ import {
   fyMonths as fyMonthsForCalling,
 } from "@/components/admin-overview-ops-panels"
 import { AdminDealerDueStatementSend } from "@/components/admin-dealer-due-statement-send"
+import { AdminUserRoadMap } from "@/components/admin-user-road-map"
 import {
   Search,
   Loader2,
@@ -11829,6 +11830,7 @@ function AdminPanelPage() {
               refreshToken={productNeededRefreshToken}
             />
             <AdminDealerDueStatementSend enabled={isFullAdmin && activeTab === "overview"} />
+            <AdminUserRoadMap enabled={isFullAdmin && activeTab === "overview"} />
           </TabsContent>
 
           <TabsContent value="customer-journey" className="space-y-4">

@@ -8,6 +8,7 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/toaster"
 import { CapacitorApiBootstrap } from "@/components/capacitor-api-bootstrap"
 import { RouteLoadingOverlay } from "@/components/route-loading-overlay"
+import { LocationGate } from "@/components/location-gate"
 import "./globals.css"
 
 const _geist = Geist({ subsets: ["latin"] })
@@ -58,7 +59,7 @@ export default function RootLayout({
           <CapacitorApiBootstrap />
           <AuthProvider>
             <QuotationProvider>
-              {children}
+              <LocationGate>{children}</LocationGate>
               <RouteLoadingOverlay />
             </QuotationProvider>
           </AuthProvider>

@@ -28,7 +28,13 @@ export function DealerDueStatementCard() {
     setError("")
     try {
       const response = (await api.dealers.getDueStatement()) as { data?: DealerDueStatementMeta | null }
-      setStatement(response.data || null)
+      if (response.data) {
+        setStatement(response.data)
+      } else {
+        // No link yet today — create it so the dealer always sees today's open link.
+        const prepared = (await api.dealers.prepareDueStatement()) as { data?: DealerDueStatementMeta }
+        setStatement(prepared.data || null)
+      }
     } catch (loadError) {
       setStatement(null)
       setError(apiErrorToUserMessage(loadError))
@@ -71,7 +77,7 @@ export function DealerDueStatementCard() {
           <div>
             <CardTitle className="text-sm text-amber-950 sm:text-base">Today’s due statement</CardTitle>
             <p className="text-[11px] text-amber-900/70">
-              Unique daily link. The public page stays locked with the dealer portal password.
+              Unique daily link, created automatically. It opens directly without a password.
             </p>
           </div>
         </div>
@@ -81,7 +87,7 @@ export function DealerDueStatementCard() {
         {error ? <p className="text-xs font-medium text-red-700">{error}</p> : null}
         {!loading && !statement ? (
           <Button type="button" size="sm" className="h-8 bg-amber-700 text-xs hover:bg-amber-800" disabled={busy} onClick={() => void prepare()}>
-            {busy ? "Preparing…" : "Create today’s locked link"}
+            {busy ? "Preparing…" : "Create today’s link"}
           </Button>
         ) : null}
         {statement ? (
@@ -99,7 +105,7 @@ export function DealerDueStatementCard() {
               <Button type="button" variant="outline" size="sm" className="h-8 text-xs" asChild>
                 <a href={localStatementPath(statement)}>
                   <Link2 className="mr-1 size-3.5" />
-                  Open locked page
+                  Open page
                 </a>
               </Button>
               <Button

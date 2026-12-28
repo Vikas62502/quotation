@@ -42,6 +42,7 @@ export function DealerDueStatementView({
       .then((data) => {
         if (cancelled) return
         setMeta(data)
+        if (!data.locked && data.snapshot) setUnlocked(data)
         if (!dealerId || !date) {
           router.replace(
             `/dealer-statement/${encodeURIComponent(data.dealerId)}/${encodeURIComponent(data.statementDate)}/${encodeURIComponent(token)}`,
@@ -161,7 +162,7 @@ export function DealerDueStatementView({
                 {error ? <p className="text-sm font-medium text-red-700">{error}</p> : null}
                 <Button type="button" variant="outline" disabled={downloading} onClick={() => void downloadPdf()}>
                   <Download className="mr-2 size-4" />
-                  {downloading ? "Preparing PDF…" : "Download locked PDF"}
+                  {downloading ? "Preparing PDF…" : password ? "Download locked PDF" : "Download PDF"}
                 </Button>
               </div>
             ) : null}

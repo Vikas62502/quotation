@@ -44,6 +44,8 @@ const config: CapacitorConfig = {
    */
   android: {
     allowMixedContent: true,
+    /** Background road-map GPS: the modern bridge pauses plugin callbacks after ~5 min in background. */
+    useLegacyBridge: true,
   },
   server: bundled
     ? {

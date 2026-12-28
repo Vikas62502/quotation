@@ -1193,6 +1193,36 @@ export async function listDemapHistory(): Promise<DemapHistoryRow[]> {
 
 // API Service Methods
 export const api = {
+  /** User road map — GPS points from logged-in users; admin day map. */
+  location: {
+    savePoints: async (
+      points: Array<{ latitude: number; longitude: number; accuracy: number | null; recordedAt: string }>,
+      source: "web" | "apk",
+    ) => {
+      return apiRequest<{ saved: number }>("/location/points", {
+        method: "POST",
+        body: { points, source },
+        suppressErrorLog: true,
+      })
+    },
+    adminDay: async (date: string) => {
+      return apiRequest<{
+        date: string
+        users: Array<{
+          userId: string
+          name: string
+          role: string | null
+          sources: string[]
+          pointCount: number
+          firstAt: string | null
+          lastAt: string | null
+          distanceKm: number
+          points: Array<{ lat: number; lng: number; accuracy: number | null; at: string }>
+        }>
+      }>(`/location/admin/day?date=${encodeURIComponent(date)}`)
+    },
+  },
+
   // Authentication
   auth: {
     sendLoginOtp: async (username: string) => {
