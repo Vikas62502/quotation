@@ -1,4 +1,4 @@
-import JSZip from "jszip"
+import type JSZip from "jszip"
 import { API_CONFIG } from "./api-config"
 
 /** Form shape used by dashboard / admin document submission dialogs */
@@ -290,7 +290,8 @@ export async function downloadQuotationDocumentsZip(params: {
   }
 
   const { customerName, quotationId, form } = params
-  const zip = new JSZip()
+  const { default: Zip } = await import("jszip")
+  const zip = new Zip()
   const fetchFailures: string[] = []
 
   for (const { formKey, label } of FILE_FIELDS) {

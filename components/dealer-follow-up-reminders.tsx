@@ -138,11 +138,20 @@ export function DealerFollowUpReminders({ className }: { className?: string }) {
     const onFocus = () => void refresh()
     window.addEventListener("focus", onFocus)
     const socket = getRealtime()
-    const onQueueUpdate = () => void refresh()
+    // One write emits several events; collapse them into a single refresh.
+    let pendingRefresh: number | null = null
+    const onQueueUpdate = () => {
+      if (pendingRefresh !== null) return
+      pendingRefresh = window.setTimeout(() => {
+        pendingRefresh = null
+        void refresh()
+      }, 1500)
+    }
     socket?.on("calling:uploads-updated", onQueueUpdate)
     socket?.on("calling:actions-updated", onQueueUpdate)
     socket?.on("backend:mutation", onQueueUpdate)
     return () => {
+      if (pendingRefresh !== null) window.clearTimeout(pendingRefresh)
       window.clearInterval(interval)
       window.removeEventListener("focus", onFocus)
       window.removeEventListener("pointerdown", unlock)

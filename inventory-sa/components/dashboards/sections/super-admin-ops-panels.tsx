@@ -162,8 +162,7 @@ export default function SuperAdminOpsPanels({
   const handleDownloadQuotation = async (sale: Sale) => {
     try {
       setDownloadingSaleId(sale.id)
-      const fullSale = await salesApi.getById(sale.id)
-      const allProducts = await productsApi.getAll()
+      const [fullSale, allProducts] = await Promise.all([salesApi.getById(sale.id), productsApi.getAll()])
       const productsMap: Record<string, Product> = {}
       allProducts.forEach((p) => {
         productsMap[p.id] = p
@@ -171,7 +170,7 @@ export default function SuperAdminOpsPanels({
       if (!fullSale.items || fullSale.items.length === 0) {
         throw new Error("Sale has no items")
       }
-      generateQuotationPDF(fullSale as any, productsMap)
+      await generateQuotationPDF(fullSale as any, productsMap)
     } catch (err: any) {
       alert(err?.message || "Failed to generate quotation")
     } finally {

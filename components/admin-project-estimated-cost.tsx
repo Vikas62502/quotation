@@ -47,8 +47,8 @@ import {
   getEstimatedCostSetTemplate,
   type EstimatedCostSetId,
 } from "@/lib/project-estimated-cost-sets"
-import jsPDF from "jspdf"
-import autoTable from "jspdf-autotable"
+import type jsPDF from "jspdf"
+import { loadPdfLibs } from "@/lib/load-pdf"
 
 const PANEL_BIFACIAL_WATT_BELOW = 580
 /** Panel & Inverter → 5%; Structure/Cable/Meter/Accessories → 18%; Other → 0%. */
@@ -766,8 +766,10 @@ export function AdminProjectEstimatedCost() {
       ),
     )
 
-  const downloadPdf = () => {
-    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" })
+  const downloadPdf = async () => {
+    const libs = await loadPdfLibs()
+    const autoTable = libs.autoTable
+    const doc = new libs.jsPDF({ orientation: "portrait", unit: "mm", format: "a4" })
     const marginX = 10
     const pageWidth = doc.internal.pageSize.getWidth()
     const pageHeight = doc.internal.pageSize.getHeight()

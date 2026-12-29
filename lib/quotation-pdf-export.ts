@@ -1,5 +1,4 @@
-import html2canvas from "html2canvas"
-import jsPDF from "jspdf"
+import type jsPDF from "jspdf"
 import { sanitizeColorsForHtml2Canvas } from "@/lib/html2canvas-color-sanitize"
 import { PROPOSAL_PDF_STYLES } from "@/lib/quotation-proposal-pdf-styles"
 
@@ -82,7 +81,9 @@ export async function exportProposalPagesToPdf(
     const pages = root.querySelectorAll<HTMLElement>(".proposal-pdf-page")
     if (!pages.length) throw new Error("No .proposal-pdf-page elements found")
 
-    const pdf = new jsPDF("p", "mm", "a4")
+    const [{ default: html2canvas }, pdfLib] = await Promise.all([import("html2canvas"), import("jspdf")])
+    const JsPdf = pdfLib.default ?? pdfLib.jsPDF
+    const pdf = new JsPdf("p", "mm", "a4")
     const imgWidth = 210
 
     for (let i = 0; i < pages.length; i++) {

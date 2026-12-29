@@ -337,6 +337,184 @@ export function summarizeQuotationPayment(q: Quotation): DealerPaymentRow {
   }
 }
 
+export type DealerAccountsPaymentRow = DealerPaymentRow & {
+  originalSubtotal: number
+  /** Discount or settlement write-off taken off the original subtotal. */
+  discountAmount: number
+  /** Settlement write-off shown as "d" in Accounts. */
+  settlementAmount: number
+  settlementRemarks?: string
+  bankFees: number
+}
+
+/**
+ * Dealer Payments page figures, computed exactly like the Accounts list:
+ * a final settlement replaces the discount with the write-off, and bank fees
+ * come off the loan side.
+ */
+export function summarizeQuotationPaymentLikeAccounts(q: Quotation): DealerAccountsPaymentRow {
+  const base = summarizeQuotationPayment(q)
+  const qx = q as Quotation & Record<string, unknown>
+  const pricing = asRecord(qx.pricing) || {}
+  const originalSubtotal = Math.round(
+    pickFinite(qx.subtotal, pricing.subtotal, pricing.totalAmount, qx.totalAmount, qx.finalAmount),
+  )
+
+  const sourcePhases =
+    qx.installments ||
+    qx.paymentPhases ||
+    qx.quotationPaymentPhases ||
+    qx.payment_phases ||
+    qx.quotation_payment_phases ||
+    []
+  let lastMode: string | undefined
+  const phases: DealerPaymentInstallment[] = (Array.isArray(sourcePhases) ? sourcePhases : []).map(
+    (raw, index) => {
+      const row = asRecord(raw) || {}
+      const phaseNumber = Number(row.phaseNumber || index + 1)
+      const paidAmount = Number(row.paidAmount || 0) || 0
+      const status = String(row.status || "pending")
+      let paymentMode = String(row.paymentMode || row.mode || row.payment_method || "").trim() || undefined
+      if (paymentMode) lastMode = paymentMode
+      else if (paidAmount > 0 || status === "partial" || status === "completed") {
+        paymentMode = lastMode || "cash"
+        lastMode = paymentMode
+      }
+      return {
+        phaseNumber,
+        phaseName: String(row.phaseName || `Installment ${index + 1}`),
+        paidAmount,
+        amount: Number(row.amount || 0) || 0,
+        paymentMode,
+        status,
+      }
+    },
+  )
+  const paidAmount = phases.reduce((sum, phase) => sum + phase.paidAmount, 0)
+  const unpaidGap = Math.max(0, originalSubtotal - paidAmount)
+
+  const apiDiscount = Number(qx.discountAmount ?? qx.discount_amount ?? pricing.discountAmount ?? 0) || 0
+  let discount =
+    optionalFinite(apiDiscount > 0 ? apiDiscount : (pricing.discountAmount ?? apiDiscount)) ?? 0
+  if (discount <= 0) {
+    const raw = Number(q.discount) || 0
+    discount =
+      raw > 100
+        ? raw
+        : raw > 0
+          ? Math.round(pickFinite(originalSubtotal, qx.totalAmount, qx.finalAmount) * (raw / 100))
+          : 0
+  }
+
+  const apiSettlement =
+    Number(
+      qx.finalSettlementAmount ??
+        qx.final_settlement_amount ??
+        pricing.finalSettlementAmount ??
+        pricing.final_settlement_amount ??
+        0,
+    ) || 0
+  const settled =
+    isQuotationFinalSettlementApplied(q) || (discount > 0 && unpaidGap <= discount + 0.5)
+  let settlementAmount = 0
+  if (settled) {
+    const tracked = apiSettlement > 0 ? apiSettlement : unpaidGap
+    const writeOff =
+      Math.min(tracked > 0 ? tracked : unpaidGap, unpaidGap > 0 ? unpaidGap : tracked) || unpaidGap
+    discount = Math.max(0, writeOff)
+    const shown = Math.max(0, Math.round(writeOff || tracked))
+    settlementAmount = shown > 0 ? (unpaidGap > 0 ? Math.min(shown, unpaidGap) : shown) : Math.round(unpaidGap)
+  }
+  const settlementRemarks =
+    String(
+      qx.finalSettlementRemarks ??
+        qx.final_settlement_remarks ??
+        qx.settlementRemarks ??
+        qx.settlement_remarks ??
+        "",
+    ).trim() || undefined
+
+  const paymentType = base.paymentType
+  const details = asRecord(qx.paymentDetails)
+  const detailsSnake = asRecord(qx.payment_details)
+  const bankFees =
+    paymentType === "loan" || paymentType === "mix"
+      ? Math.max(
+          0,
+          Math.round(
+            pickFinite(
+              qx.bankFees,
+              qx.bank_fees,
+              qx.bankFee,
+              qx.bank_fee,
+              details?.bankFees,
+              details?.bank_fees,
+              detailsSnake?.bankFees,
+              detailsSnake?.bank_fees,
+            ),
+          ),
+        )
+      : 0
+
+  const capBeforeFees = Math.max(0, originalSubtotal - discount)
+  const cap = Math.max(0, capBeforeFees - bankFees)
+
+  const loanRaw = Math.max(0, Math.round(pickFinite(qx.loanAmount, qx.loan_amount)))
+  const cashRaw = Math.max(0, Math.round(pickFinite(qx.cashAmount, qx.cash_amount)))
+  let loanBeforeFees = 0
+  if (paymentType !== "cash") {
+    if (loanRaw > 0) loanBeforeFees = Math.min(loanRaw, capBeforeFees)
+    else if (paymentType === "loan") loanBeforeFees = capBeforeFees
+    else if (cashRaw > 0 && cashRaw < capBeforeFees) loanBeforeFees = capBeforeFees - cashRaw
+  }
+  const loanAmount = Math.max(0, loanBeforeFees - bankFees)
+  let cashAmount = 0
+  if (paymentType === "cash") {
+    cashAmount = cashRaw > 0 ? Math.min(cashRaw, capBeforeFees) : capBeforeFees
+  } else if (paymentType !== "loan" && !(paymentType === "mix" && loanBeforeFees >= capBeforeFees)) {
+    if (cashRaw > 0) cashAmount = Math.min(cashRaw, Math.max(0, capBeforeFees - loanBeforeFees))
+    else if (loanBeforeFees > 0) cashAmount = Math.max(0, capBeforeFees - loanBeforeFees)
+  }
+
+  const loanPaid = phases.reduce(
+    (sum, p) => (p.paidAmount > 0 && isLoanSideMode(p.paymentMode) ? sum + p.paidAmount : sum),
+    0,
+  )
+  const cashPaid = phases.reduce(
+    (sum, p) => (p.paidAmount > 0 && !isLoanSideMode(p.paymentMode) ? sum + p.paidAmount : sum),
+    0,
+  )
+  const remainingAmount = settled ? 0 : Math.max(0, cap - paidAmount)
+  let paymentStatus: DealerPaymentStatus = "pending"
+  if (settled || (remainingAmount <= 0 && (paidAmount > 0 || discount > 0 || bankFees > 0))) {
+    paymentStatus = "completed"
+  } else if (paidAmount > 0) {
+    paymentStatus = "partial"
+  }
+
+  return {
+    ...base,
+    paymentStatus,
+    subtotal: cap,
+    paidAmount,
+    remainingAmount,
+    loanAmount,
+    loanAmountWithExpenses: loanAmount + base.loanExpenseAdd,
+    cashAmount,
+    loanPaid,
+    cashPaid,
+    loanRemaining: settled ? 0 : Math.max(0, loanAmount - loanPaid),
+    cashRemaining: settled ? 0 : Math.max(0, cashAmount - cashPaid),
+    installments: phases.slice().sort((a, b) => a.phaseNumber - b.phaseNumber),
+    settled,
+    originalSubtotal,
+    discountAmount: discount,
+    settlementAmount,
+    settlementRemarks,
+    bankFees,
+  }
+}
+
 export function statusBadgeClass(status: DealerPaymentStatus): string {
   if (status === "completed") return "bg-emerald-100 text-emerald-800 border-emerald-200"
   if (status === "partial") return "bg-orange-100 text-orange-800 border-orange-300"

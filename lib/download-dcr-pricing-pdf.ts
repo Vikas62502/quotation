@@ -1,5 +1,8 @@
-import jsPDF from "jspdf"
-import autoTable from "jspdf-autotable"
+import type jsPDF from "jspdf"
+import type AutoTable from "jspdf-autotable"
+import { loadPdfLibs } from "@/lib/load-pdf"
+
+let autoTable: typeof AutoTable
 import {
   DCR_PRICING_EFFECTIVE_FROM,
   DCR_PRICING_VALID_TILL,
@@ -13,17 +16,9 @@ import {
   groupDcrPricingByPanelType,
 } from "@/lib/dcr-pricing-catalog-display"
 
-export type PricingPdfScope = "dcr" | "nonDcr" | "both"
+import { PRICING_PDF_SCOPE_OPTIONS, type PricingPdfScope } from "@/lib/pricing-pdf-scope"
 
-export const PRICING_PDF_SCOPE_OPTIONS: ReadonlyArray<{
-  value: PricingPdfScope
-  label: string
-  shortLabel: string
-}> = [
-  { value: "dcr", label: "DCR package prices", shortLabel: "DCR" },
-  { value: "nonDcr", label: "Non-DCR package prices", shortLabel: "Non-DCR" },
-  { value: "both", label: "Pricings (DCR + Non DCR)", shortLabel: "DCR + Non DCR" },
-]
+export { PRICING_PDF_SCOPE_OPTIONS, type PricingPdfScope }
 
 export function formatPricePlain(amount: number): string {
   return Number(amount || 0).toLocaleString("en-IN")
@@ -268,9 +263,11 @@ export async function downloadPricingPdf(options?: {
   bothRows?: BothSystemPricing[]
   filename?: string
 }): Promise<void> {
+  const libs = await loadPdfLibs()
+  autoTable = libs.autoTable
   const scope: PricingPdfScope = options?.scope ?? "dcr"
   const data = getPricingData()
-  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" })
+  const doc = new libs.jsPDF({ orientation: "portrait", unit: "mm", format: "a4" })
   const pageWidth = doc.internal.pageSize.getWidth()
   const marginX = 14
 

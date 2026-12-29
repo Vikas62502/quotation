@@ -452,15 +452,23 @@ function matchesSearch(row: AdminSubvendorRecord, q: string) {
     .includes(q)
 }
 
+/** Dealer-login view of the Dealer Office leaser: same figures as Accounts, no edits. */
+export type ReadOnlyLeaserData = {
+  vendors: AdminSubvendorRecord[]
+  ledger: Record<string, SubvendorLedgerAmounts>
+  payments: SubvendorLeaserPayment[]
+}
+
 export function AdminSubvendorPanel({
   dealers = [],
   quotations = [],
-  lockKind,
-  embedded = false,
+  lockKind: lockKindProp,
+  embedded: embeddedProp = false,
   search: searchProp,
   onSearchChange,
   hideSearch = false,
   onRefreshQuotations,
+  readOnlyData,
 }: {
   dealers?: SubvendorDealerOption[]
   quotations?: Quotation[]
@@ -470,10 +478,17 @@ export function AdminSubvendorPanel({
   onSearchChange?: (value: string) => void
   hideSearch?: boolean
   onRefreshQuotations?: () => Promise<void> | void
+  readOnlyData?: ReadOnlyLeaserData
 }) {
   const { toast } = useToast()
-  const useApi = process.env.NEXT_PUBLIC_USE_API !== "false"
-  const [rows, setRows] = useState<AdminSubvendorRecord[]>(() => readAdminSubvendors())
+  const readOnly = Boolean(readOnlyData)
+  const lockKind: SubvendorKind | undefined = readOnly ? "office_inside" : lockKindProp
+  const embedded = readOnly || embeddedProp
+  const useApi = !readOnly && process.env.NEXT_PUBLIC_USE_API !== "false"
+  const [adminRows, setRows] = useState<AdminSubvendorRecord[]>(() =>
+    readOnlyData ? [] : readAdminSubvendors(),
+  )
+  const rows = readOnlyData ? readOnlyData.vendors : adminRows
   const [kindState, setKind] = useState<SubvendorKind>(lockKind ?? "office_inside")
   const kind = lockKind ?? kindState
   const [internalSearch, setInternalSearch] = useState("")
@@ -484,15 +499,21 @@ export function AdminSubvendorPanel({
   }
   const [ledgerSearch, setLedgerSearch] = useState("")
   const [ledgerVendorId, setLedgerVendorId] = useState("all")
-  const [ledgerMap, setLedgerMap] = useState<Record<string, SubvendorLedgerAmounts>>(() =>
-    readSubvendorLedger(),
+  const [adminLedgerMap, setLedgerMap] = useState<Record<string, SubvendorLedgerAmounts>>(() =>
+    readOnlyData ? {} : readSubvendorLedger(),
   )
+  const ledgerMap = readOnlyData ? readOnlyData.ledger : adminLedgerMap
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState(emptyForm)
   const [savingVendor, setSavingVendor] = useState(false)
-  const [leaserPayments, setLeaserPayments] = useState<SubvendorLeaserPayment[]>(() => readLeaserPayments())
-  const [vendorBills, setVendorBills] = useState<SubvendorVendorBill[]>(() => readVendorBills())
+  const [adminLeaserPayments, setLeaserPayments] = useState<SubvendorLeaserPayment[]>(() =>
+    readOnlyData ? [] : readLeaserPayments(),
+  )
+  const leaserPayments = readOnlyData ? readOnlyData.payments : adminLeaserPayments
+  const [vendorBills, setVendorBills] = useState<SubvendorVendorBill[]>(() =>
+    readOnlyData ? [] : readVendorBills(),
+  )
   const [outsideRecords, setOutsideRecords] = useState<OfficeOutsideRecord[]>([])
   const [outsideDetailsOpen, setOutsideDetailsOpen] = useState(false)
   const [insideDetailsOpen, setInsideDetailsOpen] = useState(false)
@@ -1095,6 +1116,7 @@ export function AdminSubvendorPanel({
   }, [insideDealerIds, ledgerVendorId])
 
   const commitLedgerAmounts = async (quotationId: string, patch: SubvendorLedgerAmounts) => {
+    if (readOnly) return
     const next = upsertLedgerAmounts(quotationId, patch)
     setLedgerMap(next)
     if (!useApi) return
@@ -1160,6 +1182,7 @@ export function AdminSubvendorPanel({
   }
 
   const save = async () => {
+    if (readOnly) return
     let payload: Omit<AdminSubvendorRecord, "id" | "createdAt">
     if (kind === "office_inside") {
       const dealer = dealersById.get(form.dealerId)
@@ -1241,6 +1264,7 @@ export function AdminSubvendorPanel({
   }
 
   const remove = async (id: string) => {
+    if (readOnly) return
     if (!window.confirm("Remove this vendor?")) return
     if (useApi) {
       try {
@@ -1261,6 +1285,7 @@ export function AdminSubvendorPanel({
   }
 
   const saveLeaser = async (id: string, paidRaw: string, remainingRaw: string) => {
+    if (readOnly) return
     const row = rows.find((item) => item.id === id)
     if (!row) return
     const payload: Omit<AdminSubvendorRecord, "id" | "createdAt"> = {
@@ -1295,6 +1320,7 @@ export function AdminSubvendorPanel({
   }
 
   const saveLeaserPayments = async (vendorId: string, nextPayments: SubvendorLeaserPayment[]) => {
+    if (readOnly) return
     const all = [
       ...leaserPayments.filter((row) => row.vendorId !== vendorId),
       ...nextPayments.filter((row) => row.vendorId === vendorId),
@@ -1339,6 +1365,7 @@ export function AdminSubvendorPanel({
   }
 
   const saveVendorBillsForVendor = async (vendorId: string, nextBills: SubvendorVendorBill[]) => {
+    if (readOnly) return
     const { compressUploadDataUrl } = await import("@/lib/compress-upload-file")
     const compressedBills = await Promise.all(
       nextBills.map(async (row) => ({
@@ -1509,6 +1536,7 @@ export function AdminSubvendorPanel({
 
   const insideVendorBody = (
     <>
+      {readOnly ? null : (
       <div className="flex items-center gap-1.5">
         <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 px-2 text-xs sm:h-8" onClick={() => setInsideDetailsOpen(true)}>
           <Building2 className="mr-1 size-3.5" />
@@ -1527,6 +1555,7 @@ export function AdminSubvendorPanel({
           </div>
         )}
       </div>
+      )}
       <div className="flex flex-col gap-2 rounded-xl border border-indigo-200/70 bg-white p-2 sm:flex-row sm:items-center sm:justify-between sm:p-3">
         <div className="flex flex-wrap items-center gap-1.5">
           <Button
@@ -1572,12 +1601,18 @@ export function AdminSubvendorPanel({
           onSave={saveLeaserPayments}
           installationDoneOnly={installationDoneOnly}
           paymentCompleteOnly={paymentCompleteOnly}
+          readOnly={readOnly}
         />
+      ) : readOnly ? (
+        <div className="rounded-xl border border-dashed border-border/70 bg-muted/10 px-4 py-8 text-center text-sm text-muted-foreground">
+          No Dealer Office leaser for this login.
+        </div>
       ) : (
         <div className="rounded-xl border border-dashed border-border/70 bg-muted/10 px-4 py-8 text-center text-sm text-muted-foreground">
           No dealers yet. Open <span className="font-medium text-foreground">Dealers</span> to select one.
         </div>
       )}
+      {readOnly ? null : (
       <Dialog open={insideDetailsOpen} onOpenChange={setInsideDetailsOpen}>
         <DialogContent className="max-w-[calc(100%-1rem)] sm:max-w-4xl w-full max-h-[90vh] overflow-y-auto">
           <DialogHeader>
@@ -1587,6 +1622,7 @@ export function AdminSubvendorPanel({
           <div className="space-y-3">{insideDetails}</div>
         </DialogContent>
       </Dialog>
+      )}
     </>
   )
 
@@ -2273,6 +2309,25 @@ function LeaserCustomerPicker({
   )
 }
 
+function ReadOnlyLeaserField({
+  label,
+  value,
+  className,
+  wide = false,
+}: {
+  label: string
+  value: string
+  className?: string
+  wide?: boolean
+}) {
+  return (
+    <div className={cn("min-w-0", wide && "col-span-2 md:col-span-1")}>
+      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className={cn("break-words text-sm tabular-nums", className)}>{value}</p>
+    </div>
+  )
+}
+
 function DealerLeaserManager({
   vendors,
   statsById,
@@ -2289,6 +2344,7 @@ function DealerLeaserManager({
   onSelectDealer,
   installationDoneOnly = false,
   paymentCompleteOnly = false,
+  readOnly = false,
 }: {
   vendors: AdminSubvendorRecord[]
   statsById: Record<string, VendorLeaserStats>
@@ -2305,6 +2361,7 @@ function DealerLeaserManager({
   onSelectDealer?: (dealerId: string) => void
   installationDoneOnly?: boolean
   paymentCompleteOnly?: boolean
+  readOnly?: boolean
 }) {
   const { toast } = useToast()
   const [manageVendorId, setManageVendorId] = useState<string | null>(null)
@@ -2493,7 +2550,7 @@ function DealerLeaserManager({
     if (rows.length === 0) {
       toast({
         title: "No transactions to download",
-        description: "Add at least one leaser payment first.",
+        description: readOnly ? "No leaser payments have been recorded yet." : "Add at least one leaser payment first.",
         variant: "destructive",
       })
       return
@@ -2616,7 +2673,13 @@ function DealerLeaserManager({
       }))
     setManageVendorId(vendorId)
     setManageTab("payments")
-    setDrafts(existing.length ? [...existing].reverse() : [emptyLeaserDraft(1, fallbackCustomerId)])
+    setDrafts(
+      existing.length
+        ? [...existing].reverse()
+        : readOnly
+          ? []
+          : [emptyLeaserDraft(1, fallbackCustomerId)],
+    )
     const existingBills = bills
       .filter((row) => row.vendorId === vendorId)
       .slice()
@@ -2632,7 +2695,9 @@ function DealerLeaserManager({
         billFileDataUrl: row.billFileDataUrl || "",
         editing: !(row.basicAmount > 0 || row.billFileName),
       }))
-    setBillDrafts(existingBills.length ? existingBills : [emptyBillDraft(fallbackCustomerId)])
+    setBillDrafts(
+      existingBills.length ? existingBills : readOnly ? [] : [emptyBillDraft(fallbackCustomerId)],
+    )
   }
 
   const closeManage = () => {
@@ -2690,7 +2755,7 @@ function DealerLeaserManager({
   }
 
   const saveManage = async () => {
-    if (!manageVendorId) return
+    if (!manageVendorId || readOnly) return
     const next = drafts
       .slice()
       .sort((a, b) => a.paymentNumber - b.paymentNumber)
@@ -2736,7 +2801,36 @@ function DealerLeaserManager({
     }
   }
 
-  const paymentRows = (
+  const readOnlyPaymentRows = drafts.length === 0 ? (
+    <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">
+      No leaser payments recorded yet.
+    </p>
+  ) : (
+    <div className="space-y-2">
+      {drafts.map((draft) => (
+        <div
+          key={draft.key}
+          className="grid grid-cols-2 items-start gap-2 rounded-lg border border-border/60 px-3 py-2.5 md:grid-cols-[auto_6.5rem_7rem_6.5rem_6.5rem_minmax(8rem,1fr)_minmax(10rem,1.3fr)]"
+        >
+          <p className="col-span-2 text-xs font-semibold text-muted-foreground whitespace-nowrap md:col-span-1 md:pt-4">
+            Payment {draft.paymentNumber}
+          </p>
+          <ReadOnlyLeaserField label="Date" value={draft.date || "—"} />
+          <ReadOnlyLeaserField
+            label="Amount"
+            value={formatLedgerInr(parseInrAmount(draft.amount))}
+            className="font-semibold"
+          />
+          <ReadOnlyLeaserField label="Payment mode" value={draft.paymentType || "—"} />
+          <ReadOnlyLeaserField label="Debit / Credit" value={draft.entryType || "—"} />
+          <ReadOnlyLeaserField label="Remark" value={draft.remark || "—"} wide />
+          <ReadOnlyLeaserField label="Customers" value={customerLabel(draft.customerIds) || "—"} wide />
+        </div>
+      ))}
+    </div>
+  )
+
+  const paymentRows = readOnly ? readOnlyPaymentRows : (
     <div className="space-y-2">
       {drafts.map((draft) => (
         <div
@@ -2886,7 +2980,7 @@ function DealerLeaserManager({
                     className="h-6 shrink-0 bg-orange-500 px-2 text-[10px] font-semibold text-white hover:bg-orange-600"
                     onClick={() => openManage(vendor.id)}
                   >
-                    Manage
+                    {readOnly ? "View" : "Manage"}
                   </Button>
                 </div>
                 <div className="mt-0.5 grid grid-cols-4 gap-0.5">
@@ -3146,7 +3240,7 @@ function DealerLeaserManager({
                       className="h-7 bg-orange-500 px-2.5 text-[11px] font-semibold text-white hover:bg-orange-600"
                       onClick={() => openManage(vendor.id)}
                     >
-                      Manage
+                      {readOnly ? "View" : "Manage"}
                     </Button>
                   </div>
                 </div>
@@ -3379,7 +3473,9 @@ function DealerLeaserManager({
               <div className="space-y-1">
                 <DialogTitle>{heading}</DialogTitle>
                 <DialogDescription>
-                  {isOutside
+                  {readOnly
+                    ? "View only. Debit reduces remaining; Credit adds."
+                    : isOutside
                     ? "Payments first, then bills. Save keeps both."
                     : "Add date, amount, payment mode, Debit/Credit, remark, and customers. Debit reduces remaining; Credit adds."}
                 </DialogDescription>
@@ -3413,15 +3509,17 @@ function DealerLeaserManager({
                     Add bill
                   </Button>
                 ) : null}
-                {!isOutside || manageTab === "payments" ? (
+                {!readOnly && (!isOutside || manageTab === "payments") ? (
                   <Button type="button" variant="outline" size="sm" className="h-9" onClick={addPayment}>
                     <Plus className="w-3.5 h-3.5 mr-1" />
                     Add payment
                   </Button>
                 ) : null}
-                <Button size="sm" className="h-9" onClick={() => void saveManage()} disabled={saving}>
-                  {saving ? "Saving..." : isOutside ? "Save" : "Save payments"}
-                </Button>
+                {readOnly ? null : (
+                  <Button size="sm" className="h-9" onClick={() => void saveManage()} disabled={saving}>
+                    {saving ? "Saving..." : isOutside ? "Save" : "Save payments"}
+                  </Button>
+                )}
               </div>
             </div>
           </DialogHeader>

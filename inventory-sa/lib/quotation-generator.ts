@@ -1,6 +1,5 @@
 // @ts-nocheck
-import jsPDF from 'jspdf'
-import autoTable from 'jspdf-autotable'
+import { loadPdfLibs } from '@/lib/load-pdf'
 import type { Sale, Product } from './api'
 
 // Extend Sale interface to include address objects
@@ -146,7 +145,7 @@ function getGSTStateCode(state: string): string {
   return stateCodeMap[state] || '08'
 }
 
-export function generateQuotationPDF(sale: SaleWithAddresses, products: Record<string, Product>): void {
+export async function generateQuotationPDF(sale: SaleWithAddresses, products: Record<string, Product>): Promise<void> {
   try {
     // Validate inputs
     if (!sale) {
@@ -156,6 +155,7 @@ export function generateQuotationPDF(sale: SaleWithAddresses, products: Record<s
       throw new Error("Sale must have at least one item")
     }
 
+    const { jsPDF, autoTable } = await loadPdfLibs()
     const doc = new jsPDF({
       orientation: 'portrait',
       unit: 'mm',

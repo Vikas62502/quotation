@@ -344,7 +344,7 @@ async function apiRequestOnce<T = any>(endpoint: string, options: RequestOptions
     })
     
     // Log request body for quotation creation (for debugging)
-    if (endpoint.includes('/quotations') && method === 'POST' && body) {
+    if (API_DEBUG && endpoint.includes('/quotations') && method === 'POST' && body) {
       apiTrace('[API] ===== QUOTATION CREATION REQUEST =====')
       apiTrace('[API] Quotation creation request body:', {
         hasSubtotal: 'subtotal' in body,
@@ -364,16 +364,18 @@ async function apiRequestOnce<T = any>(endpoint: string, options: RequestOptions
     
     config.body = JSON.stringify(body)
     apiTrace('[API] Body serialized to JSON, length:', config.body.length)
-    const previewBody =
-      body && typeof body === "object"
-        ? {
-            ...(body as Record<string, unknown>),
-            ...("password" in (body as Record<string, unknown>) ? { password: "[redacted]" } : {}),
-            ...("otp" in (body as Record<string, unknown>) ? { otp: "[redacted]" } : {}),
-          }
-        : body
-    const preview = JSON.stringify(previewBody)
-    apiTrace('[API] Serialized body preview:', preview.substring(0, 200) + (preview.length > 200 ? '...' : ''))
+    if (API_DEBUG) {
+      const previewBody =
+        body && typeof body === "object"
+          ? {
+              ...(body as Record<string, unknown>),
+              ...("password" in (body as Record<string, unknown>) ? { password: "[redacted]" } : {}),
+              ...("otp" in (body as Record<string, unknown>) ? { otp: "[redacted]" } : {}),
+            }
+          : body
+      const preview = JSON.stringify(previewBody)
+      apiTrace('[API] Serialized body preview:', preview.substring(0, 200) + (preview.length > 200 ? '...' : ''))
+    }
   } else {
     apiTrace('[API] No request body (GET request or body not provided)')
   }
@@ -389,12 +391,14 @@ async function apiRequestOnce<T = any>(endpoint: string, options: RequestOptions
   try {
     apiTrace('[API] Sending fetch request...')
     const response = await fetch(url, config)
-    apiTrace('[API] Response received:', {
-      status: response.status,
-      statusText: response.statusText,
-      ok: response.ok,
-      headers: Object.fromEntries(response.headers.entries())
-    })
+    if (API_DEBUG) {
+      apiTrace('[API] Response received:', {
+        status: response.status,
+        statusText: response.statusText,
+        ok: response.ok,
+        headers: Object.fromEntries(response.headers.entries())
+      })
+    }
 
     // Handle non-JSON responses
     const contentType = response.headers.get("content-type")

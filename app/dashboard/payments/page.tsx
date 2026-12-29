@@ -27,12 +27,12 @@ import { api, apiErrorToUserMessage } from "@/lib/api"
 import { useToast } from "@/hooks/use-toast"
 import {
   formatInstallmentHoverLine,
-  summarizeQuotationPayment,
+  summarizeQuotationPaymentLikeAccounts,
   statusAccentTextClass,
   statusBadgeClass,
   statusLabel,
   statusRowClass,
-  type DealerPaymentRow,
+  type DealerAccountsPaymentRow,
   type DealerPaymentStatus,
 } from "@/lib/dealer-payment-summary"
 import { flattenWrappedQuotationRow } from "@/lib/operational-install-queue"
@@ -157,10 +157,10 @@ export default function DealerPaymentsPage() {
     void loadQuotations()
   }, [authReady, isAuthenticated, loadQuotations])
 
-  const rows: DealerPaymentRow[] = useMemo(
+  const rows: DealerAccountsPaymentRow[] = useMemo(
     () =>
       quotations
-        .map(summarizeQuotationPayment)
+        .map(summarizeQuotationPaymentLikeAccounts)
         // Show every approved file for this agent (including settled / completed).
         .sort((a, b) => {
           const aTime = new Date(a.approvedAt || a.createdAt).getTime()
@@ -212,6 +212,9 @@ export default function DealerPaymentsPage() {
       "Payment Type",
       "Payment Status",
       "Date",
+      "Original Amount",
+      "Settlement (d)",
+      "Bank Fees",
       "Amount",
       "Paid Amount",
       "Remaining Amount",
@@ -231,6 +234,9 @@ export default function DealerPaymentsPage() {
       row.paymentTypeLabel,
       statusLabel(row.paymentStatus),
       formatDate(row.approvedAt || row.createdAt),
+      row.originalSubtotal,
+      row.settlementAmount,
+      row.bankFees,
       row.subtotal,
       row.paidAmount,
       row.remainingAmount,
@@ -272,7 +278,7 @@ export default function DealerPaymentsPage() {
           tone="amber"
           icon={Wallet}
           title="Payments"
-          description="Approved quotations only — paid amounts, remaining balance, and Cash + loan split. Settled files stay in Accounts Completed."
+          description="Approved quotations only — paid amounts, remaining balance, settlement, bank fees, and Cash + loan split as recorded in Accounts."
         />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
@@ -397,7 +403,31 @@ export default function DealerPaymentsPage() {
                     </div>
                     <div className="min-w-0">
                       <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Amount</p>
-                      <p className="text-sm font-semibold tabular-nums">{formatInr(row.subtotal)}</p>
+                      {row.settled || row.discountAmount > 0 || row.bankFees > 0 ? (
+                        <>
+                          <p className="text-xs line-through text-muted-foreground tabular-nums">
+                            {formatInr(row.originalSubtotal)}
+                          </p>
+                          <p className="text-sm font-semibold tabular-nums text-emerald-800">
+                            {formatInr(row.subtotal)}
+                          </p>
+                          {row.settled || row.settlementAmount > 0 ? (
+                            <p
+                              className="text-[10px] text-amber-700 mt-0.5 tabular-nums"
+                              title={row.settlementRemarks || "Final settlement"}
+                            >
+                              − {formatInr(row.settlementAmount)} d
+                            </p>
+                          ) : null}
+                          {row.bankFees > 0 ? (
+                            <p className="text-[10px] text-sky-700 mt-0.5 tabular-nums">
+                              − {formatInr(row.bankFees)} bank fees
+                            </p>
+                          ) : null}
+                        </>
+                      ) : (
+                        <p className="text-sm font-semibold tabular-nums">{formatInr(row.originalSubtotal)}</p>
+                      )}
                     </div>
                     <div className="min-w-0">
                       <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Paid</p>
@@ -426,6 +456,11 @@ export default function DealerPaymentsPage() {
                                 <p>Loan paid: {formatInr(row.loanPaid)}</p>
                                 <p>Cash paid: {formatInr(row.cashPaid)}</p>
                               </div>
+                            ) : null}
+                            {row.bankFees > 0 ? (
+                              <p className="border-t border-border/40 pt-1.5 mt-1 text-muted-foreground">
+                                Bank fees: {formatInr(row.bankFees)} (not paid)
+                              </p>
                             ) : null}
                           </div>
                         </TooltipContent>
@@ -470,6 +505,17 @@ export default function DealerPaymentsPage() {
                             ) : (
                               <p>Remaining: {formatInr(row.remainingAmount)}</p>
                             )}
+                            {row.settled ? (
+                              <p className="text-muted-foreground">
+                                Settled: {formatInr(row.settlementAmount)}
+                                {row.settlementRemarks ? ` · ${row.settlementRemarks}` : ""}
+                              </p>
+                            ) : null}
+                            {row.bankFees > 0 ? (
+                              <p className="text-muted-foreground">
+                                Bank fees taken from loan / bank remaining: {formatInr(row.bankFees)}
+                              </p>
+                            ) : null}
                           </div>
                         </TooltipContent>
                       </Tooltip>
@@ -486,14 +532,25 @@ export default function DealerPaymentsPage() {
                         <p className="text-[10px] text-muted-foreground mt-0.5 leading-snug">
                           L {formatInr(row.loanAmountWithExpenses)} · C {formatInr(row.cashAmount)}
                         </p>
-                      ) : row.paymentType === "loan" && row.loanAmountWithExpenses > 0 ? (
+                      ) : row.paymentType === "loan" ? (
                         <p className="text-[10px] text-muted-foreground mt-0.5">
                           Loan {formatInr(row.loanAmountWithExpenses)}
                         </p>
                       ) : null}
-                      <Badge variant="outline" className={cn("mt-1 text-[10px]", statusBadgeClass(row.paymentStatus))}>
-                        {statusLabel(row.paymentStatus)}
-                      </Badge>
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        <Badge variant="outline" className={cn("text-[10px]", statusBadgeClass(row.paymentStatus))}>
+                          {statusLabel(row.paymentStatus)}
+                        </Badge>
+                        {row.settled ? (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] border-amber-200 bg-amber-50 text-amber-800"
+                            title={row.settlementRemarks || "Final settlement"}
+                          >
+                            Settled
+                          </Badge>
+                        ) : null}
+                      </div>
                     </div>
                     <div className="min-w-0">
                       <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Date</p>

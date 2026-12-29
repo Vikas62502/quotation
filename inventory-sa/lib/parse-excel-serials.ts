@@ -3,14 +3,12 @@
  * Extract serial numbers from Excel (.xlsx, .xls) or CSV file.
  * Uses first column of first sheet. Skips empty cells and trims whitespace.
  */
-import * as XLSX from "xlsx"
-
 export async function extractSerialNumbersFromFile(file: File): Promise<string[]> {
-  const buffer = await file.arrayBuffer()
-  return parseExcelOrCsv(buffer, file.name)
+  const [buffer, XLSX] = await Promise.all([file.arrayBuffer(), import("xlsx")])
+  return parseExcelOrCsv(XLSX, buffer, file.name)
 }
 
-function parseExcelOrCsv(buffer: ArrayBuffer, _fileName: string): string[] {
+function parseExcelOrCsv(XLSX, buffer: ArrayBuffer, _fileName: string): string[] {
   const workbook = XLSX.read(buffer, { type: "array", raw: true })
   const firstSheetName = workbook.SheetNames[0]
   if (!firstSheetName) return []

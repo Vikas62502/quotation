@@ -12,6 +12,8 @@ const nextConfig = {
     unoptimized: true,
   },
 
+  poweredByHeader: false,
+
   // Smaller client bundles for icon and chart imports.
   experimental: {
     optimizePackageImports: ["lucide-react", "recharts", "date-fns"],

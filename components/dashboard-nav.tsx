@@ -25,8 +25,8 @@ import { SolarLogo } from "@/components/solar-logo"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { DealerFollowUpReminders } from "@/components/dealer-follow-up-reminders"
 import { VisitAssignmentAlerts } from "@/components/visit-assignment-alerts"
-import { PricingSheetViewDialog } from "@/components/pricing-sheet-view-dialog"
-import { PRICING_PDF_SCOPE_OPTIONS, type PricingPdfScope } from "@/lib/download-dcr-pricing-pdf"
+import dynamic from "next/dynamic"
+import { PRICING_PDF_SCOPE_OPTIONS, type PricingPdfScope } from "@/lib/pricing-pdf-scope"
 import { usePricingTables } from "@/lib/use-pricing-tables"
 import {
   Menu,
@@ -60,6 +60,11 @@ import { cn } from "@/lib/utils"
 import { isDealerNavActive } from "@/lib/dealer-portal-ui"
 import { useDealerOfficePerson } from "@/lib/dealer-office-other-expenses"
 import * as TooltipPrimitive from "@radix-ui/react-tooltip"
+
+const PricingSheetViewDialog = dynamic(
+  () => import("@/components/pricing-sheet-view-dialog").then((m) => m.PricingSheetViewDialog),
+  { ssr: false },
+)
 
 const appPath = (pathname: string) => pathname.replace(/\/+$/, "") || "/"
 

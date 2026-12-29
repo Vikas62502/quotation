@@ -1,5 +1,4 @@
-import jsPDF from "jspdf"
-import autoTable from "jspdf-autotable"
+import { loadPdfLibs } from "@/lib/load-pdf"
 import { savePdfForDevice } from "@/lib/mobile-pdf"
 import {
   formatStatementAmount,
@@ -14,6 +13,7 @@ export async function downloadDealerDueStatementPdf(
   const snapshot = statement.snapshot
   if (!snapshot) throw new Error("Unlock the statement before downloading the PDF")
 
+  const { jsPDF, autoTable } = await loadPdfLibs()
   const doc = new jsPDF({
     orientation: "landscape",
     unit: "mm",
