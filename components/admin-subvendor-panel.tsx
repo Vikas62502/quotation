@@ -67,6 +67,7 @@ import {
   parseInrAmount,
   parseProfitPerKw,
   parseProfitRatio,
+  formatProfitPerKwLabel,
   profitFromRoundedKw,
   resolveProfitMode,
   vendorProfitShare,
@@ -414,11 +415,10 @@ function officeInsideProfitShare(
   amounts: SubvendorLedgerAmounts,
   vendor: Pick<AdminSubvendorRecord, "profitMode" | "profitPerKw" | "profitRatio">,
 ) {
+  // kW profit depends only on system size, so every file counts even before PI is entered.
+  if (vendor.profitMode !== "percent") return profitFromRoundedKw(systemKw, vendor.profitPerKw)
   if ((amounts.pi ?? 0) <= 0) return 0
-  if (vendor.profitMode === "percent") {
-    return vendorProfitShare(officeInsideProfitFromAmounts(subtotal, amounts), vendor.profitRatio)
-  }
-  return profitFromRoundedKw(systemKw, vendor.profitPerKw)
+  return vendorProfitShare(officeInsideProfitFromAmounts(subtotal, amounts), vendor.profitRatio)
 }
 
 function ledgerStatus(row: Pick<InsideLedgerRow, "receivedAmount" | "remaining">) {
@@ -1836,7 +1836,7 @@ export function AdminSubvendorPanel({
                       onChange={(e) => setForm((p) => ({ ...p, profitPerKw: e.target.value }))}
                     />
                     <p className="text-[11px] text-muted-foreground mt-1">
-                      Profit = rounded kW × this rate. 4.4 kW → 4, 4.6 kW → 5. ₹0 until PI is entered.
+                      Profit = rounded kW × this rate for every file. 4.4 kW → 4, 4.6 kW → 5.
                     </p>
                   </div>
                 ) : (
@@ -2330,12 +2330,17 @@ function DealerLeaserManager({
   })
   const manageVendor = vendors.find((row) => row.id === manageVendorId) ?? null
   const profitFilesVendor = vendors.find((row) => row.id === profitFilesVendorId) ?? null
+  const profitFilesByKw = Boolean(profitFilesVendor && profitFilesVendor.profitMode !== "percent")
   const profitFiles = useMemo(() => {
     if (!profitFilesVendorId) return []
-    return filesWithPi(filesByVendorId[profitFilesVendorId] || []).sort((a, b) =>
-      a.customerName.localeCompare(b.customerName, "en-IN"),
-    )
-  }, [filesByVendorId, profitFilesVendorId])
+    const files = filesByVendorId[profitFilesVendorId] || []
+    const counted = profitFilesByKw
+      ? files.filter(
+          (row) => (!installationDoneOnly || row.installationDone) && (!paymentCompleteOnly || row.paymentComplete),
+        )
+      : filesWithPi(files)
+    return counted.sort((a, b) => a.customerName.localeCompare(b.customerName, "en-IN"))
+  }, [filesByVendorId, installationDoneOnly, paymentCompleteOnly, profitFilesByKw, profitFilesVendorId])
   const profitFilesSubtotal = profitFiles.reduce((sum, row) => sum + row.subtotal, 0)
   const profitFilesKw = profitFiles.reduce((sum, row) => sum + row.systemKw, 0)
   const profitFilesProfit = profitFiles.reduce((sum, row) => sum + row.profitVendor, 0)
@@ -2367,15 +2372,16 @@ function DealerLeaserManager({
     if (profitFiles.length === 0) {
       toast({
         title: "No files to download",
-        description: "This dealer has no files with PI yet.",
+        description: profitFilesByKw ? "This dealer has no files yet." : "This dealer has no files with PI yet.",
         variant: "destructive",
       })
       return
     }
     const XLSX = await import("xlsx")
     const stamp = new Date().toISOString().slice(0, 10)
+    const sheetTitle = profitFilesByKw ? "kW profit files" : "Files with PI"
     const table: Array<Array<string | number>> = [
-      ["Files with PI"],
+      [sheetTitle],
       ["Dealer", profitFilesVendor.name],
       ["Mobile", profitFilesVendor.mobile || profitFilesVendor.contactName || ""],
       [],
@@ -2413,10 +2419,10 @@ function DealerLeaserManager({
     ]
     const workbook = XLSX.utils.book_new()
     const sheet = XLSX.utils.aoa_to_sheet(table)
-    XLSX.utils.book_append_sheet(workbook, sheet, "Files with PI")
+    XLSX.utils.book_append_sheet(workbook, sheet, sheetTitle)
     XLSX.writeFile(
       workbook,
-      `files-with-pi-${slugForFilename(profitFilesVendor.name)}-${stamp}.xlsx`,
+      `${profitFilesByKw ? "kw-profit-files" : "files-with-pi"}-${slugForFilename(profitFilesVendor.name)}-${stamp}.xlsx`,
       { compression: true },
     )
   }
@@ -3023,7 +3029,7 @@ function DealerLeaserManager({
                         <span className={showingProfitFiles ? "text-violet-600" : undefined}>
                           {formatLedgerSystemSize(fileKw)}
                         </span>
-                        {showingProfitFiles ? " · PI" : ""}
+                        {showingProfitFiles && !profitFilesByKw ? " · PI" : ""}
                       </>
                     }
                   />
@@ -3032,7 +3038,7 @@ function DealerLeaserManager({
                     label="Subtotal"
                     value={formatLedgerInr(fileSubtotal)}
                     valueClassName={showingProfitFiles ? "text-violet-700" : undefined}
-                    hint={showingProfitFiles ? "PI files only" : undefined}
+                    hint={showingProfitFiles && !profitFilesByKw ? "PI files only" : undefined}
                   />
                   {isOutside ? (
                     <>
@@ -3064,7 +3070,7 @@ function DealerLeaserManager({
                         label="Paid"
                         value={formatLedgerInr(filePaid)}
                         valueClassName={showingProfitFiles ? "text-violet-700" : undefined}
-                        hint={showingProfitFiles ? "PI files only" : undefined}
+                        hint={showingProfitFiles && !profitFilesByKw ? "PI files only" : undefined}
                       />
                       <LeaserMetric
                         hideLabel
@@ -3080,7 +3086,7 @@ function DealerLeaserManager({
                         label="Proposal"
                         value={formatLedgerInr(fileProposal)}
                         valueClassName={showingProfitFiles ? "text-violet-700" : undefined}
-                        hint={showingProfitFiles ? "PI files only" : undefined}
+                        hint={showingProfitFiles && !profitFilesByKw ? "PI files only" : undefined}
                       />
                       <LeaserMetric
                         hideLabel
@@ -3103,7 +3109,7 @@ function DealerLeaserManager({
                       label="Profit vendor"
                       value={formatLedgerInr(stats.profitVendor)}
                       valueClassName="text-emerald-800 dark:text-emerald-300"
-                      hint={`${formatDealerOfficeProfitHint(vendor.profitMode, vendor.profitPerKw, vendor.profitRatio)} · PI files`}
+                      hint={`${formatDealerOfficeProfitHint(vendor.profitMode, vendor.profitPerKw, vendor.profitRatio)}${vendor.profitMode === "percent" ? " · PI files" : ""}`}
                       asButton
                       onClick={() =>
                         setProfitFilesVendorId((current) => (current === vendor.id ? null : vendor.id))
@@ -3248,11 +3254,13 @@ function DealerLeaserManager({
           <DialogHeader>
             <div className="flex flex-col gap-3 pr-8 sm:flex-row sm:items-start sm:justify-between">
               <div className="space-y-1">
-                <DialogTitle>Files with PI</DialogTitle>
+                <DialogTitle>{profitFilesByKw ? "kW profit files" : "Files with PI"}</DialogTitle>
                 <DialogDescription>
-                  {profitFilesVendor
-                    ? `${profitFilesVendor.name} — only files where PI is not ₹0.`
-                    : "Only files where PI is not ₹0."}
+                  {profitFilesByKw && profitFilesVendor
+                    ? `${profitFilesVendor.name} — rounded kW × ${formatProfitPerKwLabel(profitFilesVendor.profitPerKw)} for each file.`
+                    : profitFilesVendor
+                      ? `${profitFilesVendor.name} — only files where PI is not ₹0.`
+                      : "Only files where PI is not ₹0."}
                 </DialogDescription>
               </div>
               <Button
@@ -3303,7 +3311,9 @@ function DealerLeaserManager({
           </div>
           {profitFiles.length === 0 ? (
             <p className="rounded-lg border border-dashed border-violet-200 bg-violet-50/40 px-3 py-6 text-center text-sm text-muted-foreground">
-              No files with PI for this dealer. Profit vendor stays ₹0 until Accounts enters PI.
+              {profitFilesByKw
+                ? "No files for this dealer."
+                : "No files with PI for this dealer. Profit vendor stays ₹0 until Accounts enters PI."}
             </p>
           ) : (
             <div className="space-y-1.5 max-h-[min(55vh,28rem)] overflow-auto pr-1">
@@ -3321,7 +3331,13 @@ function DealerLeaserManager({
                       </p>
                     </div>
                     <p className="text-[10px] tabular-nums text-violet-700">
-                      PI {formatLedgerInr(row.pi)} · profit {formatLedgerInr(row.profitVendor)}
+                      {profitFilesByKw ? (
+                        <>Profit {formatLedgerInr(row.profitVendor)}</>
+                      ) : (
+                        <>
+                          PI {formatLedgerInr(row.pi)} · profit {formatLedgerInr(row.profitVendor)}
+                        </>
+                      )}
                     </p>
                   </div>
                   <div className="grid grid-cols-3 gap-2">
@@ -4335,7 +4351,7 @@ function InsideVendorLedger({
                         <p className="text-[11px] text-muted-foreground mt-0.5">
                           {manageVendor?.profitMode === "percent"
                             ? `${formatProfitRatioLabel(manageVendor.profitRatio)} of (subtotal − cost of site) · 0 if PI is 0`
-                            : "Rounded kW × profit rate · 0 if PI is 0"}
+                            : "Rounded kW × profit rate"}
                         </p>
                       </div>
                     </>

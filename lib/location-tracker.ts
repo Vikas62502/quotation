@@ -135,7 +135,9 @@ export function startLocationTracking(onPermissionLost?: () => void): () => void
     }
     const moved = last ? distanceM(last, point) : Infinity
     const gap = last ? Date.parse(point.recordedAt) - Date.parse(last.recordedAt) : Infinity
-    if (moved < MIN_MOVE_M && gap < MAX_GAP_MS) return
+    // A step smaller than the GPS error circle is jitter while standing still, not movement.
+    const noise = Math.max(MIN_MOVE_M, point.accuracy ?? 0, last?.accuracy ?? 0)
+    if (moved < noise && gap < MAX_GAP_MS) return
     last = point
     writeQueue([...readQueue(), point])
     // First fix goes out right away; in the APK every point is sent at once because background timers are throttled.

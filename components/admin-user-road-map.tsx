@@ -8,6 +8,7 @@ import { api, apiErrorToUserMessage } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { cleanTrack, snapToRoads, trackDistanceKm, type TrackPoint } from "@/lib/road-path"
 
 type RoadMapUser = Awaited<ReturnType<typeof api.location.adminDay>>["users"][number]
 
@@ -41,12 +42,41 @@ export function AdminUserRoadMap({ enabled }: { enabled: boolean }) {
   const layerRef = useRef<Leaflet.LayerGroup | null>(null)
   const leafletRef = useRef<typeof Leaflet | null>(null)
   const [mapReady, setMapReady] = useState(false)
+  /** Re-zoom only when the selection changes, not on every 1-minute refresh. */
+  const fitKeyRef = useRef("")
 
   const colorFor = useMemo(() => {
     const map = new Map<string, string>()
     users.forEach((u, i) => map.set(u.userId, COLORS[i % COLORS.length]))
     return map
   }, [users])
+
+  /** GPS jitter / bad fixes removed — used for the route line and km. */
+  const tracks = useMemo(() => {
+    const map = new Map<string, TrackPoint[]>()
+    for (const u of users) map.set(u.userId, cleanTrack(u.points))
+    return map
+  }, [users])
+
+  const [roadPaths, setRoadPaths] = useState<Map<string, [number, number][]>>(new Map())
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      // Sequential: the public OSRM server allows ~1 request per second.
+      for (const u of users) {
+        const track = tracks.get(u.userId) || []
+        if (track.length < 2) continue
+        const key = `${u.userId}:${date}:${track.length}:${track[track.length - 1]?.at}`
+        const path = await snapToRoads(key, track)
+        if (cancelled) return
+        setRoadPaths((prev) => new Map(prev).set(u.userId, path))
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [users, tracks, date])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -105,24 +135,39 @@ export function AdminUserRoadMap({ enabled }: { enabled: boolean }) {
     layer.clearLayers()
     const bounds: Leaflet.LatLngExpression[] = []
     for (const user of users) {
-      if (hidden.has(user.userId) || user.points.length === 0) continue
+      const track = tracks.get(user.userId) || []
+      if (hidden.has(user.userId) || track.length === 0) continue
       if (focused && focused !== user.userId) continue
       const color = colorFor.get(user.userId) || COLORS[0]
-      const latlngs = user.points.map((p) => [p.lat, p.lng] as [number, number])
+      const latlngs = roadPaths.get(user.userId) || track.map((p) => [p.lat, p.lng] as [number, number])
       bounds.push(...latlngs)
-      L.polyline(latlngs, { color, weight: 4, opacity: 0.85 }).addTo(layer)
-      const first = user.points[0]
-      const last = user.points[user.points.length - 1]
+      if (latlngs.length >= 2) {
+        // White casing under the coloured line keeps the route readable over busy streets.
+        L.polyline(latlngs, { color: "#ffffff", weight: 8, opacity: 0.9, lineJoin: "round", lineCap: "round" }).addTo(layer)
+        L.polyline(latlngs, { color, weight: 5, opacity: 0.95, lineJoin: "round", lineCap: "round" }).addTo(layer)
+      }
+      // Small dots at each kept GPS fix with its time.
+      for (const p of track.slice(1, -1)) {
+        L.circleMarker([p.lat, p.lng], { radius: 3, color, weight: 1, fillColor: "#ffffff", fillOpacity: 1 })
+          .bindTooltip(`${escapeHtml(user.name)} · ${timeIst(p.at)}`)
+          .addTo(layer)
+      }
+      const first = track[0]
+      const last = track[track.length - 1]
       L.circleMarker([first.lat, first.lng], { radius: 6, color: "#fff", weight: 2, fillColor: "#16a34a", fillOpacity: 1 })
         .bindTooltip(`${escapeHtml(user.name)} · start ${timeIst(first.at)}`)
         .addTo(layer)
       L.circleMarker([last.lat, last.lng], { radius: 9, color: "#fff", weight: 3, fillColor: color, fillOpacity: 1 })
-        .bindTooltip(`${escapeHtml(user.name)} · last ${timeIst(last.at)}`, { permanent: users.length <= 15, direction: "top" })
+        .bindTooltip(`${escapeHtml(user.name)} · last ${timeIst(user.lastAt)}`, { permanent: users.length <= 15, direction: "top" })
         .addTo(layer)
     }
-    if (bounds.length > 0) map.fitBounds(L.latLngBounds(bounds), { padding: [30, 30], maxZoom: 16 })
+    const fitKey = `${date}|${focused || ""}|${users.filter((u) => !hidden.has(u.userId)).map((u) => u.userId).join(",")}|${roadPaths.size}`
+    if (bounds.length > 0 && fitKeyRef.current !== fitKey) {
+      fitKeyRef.current = fitKey
+      map.fitBounds(L.latLngBounds(bounds), { padding: [30, 30], maxZoom: 17 })
+    }
     window.setTimeout(() => map.invalidateSize(), 50)
-  }, [mapReady, users, hidden, focused, colorFor])
+  }, [mapReady, users, hidden, focused, colorFor, tracks, roadPaths, date])
 
   if (!enabled) return null
 
@@ -150,6 +195,7 @@ export function AdminUserRoadMap({ enabled }: { enabled: boolean }) {
               max={istToday()}
               onChange={(e) => {
                 setFocused(null)
+                setRoadPaths(new Map())
                 setDate(e.target.value || istToday())
               }}
               className="h-8 w-[150px] text-xs"
@@ -222,7 +268,8 @@ export function AdminUserRoadMap({ enabled }: { enabled: boolean }) {
                   <span className="shrink-0 text-[10px] uppercase text-slate-400">{user.sources.join("+")}</span>
                 </div>
                 <p className="mt-1 pl-6 text-[11px] text-slate-500">
-                  {user.role || "user"} · {user.distanceKm} km · {timeIst(user.firstAt)}–{timeIst(user.lastAt)} · {user.pointCount} pts
+                  {user.role || "user"} · {trackDistanceKm(tracks.get(user.userId) || [])} km · {timeIst(user.firstAt)}–
+                  {timeIst(user.lastAt)} · {user.pointCount} pts
                 </p>
               </div>
             )

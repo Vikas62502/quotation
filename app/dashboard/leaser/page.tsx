@@ -17,6 +17,7 @@ import {
   pickLeaserPaymentList,
   profitFromRoundedKw,
   resolveLedgerFileCharges,
+  resolveProfitMode,
   vendorProfitShare,
   leaserPaymentSignedAmount,
   type SubvendorLeaserPayment,
@@ -67,15 +68,15 @@ function fileProfit(
   file: LeaserFile,
   vendor: { profitMode?: string; profitPerKw?: number; profitRatio?: number; fileCostPerKw?: number },
 ): number {
-  if (file.pi <= 0) return Math.max(0, Math.round(file.otherExpense || 0))
+  const otherExpense = Math.max(0, Math.round(file.otherExpense || 0))
+  const mode = resolveProfitMode(vendor.profitMode, vendor.profitPerKw, vendor.profitRatio)
+  // kW profit depends only on system size, so every file counts even before PI is entered.
+  if (mode === "kw") return profitFromRoundedKw(file.systemKw, vendor.profitPerKw || 0) + otherExpense
+  if (file.pi <= 0) return otherExpense
   const cost = fileCost(file, vendor.fileCostPerKw || 0)
   const payable = Math.max(0, file.subtotal - file.discountAmount - file.bankFees)
   const complete = Math.round(payable - cost)
-  const share =
-    vendor.profitMode === "percent"
-      ? vendorProfitShare(complete, vendor.profitRatio || 0)
-      : profitFromRoundedKw(file.systemKw, vendor.profitPerKw || 0)
-  return share + Math.max(0, Math.round(file.otherExpense || 0))
+  return vendorProfitShare(complete, vendor.profitRatio || 0) + otherExpense
 }
 
 function loanWithExpenses(file: LeaserFile): number {
@@ -137,7 +138,7 @@ export default function DealerLeaserPage() {
 
   const totals = useMemo(() => {
     const profile = {
-      profitMode: String(vendor?.profitMode || "kw"),
+      profitMode: String(vendor?.profitMode || ""),
       profitPerKw: Number(vendor?.profitPerKw) || 0,
       profitRatio: Number(vendor?.profitRatio) || 0,
       fileCostPerKw: Number(vendor?.fileCostPerKw) || 0,
@@ -250,7 +251,7 @@ export default function DealerLeaserPage() {
                           <td className="py-2 pr-3 tabular-nums">
                             {inr(
                               fileProfit(file, {
-                                profitMode: String(vendor?.profitMode || "kw"),
+                                profitMode: String(vendor?.profitMode || ""),
                                 profitPerKw: Number(vendor?.profitPerKw) || 0,
                                 profitRatio: Number(vendor?.profitRatio) || 0,
                                 fileCostPerKw: Number(vendor?.fileCostPerKw) || 0,
