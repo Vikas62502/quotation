@@ -1792,6 +1792,10 @@ export const api = {
      * Approved quotations for Accounts dashboard when scope is Everyone.
      * Tries account-management + admin routes before dealer-scoped /quotations.
      */
+    getAccountsDealerOfficeLeaser: async () => {
+      return apiRequest("/account-management/dealer-office-leaser", { suppressErrorLog: true })
+    },
+
     getApprovedForAccounts: async (params?: {
       page?: number
       limit?: number

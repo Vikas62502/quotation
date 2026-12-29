@@ -68,6 +68,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import type { Quotation } from "@/lib/quotation-context"
 import { QuotationDetailsDialog } from "@/components/quotation-details-dialog"
 import { AdminSubvendorPanel } from "@/components/admin-subvendor-panel"
+import { useAccountsDealerOfficeScope } from "@/lib/accounts-dealer-office-scope"
 import {
   customerFromOfficeOutsideRecord,
   fetchOfficeOutsideSentRecordsFromApi,
@@ -2468,7 +2469,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
   const [expenseRejectRemarks, setExpenseRejectRemarks] = useState("")
   const [installmentDialogOpen, setInstallmentDialogOpen] = useState(false)
   const [activePaymentId, setActivePaymentId] = useState<string | null>(null)
-  const [officeInsideVendors, setOfficeInsideVendors] = useState<AdminSubvendorRecord[]>(() =>
+  const [allOfficeInsideVendors, setOfficeInsideVendors] = useState<AdminSubvendorRecord[]>(() =>
     readAdminSubvendors().filter((row) => row.kind === "office_inside"),
   )
   const [officeOutsideVendors, setOfficeOutsideVendors] = useState<AdminSubvendorRecord[]>(() =>
@@ -2647,6 +2648,12 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
   const [subsidyDraftDetails, setSubsidyDraftDetails] = useState("")
   const [subsidyDraftAmount, setSubsidyDraftAmount] = useState("")
   const useApi = process.env.NEXT_PUBLIC_USE_API !== "false"
+  const { scope: dealerOfficeScope, reload: reloadDealerOfficeScope } = useAccountsDealerOfficeScope(
+    useApi && isAuthenticated && !isAccountsAdminViewer,
+    sessionUserId ? String(sessionUserId) : null,
+  )
+  const scopedDealerOffice = dealerOfficeScope.status === "scoped" ? dealerOfficeScope.data : null
+  const officeInsideVendors = scopedDealerOffice ? scopedDealerOffice.vendors : allOfficeInsideVendors
   const accountDisplayName = accountManager
     ? formatPersonName(accountManager.firstName, accountManager.lastName, "") ||
       accountManager.username ||
@@ -3518,6 +3525,11 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
       cancelled = true
     }
   }, [useApi, activeTab])
+
+  useEffect(() => {
+    if (!scopedDealerOffice) return
+    setSubvendorLedgerMap((prev) => ({ ...prev, ...scopedDealerOffice.ledger }))
+  }, [scopedDealerOffice])
 
   const officeInsideDealerIds = useMemo(
     () => new Set(officeInsideVendors.map((row) => row.dealerId).filter(Boolean)),
@@ -6922,13 +6934,43 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
           <TabsContent value="subvendors" className="mt-0 space-y-3">
             <Card className="border-border/50 shadow-sm py-0">
               <CardContent className="p-1.5 sm:p-4">
-                <AdminSubvendorPanel
-                  lockKind="office_inside"
-                  embedded
-                  dealers={subvendorDealers}
-                  quotations={quotations}
-                  onRefreshQuotations={() => loadApprovedQuotations({ force: true, quiet: true })}
-                />
+                {dealerOfficeScope.status === "loading" ? (
+                  <div className="flex justify-center py-10 text-muted-foreground">
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                  </div>
+                ) : dealerOfficeScope.status === "error" &&
+                  !shouldLoadAllAccountsQuotations(modulePermissions, accountsPermissionCtx) ? (
+                  <div className="space-y-2 py-8 text-center text-sm text-muted-foreground">
+                    <p>{dealerOfficeScope.message}</p>
+                    <Button type="button" variant="outline" size="sm" onClick={() => void reloadDealerOfficeScope()}>
+                      Retry
+                    </Button>
+                  </div>
+                ) : scopedDealerOffice ? (
+                  <AdminSubvendorPanel
+                    key="dealer-office-scoped"
+                    lockKind="office_inside"
+                    embedded
+                    dealers={subvendorDealers}
+                    quotations={quotations}
+                    readOnlyData={scopedDealerOffice}
+                    onRefreshQuotations={async () => {
+                      await Promise.all([
+                        reloadDealerOfficeScope(),
+                        loadApprovedQuotations({ force: true, quiet: true }),
+                      ])
+                    }}
+                  />
+                ) : (
+                  <AdminSubvendorPanel
+                    key="dealer-office-all"
+                    lockKind="office_inside"
+                    embedded
+                    dealers={subvendorDealers}
+                    quotations={quotations}
+                    onRefreshQuotations={() => loadApprovedQuotations({ force: true, quiet: true })}
+                  />
+                )}
                 </CardContent>
               </Card>
           </TabsContent>
