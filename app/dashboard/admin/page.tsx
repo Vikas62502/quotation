@@ -4154,7 +4154,7 @@ function AdminPanelPage() {
         // Limited / reports-only sessions cannot call admin user-directory APIs.
         const lightDealersPromise =
           mode === "light" && isFullAdmin
-            ? api.admin.dealers.getAll({ page: 1, limit: 200, includeInactive: true })
+            ? api.admin.dealers.getAll({ page: 1, limit: 1000, includeInactive: true })
             : null
         lightDealersPromise?.catch(() => undefined)
         const pricingPromise = api.quotations.getPricingTables().then(
@@ -4239,7 +4239,7 @@ function AdminPanelPage() {
               const firstDealersResponse: any = await (lightDealersPromise ??
                 api.admin.dealers.getAll({
                   page: 1,
-                  limit: 200,
+                  limit: 1000,
                   includeInactive: true,
                 }))
               const dealerRows = firstDealersResponse?.dealers || []
@@ -4308,48 +4308,18 @@ function AdminPanelPage() {
 
         const loadInstallerQueues = async () => {
           try {
-            const statuses = [
-              "pending_installer",
-              "approved",
-              "installer_in_progress",
-              "installer_approved",
-              "pending_baldev",
-            ] as const
-            const results = await Promise.all(
-              statuses.map(async (status) => {
-                try {
-                  return extractQuotationListFromApiResponse(
-                    await api.installer.getQueue({ status, page: 1, limit: 1000 }),
-                  )
-                } catch {
-                  return [] as unknown[]
-                }
-              }),
+            const queueRows = extractQuotationListFromApiResponse(
+              await api.installer.getQueue({ page: 1, limit: 1000 }),
             )
-            const pending = results[0] || []
-            const approvedQ = results[1] || []
-            results.forEach((rows) => ingestInstallerQueueRows(rows))
-            ;[...pending, ...approvedQ, ...results.slice(2).flat()].forEach((row: unknown) => {
+            ingestInstallerQueueRows(queueRows)
+            queueRows.forEach((row: unknown) => {
               const flat = flattenWrappedQuotationRow(row)
               const id = String(flat.id || "").trim()
-              if (id) installerQueueIdSet.add(id)
+              if (!id) return
+              installerQueueIdSet.add(id)
+              const status = String(flat.installationStatus || flat.installation_status || "").toLowerCase()
+              if (status === "installer_approved") installerQueueApprovedIdSet.add(id)
             })
-            approvedQ.forEach((row: unknown) => {
-              const flat = flattenWrappedQuotationRow(row)
-              const id = String(flat.id || "").trim()
-              if (id) installerQueueApprovedIdSet.add(id)
-            })
-            if (installerQueueIdSet.size === 0) {
-              const fallback = extractQuotationListFromApiResponse(
-                await api.installer.getQueue({ page: 1, limit: 1000 }),
-              )
-              ingestInstallerQueueRows(fallback)
-              fallback.forEach((row: unknown) => {
-                const flat = flattenWrappedQuotationRow(row)
-                const id = String(flat.id || "").trim()
-                if (id) installerQueueIdSet.add(id)
-              })
-            }
           } catch {
             installerQueueIdSet = new Set()
           }
@@ -4498,22 +4468,15 @@ function AdminPanelPage() {
               if (id) byId.set(id, row)
             }
             if (access.includes("metering") || role === "metering") {
-              const statuses = ["processing", "approved", "meter_installation_pending", "mco"] as const
-              const chunks = await Promise.all(
-                statuses.map(async (status) => {
-                  try {
-                    return extractQuotationListFromApiResponse(
-                      await api.metering.getQueue(
-                        { status, page: 1, limit: 1000 },
-                        { suppressErrorLog: true },
-                      ),
-                    )
-                  } catch {
-                    return [] as unknown[]
-                  }
-                }),
-              )
-              for (const row of chunks.flat()) {
+              let meteringRows: unknown[] = []
+              try {
+                meteringRows = extractQuotationListFromApiResponse(
+                  await api.metering.getQueue({ page: 1, limit: 1000 }, { suppressErrorLog: true }),
+                )
+              } catch {
+                meteringRows = []
+              }
+              for (const row of meteringRows) {
                 const flat = flattenWrappedQuotationRow(row) as Record<string, unknown>
                 const id = String(flat.id || "").trim()
                 if (!id) continue

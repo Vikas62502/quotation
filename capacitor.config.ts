@@ -47,6 +47,12 @@ const config: CapacitorConfig = {
     /** Background road-map GPS: the modern bridge pauses plugin callbacks after ~5 min in background. */
     useLegacyBridge: true,
   },
+  plugins: {
+    /** Native HTTP keeps location uploads running after the WebView is backgrounded. */
+    CapacitorHttp: {
+      enabled: true,
+    },
+  },
   server: bundled
     ? {
         // Same origin as the website so the live API and socket CORS accept the installed app.

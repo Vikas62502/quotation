@@ -58,41 +58,16 @@ export async function loadOperationalInstallationRows(
   const installerQueueOptions = { suppressErrorLog: true as const }
   const loadInstallerQueues = async () => {
     try {
-      const statuses = [
-        "pending_installer",
-        "approved",
-        "installer_in_progress",
-        "installer_approved",
-        "pending_baldev",
-      ] as const
-      const results = await Promise.all(
-        statuses.map(async (status) => {
-          try {
-            return extractQuotationListFromApiResponse(
-              await api.installer.getQueue({ status, page: 1, limit: 1000 }, installerQueueOptions),
-            )
-          } catch {
-            return [] as unknown[]
-          }
-        }),
+      const queueRows = extractQuotationListFromApiResponse(
+        await api.installer.getQueue({ page: 1, limit: 1000 }, installerQueueOptions),
       )
-      const pending = results[0] || []
-      const approvedQ = results[1] || []
-      ingestInstallerQueueRows(pending)
-      ingestInstallerQueueRows(approvedQ)
-      approvedQ.forEach((row: unknown) => {
+      ingestInstallerQueueRows(queueRows)
+      queueRows.forEach((row: unknown) => {
         const flat = flattenWrappedQuotationRow(row)
         const id = String(flat.id || "").trim()
-        if (id) installerQueueApprovedIdSet.add(id)
+        const status = String(flat.installationStatus || flat.installation_status || "").toLowerCase()
+        if (id && status === "installer_approved") installerQueueApprovedIdSet.add(id)
       })
-      results.slice(2).forEach((rows) => ingestInstallerQueueRows(rows))
-      if (Object.keys(installerQueueById).length === 0) {
-        ingestInstallerQueueRows(
-          extractQuotationListFromApiResponse(
-            await api.installer.getQueue({ page: 1, limit: 1000 }, installerQueueOptions),
-          ),
-        )
-      }
     } catch {
       // queue optional when admin/payment lists still have rows
     }

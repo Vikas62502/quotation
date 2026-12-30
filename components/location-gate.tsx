@@ -8,9 +8,11 @@ import { Button } from "@/components/ui/button"
 import {
   geolocationSupported,
   isNativeApp,
+  prepareNativeBackgroundTracking,
   readLocationPermission,
   requestLocation,
   startLocationTracking,
+  stopLocationTracking,
 } from "@/lib/location-tracker"
 
 type GateState = "checking" | "granted" | "blocked" | "unsupported"
@@ -57,6 +59,7 @@ export function LocationGate({ children }: { children: ReactNode }) {
     const result = await requestLocation()
     setAsking(false)
     if (result.ok) {
+      await prepareNativeBackgroundTracking()
       setState("granted")
     } else {
       setState("blocked")
@@ -83,12 +86,18 @@ export function LocationGate({ children }: { children: ReactNode }) {
   }, [exempt, ask])
 
   useEffect(() => {
+    if (!authReady) return
+    if (!isAuthenticated) {
+      stopLocationTracking()
+      return
+    }
     if (exempt || state !== "granted") return
-    return startLocationTracking(() => {
+    startLocationTracking(() => {
+      stopLocationTracking()
       setState("blocked")
       setMessage("Location permission was turned off.")
     })
-  }, [exempt, state])
+  }, [authReady, exempt, isAuthenticated, state])
 
   if (exempt || state === "granted") return <>{children}</>
 
@@ -106,7 +115,9 @@ export function LocationGate({ children }: { children: ReactNode }) {
               ? "Checking location permission…"
               : state === "unsupported"
                 ? "This device or browser does not support location. Use the Chairbord app or a browser with location."
-                : "Allow location to use the app. Your route is saved while you are logged in."}
+                : native
+                  ? "Allow location all the time. After login the app keeps saving your live location in the background, like a delivery app."
+                  : "Allow location to use the app. Your route is saved while you are logged in."}
           </p>
           {message ? <p className="text-xs font-medium text-red-700">{message}</p> : null}
         </div>
@@ -114,7 +125,7 @@ export function LocationGate({ children }: { children: ReactNode }) {
           <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-left text-xs text-amber-900">
             <p className="font-semibold">If the permission popup does not appear:</p>
             {native ? (
-              <p>Open phone Settings → Apps → Solar Quotation → Permissions → Location → Allow, turn on GPS, then tap Try again.</p>
+              <p>Open phone Settings → Apps → Solar Quotation → Permissions → Location → Allow all the time, allow notifications, turn on GPS, then tap Try again.</p>
             ) : (
               <p>Click the lock / location icon in the address bar → Location → Allow, turn on device location, then tap Try again.</p>
             )}

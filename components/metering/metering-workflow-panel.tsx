@@ -402,43 +402,18 @@ export function MeteringWorkflowPanel({
 
           // Prefer dedicated metering queue (same corpus as Admin Meter Pending) —
           // no office/dealer scope on GET /metering/quotations.
-          const meteringStatusAliases = [
-            "processing",
-            "approved",
-            "meter_installation_pending",
-            "mco",
-          ] as const
-          const meteringChunks = await Promise.all(
-            meteringStatusAliases.map((status) =>
-              safeList(() =>
-                api.metering.getQueue({ status, page: 1, limit: 1000 }, meteringQuiet),
-              ),
-            ),
+          let meteringRows = await safeList(() =>
+            api.metering.getQueue({ page: 1, limit: 1000 }, meteringQuiet),
           )
-          let meteringRows = meteringChunks.flat()
 
           // Fallback if metering list route missing: installer queue + approved list
           if (meteringRows.length === 0) {
-            const queueStatuses = [
-              "pending_metering",
-              "metering_in_progress",
-              "metering_approved",
-              "meter_installation_pending",
-              "mco",
-            ] as const
             const loadAllMetering = shouldLoadAllWorkflowQuotations(
               modulePermissions,
               "metering",
               permissionCtx,
             )
-            const [queueChunks, broadQueueRows, adminRows] = await Promise.all([
-              Promise.all(
-                queueStatuses.map((status) =>
-                  safeList(() =>
-                    api.installer.getQueue({ status, page: 1, limit: 1000 }, installerQueueQuiet),
-                  ),
-                ),
-              ),
+            const [broadQueueRows, adminRows] = await Promise.all([
               safeList(() => api.installer.getQueue({ page: 1, limit: 1000 }, installerQueueQuiet)),
               loadAllMetering
                 ? safeList(() => api.quotations.getWorkflowDashboardList({ page: 1, limit: 1000 }))
@@ -449,7 +424,7 @@ export function MeteringWorkflowPanel({
                     ),
                   ),
             ])
-            meteringRows = [...adminRows, ...queueChunks.flat(), ...broadQueueRows]
+            meteringRows = [...adminRows, ...broadQueueRows]
           }
 
           const handoffMap = readAdminMeteringHandoffMap()

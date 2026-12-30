@@ -53,6 +53,8 @@ interface RequestOptions {
   requiresAuth?: boolean
   /** Skip loud console.error for expected failures (optional endpoints, sign-out races). */
   suppressErrorLog?: boolean
+  /** Force a fresh GET even when the same URL was loaded a moment ago. */
+  bypassCache?: boolean
 }
 
 let apiSignOutInProgress = false
@@ -280,15 +282,38 @@ function unwrapApiResponseBody<T>(payload: ApiResponse<T>): T {
 }
 
 const inflightGetRequests = new Map<string, Promise<unknown>>()
+const recentGetResponses = new Map<string, { at: number; value: unknown }>()
+/** Reuse the same GET when several screens ask for it within a few seconds. */
+const GET_REUSE_MS = 15_000
+
+function getRequestKey(endpoint: string, options: RequestOptions): string {
+  const auth = options.requiresAuth === false ? "public" : `auth:${getAuthToken() || ""}`
+  return `${auth}:${endpoint}`
+}
+
+function shouldReuseGet(endpoint: string): boolean {
+  return !endpoint.startsWith("/location")
+}
+
+function clearRecentGetResponses(): void {
+  recentGetResponses.clear()
+}
 
 // Main API request function
 async function apiRequest<T = any>(endpoint: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method || "GET"
   if (method === "GET") {
-    const key = `${options.requiresAuth === false ? "public" : "auth"}:${endpoint}`
+    const key = getRequestKey(endpoint, options)
     const pending = inflightGetRequests.get(key)
     if (pending) return pending as Promise<T>
-    const request = apiRequestOnce<T>(endpoint, options)
+    if (!options.bypassCache && shouldReuseGet(endpoint)) {
+      const cached = recentGetResponses.get(key)
+      if (cached && Date.now() - cached.at < GET_REUSE_MS) return cached.value as T
+    }
+    const request = apiRequestOnce<T>(endpoint, options).then((value) => {
+      if (shouldReuseGet(endpoint)) recentGetResponses.set(key, { at: Date.now(), value })
+      return value
+    })
     inflightGetRequests.set(key, request)
     try {
       return await request
@@ -296,6 +321,7 @@ async function apiRequest<T = any>(endpoint: string, options: RequestOptions = {
       if (inflightGetRequests.get(key) === request) inflightGetRequests.delete(key)
     }
   }
+  clearRecentGetResponses()
   return apiRequestOnce<T>(endpoint, options)
 }
 

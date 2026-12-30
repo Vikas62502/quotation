@@ -3,6 +3,10 @@ import type { BackgroundGeolocationPlugin } from "@capacitor-community/backgroun
 import { api } from "@/lib/api"
 
 const BackgroundGeolocation = registerPlugin<BackgroundGeolocationPlugin>("BackgroundGeolocation")
+const BackgroundTracking = registerPlugin<{
+  prepare: () => Promise<{ backgroundLocation: boolean; notifications: boolean }>
+  openSettings: () => Promise<void>
+}>("BackgroundTracking")
 
 /** Road-map tracking for logged-in users (web + Capacitor APK WebView). */
 
@@ -11,7 +15,7 @@ export type LocationPermissionState = "granted" | "denied" | "prompt" | "unsuppo
 type QueuedPoint = { latitude: number; longitude: number; accuracy: number | null; recordedAt: string }
 
 const QUEUE_KEY = "chairbord-location-queue"
-const MAX_QUEUE = 500
+const MAX_QUEUE = 2000
 /** Save a new point once the user moved this far… */
 const MIN_MOVE_M = 15
 /** …or this long passed since the last saved point (stationary users still show up). */
@@ -43,6 +47,16 @@ export async function readLocationPermission(): Promise<LocationPermissionState>
     /* Permissions API not available */
   }
   return "prompt"
+}
+
+/** After login in the APK, ask for background location, notifications, and unrestricted battery. */
+export async function prepareNativeBackgroundTracking(): Promise<void> {
+  if (!isNativeApp()) return
+  try {
+    await BackgroundTracking.prepare()
+  } catch {
+    /* Old APK without this plugin still tracks while the foreground service can start. */
+  }
 }
 
 /** Ask for location (shows the browser / Android permission dialog). Resolves to the result. */
@@ -119,7 +133,24 @@ async function flushQueue(): Promise<void> {
  * Start watching GPS and saving road-map points. Returns a stop function.
  * `onPermissionLost` fires when the user revokes location while the app is open.
  */
-export function startLocationTracking(onPermissionLost?: () => void): () => void {
+let activeTrackingStop: (() => void) | null = null
+
+/** Keep one tracker alive for the logged-in session, including while the APK is in the background. */
+export function startLocationTracking(onPermissionLost?: () => void): void {
+  if (activeTrackingStop) return
+  const stop = beginLocationTracking(onPermissionLost)
+  activeTrackingStop = () => {
+    stop()
+    activeTrackingStop = null
+  }
+}
+
+/** Stop background tracking. Called on logout. */
+export function stopLocationTracking(): void {
+  activeTrackingStop?.()
+}
+
+function beginLocationTracking(onPermissionLost?: () => void): () => void {
   if (!geolocationSupported() && !isNativeApp()) return () => {}
   const native = isNativeApp()
   let last: QueuedPoint | null = null
@@ -160,10 +191,10 @@ export function startLocationTracking(onPermissionLost?: () => void): () => void
     void BackgroundGeolocation.addWatcher(
       {
         backgroundTitle: "Chairbord Solar",
-        backgroundMessage: "Recording your route while you are logged in.",
+        backgroundMessage: "Saving your live location while you are logged in.",
         requestPermissions: true,
-        stale: false,
-        distanceFilter: MIN_MOVE_M,
+        stale: true,
+        distanceFilter: 10,
       },
       (location, error) => {
         if (error) {
@@ -186,7 +217,11 @@ export function startLocationTracking(onPermissionLost?: () => void): () => void
   const stopWeb = startWebWatch(consider, onPermissionLost)
   const flush = window.setInterval(() => void flushQueue(), FLUSH_MS)
   const onOnline = () => void flushQueue()
+  const onVisible = () => {
+    if (document.visibilityState === "visible") void flushQueue()
+  }
   window.addEventListener("online", onOnline)
+  document.addEventListener("visibilitychange", onVisible)
   void flushQueue()
 
   return () => {
@@ -194,6 +229,7 @@ export function startLocationTracking(onPermissionLost?: () => void): () => void
     stopWeb()
     window.clearInterval(flush)
     window.removeEventListener("online", onOnline)
+    document.removeEventListener("visibilitychange", onVisible)
     void flushQueue()
   }
 }
