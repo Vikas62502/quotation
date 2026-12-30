@@ -105,6 +105,7 @@ import {
   UserRound,
   IdCard,
   Unlink,
+  MapPinned,
 } from "lucide-react"
 import type { FileLoginStatus, Quotation, QuotationStatus, StatusHistoryEntry } from "@/lib/quotation-context"
 import type { Dealer, Visitor, AccountManager } from "@/lib/auth-context"
@@ -942,6 +943,7 @@ const ADMIN_SIDEBAR_GROUPS: { label: string; items: AdminSidebarItem[] }[] = [
     label: "Insights",
     items: [
       { value: "overview", label: "Overview", icon: LayoutDashboard, activeClass: "bg-orange-100 text-orange-800 border-orange-200/80 dark:bg-orange-500/15 dark:text-orange-200 dark:border-orange-400/30", iconClass: "text-orange-500" },
+      { value: "user-road-map", label: "User road map", icon: MapPinned, activeClass: "bg-sky-100 text-sky-800 border-sky-200/80 dark:bg-sky-500/15 dark:text-sky-200 dark:border-sky-400/30", iconClass: "text-sky-500" },
       { value: "customer-journey", label: "Customer Journey", icon: Route, activeClass: "bg-teal-100 text-teal-800 border-teal-200/80 dark:bg-teal-500/15 dark:text-teal-200 dark:border-teal-400/30", iconClass: "text-teal-500" },
       { value: "demap", label: "Demap", icon: Unlink, activeClass: "bg-orange-100 text-orange-800 border-orange-200/80 dark:bg-orange-500/15 dark:text-orange-200 dark:border-orange-400/30", iconClass: "text-orange-500" },
       { value: "calling-reports", label: "Calling Reports", icon: Phone, activeClass: "bg-rose-100 text-rose-800 border-rose-200/80 dark:bg-rose-500/15 dark:text-rose-200 dark:border-rose-400/30", iconClass: "text-rose-500" },
@@ -3658,6 +3660,7 @@ function AdminPanelPage() {
     if (
       reportTabFromUrl === "calling-reports" ||
       reportTabFromUrl === "deepcall" ||
+      reportTabFromUrl === "user-road-map" ||
       reportTabFromUrl === "visitor-reports" ||
       reportTabFromUrl === "banking" ||
       reportTabFromUrl === "demap" ||
@@ -11565,7 +11568,6 @@ function AdminPanelPage() {
           ) : null}
 
           <div className="min-w-0 space-y-4">
-          <AdminUserRoadMap enabled={isFullAdmin} />
 
           {/* Overview Tab */}
           <TabsContent value="overview" className="@container space-y-3">
@@ -11834,6 +11836,10 @@ function AdminPanelPage() {
               refreshToken={productNeededRefreshToken}
             />
             <AdminDealerDueStatementSend enabled={isFullAdmin && activeTab === "overview"} />
+          </TabsContent>
+
+          <TabsContent value="user-road-map" className="space-y-3">
+            <AdminUserRoadMap enabled={isFullAdmin && activeTab === "user-road-map"} />
           </TabsContent>
 
           <TabsContent value="customer-journey" className="space-y-4">
