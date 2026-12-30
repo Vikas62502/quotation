@@ -2815,8 +2815,12 @@ export const api = {
         installation_ready_for_installer: payload.installationReadyForInstaller,
         installationReleasedAt: payload.installationReleasedAt,
         installation_released_at: payload.installationReleasedAt,
-        installationStatus: payload.installationStatus || "pending_installer",
-        installation_status: payload.installation_status || payload.installationStatus || "pending_installer",
+        ...(payload.installationStatus
+          ? {
+              installationStatus: payload.installationStatus,
+              installation_status: payload.installation_status || payload.installationStatus,
+            }
+          : {}),
       }
       const attempts: Array<{ endpoint: string; method: "PATCH"; body: Record<string, any> }> = [
         {
@@ -2838,7 +2842,7 @@ export const api = {
           endpoint: `/admin/quotations/${quotationId}/installation-status`,
           method: "PATCH",
           body: {
-            status: "pending_installer",
+            ...(payload.installationStatus ? { status: payload.installationStatus } : {}),
             installationReadyForInstaller: body.installationReadyForInstaller,
             installationReleasedAt: body.installationReleasedAt,
           },

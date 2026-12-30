@@ -251,6 +251,8 @@ export interface Quotation {
   /** Account Management release flag: shown in installer queue only after this is true. */
   installationReadyForInstaller?: boolean
   installationReleasedAt?: string
+  /** Set when Accounts retrieves the file. Installation keeps its step for one day. */
+  installationHoldAt?: string
   /** Planned installation date (YYYY-MM-DD). Default UI: 7 days after sent-to-installation until overridden. */
   installationScheduledAt?: string
   /** Admin-assigned installation team (id); team logins only see matching rows. */

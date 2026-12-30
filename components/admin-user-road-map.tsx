@@ -8,12 +8,12 @@ import { api, apiErrorToUserMessage } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { cleanTrack, snapToRoads, trackDistanceKm, type TrackPoint } from "@/lib/road-path"
+import { cleanTrack, nearestPointOnPath, snapPointToRoad, snapToRoads, trackDistanceKm, type TrackPoint } from "@/lib/road-path"
 
 type RoadMapUser = Awaited<ReturnType<typeof api.location.adminDay>>["users"][number]
 
 const COLORS = ["#e76f00", "#2563eb", "#16a34a", "#dc2626", "#9333ea", "#0891b2", "#ca8a04", "#db2777", "#4f46e5", "#059669"]
-const REFRESH_MS = 60 * 1000
+const REFRESH_MS = 20 * 1000
 /** Last point newer than this = user is sharing right now. */
 const LIVE_MS = 10 * 60 * 1000
 
@@ -66,9 +66,9 @@ export function AdminUserRoadMap({ enabled }: { enabled: boolean }) {
       // Sequential: the public OSRM server allows ~1 request per second.
       for (const u of users) {
         const track = tracks.get(u.userId) || []
-        if (track.length < 2) continue
+        if (track.length < 1) continue
         const key = `${u.userId}:${date}:${track.length}:${track[track.length - 1]?.at}`
-        const path = await snapToRoads(key, track)
+        const path = track.length === 1 ? [await snapPointToRoad(track[0].lat, track[0].lng)] : await snapToRoads(key, track)
         if (cancelled) return
         setRoadPaths((prev) => new Map(prev).set(u.userId, path))
       }
@@ -146,18 +146,21 @@ export function AdminUserRoadMap({ enabled }: { enabled: boolean }) {
         L.polyline(latlngs, { color: "#ffffff", weight: 8, opacity: 0.9, lineJoin: "round", lineCap: "round" }).addTo(layer)
         L.polyline(latlngs, { color, weight: 5, opacity: 0.95, lineJoin: "round", lineCap: "round" }).addTo(layer)
       }
-      // Small dots at each kept GPS fix with its time.
+      // Time dots sit on the road path, not beside it.
       for (const p of track.slice(1, -1)) {
-        L.circleMarker([p.lat, p.lng], { radius: 3, color, weight: 1, fillColor: "#ffffff", fillOpacity: 1 })
+        const onRoad = nearestPointOnPath(p, latlngs)
+        L.circleMarker(onRoad, { radius: 3, color, weight: 1, fillColor: "#ffffff", fillOpacity: 1 })
           .bindTooltip(`${escapeHtml(user.name)} · ${timeIst(p.at)}`)
           .addTo(layer)
       }
       const first = track[0]
       const last = track[track.length - 1]
-      L.circleMarker([first.lat, first.lng], { radius: 6, color: "#fff", weight: 2, fillColor: "#16a34a", fillOpacity: 1 })
+      const startAt = latlngs[0] || nearestPointOnPath(first, latlngs)
+      const liveAt = latlngs[latlngs.length - 1] || nearestPointOnPath(last, latlngs)
+      L.circleMarker(startAt, { radius: 6, color: "#fff", weight: 2, fillColor: "#16a34a", fillOpacity: 1 })
         .bindTooltip(`${escapeHtml(user.name)} · start ${timeIst(first.at)}`)
         .addTo(layer)
-      L.circleMarker([last.lat, last.lng], { radius: 9, color: "#fff", weight: 3, fillColor: color, fillOpacity: 1 })
+      L.circleMarker(liveAt, { radius: 9, color: "#fff", weight: 3, fillColor: color, fillOpacity: 1 })
         .bindTooltip(`${escapeHtml(user.name)} · last ${timeIst(user.lastAt)}`, { permanent: users.length <= 15, direction: "top" })
         .addTo(layer)
     }
@@ -184,7 +187,7 @@ export function AdminUserRoadMap({ enabled }: { enabled: boolean }) {
             <div>
               <CardTitle className="text-sm text-sky-950 sm:text-base">User road map</CardTitle>
               <p className="text-[11px] text-sky-900/70">
-                Full-day route of every logged-in user (web + app). Green dot = start, coloured dot = last location.
+                Live road route of every logged-in user. The pin stays on the road, and the line follows the street.
               </p>
             </div>
           </div>

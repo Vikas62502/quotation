@@ -4762,6 +4762,8 @@ function AdminPanelPage() {
             status_updated_at: q.status_updated_at ?? q.statusUpdatedAt,
             installationReadyForInstaller: q.installationReadyForInstaller ?? q.installation_ready_for_installer,
             installationReleasedAt: q.installationReleasedAt ?? q.installation_released_at,
+            installationHoldAt: q.installationHoldAt ?? q.installation_hold_at,
+            installation_hold_at: q.installation_hold_at ?? q.installationHoldAt,
             installationScheduledAt: q.installationScheduledAt ?? q.installation_scheduled_at,
             installationTeamId: q.installationTeamId ?? q.installation_team_id,
             bankProcessDone: q.bankProcessDone ?? q.bank_process_done,
@@ -8367,14 +8369,15 @@ function AdminPanelPage() {
   }
 
   function patchQuotationRetrieveFromInstallationLocal(quotation: Quotation): Quotation {
+    const holdAt = new Date().toISOString()
     return {
       ...quotation,
       installationReadyForInstaller: false,
       installation_ready_for_installer: false,
       installationReleasedAt: undefined,
       installation_released_at: undefined,
-      installationStatus: undefined,
-      installation_status: undefined,
+      installationHoldAt: holdAt,
+      installation_hold_at: holdAt,
     } as Quotation
   }
 
@@ -9734,7 +9737,7 @@ function AdminPanelPage() {
     }
     if (
       !confirmSave(
-        `Retrieve ${quotation.id} from Installation back to Accounts?\n\nThis undoes Send to Installer.`,
+        `Retrieve ${quotation.id} from Installation back to Accounts?\n\nThe installation step stays on hold for 1 day. Send it again to continue from the same step.`,
       )
     ) {
       return
@@ -11562,6 +11565,7 @@ function AdminPanelPage() {
           ) : null}
 
           <div className="min-w-0 space-y-4">
+          <AdminUserRoadMap enabled={isFullAdmin} />
 
           {/* Overview Tab */}
           <TabsContent value="overview" className="@container space-y-3">
@@ -11830,7 +11834,6 @@ function AdminPanelPage() {
               refreshToken={productNeededRefreshToken}
             />
             <AdminDealerDueStatementSend enabled={isFullAdmin && activeTab === "overview"} />
-            <AdminUserRoadMap enabled={isFullAdmin && activeTab === "overview"} />
           </TabsContent>
 
           <TabsContent value="customer-journey" className="space-y-4">

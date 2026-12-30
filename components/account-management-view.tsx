@@ -6134,15 +6134,24 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
       return
     }
 
+    const keptStatus = String(
+      (quotation as any).installationStatus || (quotation as any).installation_status || "",
+    ).trim()
+    const keptMetering = String(
+      (quotation as any).meteringStatus || (quotation as any).metering_status || "",
+    ).trim()
     if (
       !confirmSave(
-        `Send ${quotation.id} to Installation?\n\nIt will appear under Pending Installation.`,
+        keptStatus
+          ? `Send ${quotation.id} to Installation again?\n\nIt will continue from the same installation${keptMetering ? " and metering" : ""} step.`
+          : `Send ${quotation.id} to Installation?\n\nIt will appear under Pending Installation.`,
       )
     ) {
       return
     }
 
     const releasedAt = new Date().toISOString()
+    const nextStatus = keptStatus || "pending_installer"
     setReleasingInstallationId(quotation.id)
     const applyReleaseLocally = () => {
       setQuotations((prev) =>
@@ -6152,8 +6161,10 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                 ...q,
                 installationReadyForInstaller: true,
                 installationReleasedAt: releasedAt,
-                installationStatus: "pending_installer",
-                installation_status: "pending_installer",
+                installationHoldAt: undefined,
+                installation_hold_at: undefined,
+                installationStatus: nextStatus,
+                installation_status: nextStatus,
               }
             : q,
         ),
@@ -6167,8 +6178,10 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                   ...payment.quotation,
                   installationReadyForInstaller: true,
                   installationReleasedAt: releasedAt,
-                  installationStatus: "pending_installer",
-                  installation_status: "pending_installer",
+                  installationHoldAt: undefined,
+                  installation_hold_at: undefined,
+                  installationStatus: nextStatus,
+                  installation_status: nextStatus,
                 },
               }
             : payment,
@@ -6185,8 +6198,10 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                     ...q,
                     installationReadyForInstaller: true,
                     installationReleasedAt: releasedAt,
-                    installationStatus: "pending_installer",
-                    installation_status: "pending_installer",
+                    installationHoldAt: undefined,
+                    installation_hold_at: undefined,
+                    installationStatus: nextStatus,
+                    installation_status: nextStatus,
                   }
                 : q,
             )
@@ -6214,15 +6229,16 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
         await api.quotations.releaseForInstallation(quotation.id, {
           installationReadyForInstaller: true,
           installationReleasedAt: releasedAt,
-          installationStatus: "pending_installer",
-          installation_status: "pending_installer",
+          ...(keptStatus ? { installationStatus: keptStatus, installation_status: keptStatus } : {}),
         } as any)
       }
       applyReleaseLocally()
 
       toast({
         title: "Sent to installer",
-        description: "Quotation is now in Installation → Pending Installation.",
+        description: keptStatus
+          ? "Quotation is back in Installation on the same step."
+          : "Quotation is now in Installation → Pending Installation.",
       })
     } catch (error) {
       const errorText = (error instanceof ApiError ? error.message : String(error || "")).toLowerCase()
@@ -6343,7 +6359,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
     }
     if (
       !confirmSave(
-        `Retrieve ${quotation.id} from Installation back to Accounts?\n\nThis undoes Send to Installer.`,
+        `Retrieve ${quotation.id} from Installation back to Accounts?\n\nThe installation step stays on hold for 1 day. Send it again to continue from the same step.`,
       )
     ) {
       return
@@ -6360,8 +6376,8 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                 installation_ready_for_installer: false,
                 installationReleasedAt: undefined,
                 installation_released_at: undefined,
-                installationStatus: undefined,
-                installation_status: undefined,
+                installationHoldAt: new Date().toISOString(),
+                installation_hold_at: new Date().toISOString(),
               }
             : q,
         ),
@@ -6377,8 +6393,8 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                   installation_ready_for_installer: false,
                   installationReleasedAt: undefined,
                   installation_released_at: undefined,
-                  installationStatus: undefined,
-                  installation_status: undefined,
+                  installationHoldAt: new Date().toISOString(),
+                  installation_hold_at: new Date().toISOString(),
                 },
               }
             : payment,
@@ -6396,8 +6412,8 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
                     installation_ready_for_installer: false,
                     installationReleasedAt: undefined,
                     installation_released_at: undefined,
-                    installationStatus: undefined,
-                    installation_status: undefined,
+                    installationHoldAt: new Date().toISOString(),
+                    installation_hold_at: new Date().toISOString(),
                   }
                 : q,
             )
@@ -6423,7 +6439,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
       applyRetrieveLocally()
       toast({
         title: "Reverted from Installation",
-        description: "You can Send to Installer again when ready.",
+        description: "The installation step stays on hold for 1 day. Send it again to continue from the same step.",
       })
     } catch (error) {
       toast({

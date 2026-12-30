@@ -13,10 +13,10 @@ type QueuedPoint = { latitude: number; longitude: number; accuracy: number | nul
 const QUEUE_KEY = "chairbord-location-queue"
 const MAX_QUEUE = 500
 /** Save a new point once the user moved this far… */
-const MIN_MOVE_M = 30
+const MIN_MOVE_M = 15
 /** …or this long passed since the last saved point (stationary users still show up). */
-const MAX_GAP_MS = 2 * 60 * 1000
-const FLUSH_MS = 60 * 1000
+const MAX_GAP_MS = 45 * 1000
+const FLUSH_MS = 20 * 1000
 /** Fixes worse than this are ignored (cell-tower guesses jump kilometres). */
 const MAX_ACCURACY_M = 500
 

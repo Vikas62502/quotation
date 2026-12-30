@@ -739,7 +739,7 @@ export function canRetrieveFromInstallationPipeline(
 ): boolean {
   const map = releaseMap ?? readInstallerReleaseMap()
   const merged = mergeInstallerReleaseOntoQuotation(q, map)
-  if (!isQuotationSentToInstaller(merged, map) && !shouldShowInAdminInstallationTab(merged, map)) {
+  if (!isQuotationSentToInstaller(merged, map)) {
     return false
   }
 
@@ -815,7 +815,7 @@ export function shouldShowInstallationRevertButton(
 ): boolean {
   const map = releaseMap ?? readInstallerReleaseMap()
   const merged = mergeInstallerReleaseOntoQuotation(q, map)
-  return isQuotationSentToInstaller(merged, map) || shouldShowInAdminInstallationTab(merged, map)
+  return isQuotationSentToInstaller(merged, map)
 }
 
 export function getRetrieveFromInstallationState(
@@ -1050,15 +1050,25 @@ export function shouldHideSentQuotationFromAdminInstallationTab(
   return false
 }
 
-/** Strict gate: only Payment Management “Send to Installer” rows belong on Installation. */
+export const INSTALLATION_HOLD_MS = 24 * 60 * 60 * 1000
+
+/** Retrieved from Installation and still inside the one-day hold. */
+export function isInstallationHoldActive(q: OperationalQuotationRecord): boolean {
+  if (isQuotationSentToInstaller(q)) return false
+  const raw = q.installationHoldAt ?? q.installation_hold_at
+  if (!raw) return false
+  const holdAt = Date.parse(String(raw))
+  return Number.isFinite(holdAt) && Date.now() - holdAt < INSTALLATION_HOLD_MS
+}
+
+/** Sent to Installer, or still on the one-day hold after Retrieve. */
 export function shouldShowInAdminInstallationTab(
   q: OperationalQuotationRecord,
   releaseMap?: Record<string, any>,
 ): boolean {
   const map = releaseMap ?? readInstallerReleaseMap()
-  if (!isQuotationSentToInstaller(q, map)) return false
-  // Do not hide after pending_metering / metering_* — keep history in Installation.
-  return true
+  if (isQuotationSentToInstaller(q, map) || isInstallationHoldActive(q)) return true
+  return false
 }
 
 /** Account Management / Payments “Send to Installer” — quotation is in the installation queue. */
