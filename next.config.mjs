@@ -14,6 +14,10 @@ const nextConfig = {
 
   poweredByHeader: false,
 
+  env: {
+    NEXT_PUBLIC_BUNDLED_APP: bundledApp ? "1" : "0",
+  },
+
   // Smaller client bundles for icon and chart imports.
   experimental: {
     optimizePackageImports: ["lucide-react", "recharts", "date-fns"],

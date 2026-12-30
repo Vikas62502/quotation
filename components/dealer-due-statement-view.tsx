@@ -15,6 +15,7 @@ import {
   type DealerDueStatementMeta,
 } from "@/lib/dealer-due-statement"
 import { downloadDealerDueStatementPdf } from "@/lib/dealer-due-statement-pdf"
+import { IS_BUNDLED_APP } from "@/lib/dealer-statement-path"
 
 export function DealerDueStatementView({
   token,
@@ -43,7 +44,7 @@ export function DealerDueStatementView({
         if (cancelled) return
         setMeta(data)
         if (!data.locked && data.snapshot) setUnlocked(data)
-        if (!dealerId || !date) {
+        if (!IS_BUNDLED_APP && (!dealerId || !date)) {
           router.replace(
             `/dealer-statement/${encodeURIComponent(data.dealerId)}/${encodeURIComponent(data.statementDate)}/${encodeURIComponent(token)}`,
           )

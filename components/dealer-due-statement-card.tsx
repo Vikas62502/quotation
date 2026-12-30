@@ -1,16 +1,18 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
+import Link from "next/link"
 import { Copy, FileText, Link2 } from "lucide-react"
 import { api, apiErrorToUserMessage } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { formatStatementAmount, formatStatementDate, type DealerDueStatementMeta } from "@/lib/dealer-due-statement"
 import { downloadDealerDueStatementPdf } from "@/lib/dealer-due-statement-pdf"
+import { dealerStatementHref } from "@/lib/dealer-statement-path"
 
 function localStatementPath(statement: DealerDueStatementMeta): string {
   try {
-    return new URL(statement.url).pathname
+    return dealerStatementHref(new URL(statement.url).pathname)
   } catch {
     return `/dealer-statement/${encodeURIComponent(statement.dealerId)}/${encodeURIComponent(statement.statementDate)}`
   }
@@ -103,10 +105,10 @@ export function DealerDueStatementCard() {
                 {copied ? "Copied" : "Copy link"}
               </Button>
               <Button type="button" variant="outline" size="sm" className="h-8 text-xs" asChild>
-                <a href={localStatementPath(statement)}>
+                <Link href={localStatementPath(statement)} prefetch={false}>
                   <Link2 className="mr-1 size-3.5" />
                   Open page
-                </a>
+                </Link>
               </Button>
               <Button
                 type="button"
