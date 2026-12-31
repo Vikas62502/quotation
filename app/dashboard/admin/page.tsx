@@ -11966,7 +11966,7 @@ function AdminPanelPage() {
                           <SelectItem value="all">All sources</SelectItem>
                           <SelectItem value="social">Social Media</SelectItem>
                           <SelectItem value="deepcall">DeepCall</SelectItem>
-                          <SelectItem value="reference">Reference</SelectItem>
+                          <SelectItem value="reference">Personal Reference</SelectItem>
                           <SelectItem value="whatsapp_ads">Whats app ads</SelectItem>
                           <SelectItem value="normal">Calling data</SelectItem>
                         </SelectContent>

@@ -10,7 +10,7 @@ export const QUOTATION_CALLING_LEAD_KEY = "quotationCallingLeadId"
 
 export const CUSTOM_LEAD_SOURCE_OPTIONS = [
   { value: "social_media", label: "Social Media" },
-  { value: "reference", label: "Reference" },
+  { value: "reference", label: "Personal Reference" },
   { value: "deepcall", label: "DeepCall" },
   { value: "whatsapp_ads", label: "Whats app ads" },
 ] as const

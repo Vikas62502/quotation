@@ -63,6 +63,32 @@ function formatInr(amount: number): string {
   return `₹${Math.round(amount || 0).toLocaleString("en-IN")}`
 }
 
+/** Remaining and Accounts settlement, shown on both payment hovers. */
+function PaymentRemainingHover({ row }: { row: DealerAccountsPaymentRow }) {
+  return (
+    <div className="border-t border-border/40 pt-1.5 mt-1 space-y-0.5">
+      <p>Remaining: {formatInr(row.remainingAmount)}</p>
+      {row.paymentType === "mix" ? (
+        <>
+          <p>Loan remaining: {formatInr(row.loanRemaining)}</p>
+          <p>Cash remaining: {formatInr(row.cashRemaining)}</p>
+        </>
+      ) : null}
+      {row.settled ? (
+        <p className="text-muted-foreground">
+          Settled: {formatInr(row.settlementAmount)}
+          {row.settlementRemarks ? ` · ${row.settlementRemarks}` : ""}
+        </p>
+      ) : null}
+      {row.bankFees > 0 ? (
+        <p className="text-muted-foreground">
+          Bank fees taken from loan / bank remaining: {formatInr(row.bankFees)}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
 function formatDate(value?: string): string {
   if (!value) return "—"
   const d = new Date(value)
@@ -462,18 +488,29 @@ export default function DealerPaymentsPage() {
                                 Bank fees: {formatInr(row.bankFees)} (not paid)
                               </p>
                             ) : null}
+                            <PaymentRemainingHover row={row} />
                           </div>
                         </TooltipContent>
                       </Tooltip>
                       ) : (
-                        <p
-                          className={cn(
-                            "text-sm font-semibold tabular-nums inline-block",
-                            statusAccentTextClass(row.paymentStatus),
-                          )}
-                        >
-                          {formatInr(row.paidAmount)}
-                        </p>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <p
+                              className={cn(
+                                "text-sm font-semibold tabular-nums cursor-help underline decoration-dotted underline-offset-2 inline-block",
+                                statusAccentTextClass(row.paymentStatus),
+                              )}
+                            >
+                              {formatInr(row.paidAmount)}
+                            </p>
+                          </TooltipTrigger>
+                          <TooltipContent side="top" className="max-w-[300px]">
+                            <div className="space-y-1.5">
+                              <p className="font-semibold">Installments</p>
+                              <PaymentRemainingHover row={row} />
+                            </div>
+                          </TooltipContent>
+                        </Tooltip>
                       )}
                       {row.paymentType === "mix" ? (
                         <p className="text-[10px] text-muted-foreground mt-0.5 leading-snug">
@@ -497,25 +534,7 @@ export default function DealerPaymentsPage() {
                         <TooltipContent side="top" className="max-w-[300px]">
                           <div className="space-y-1.5">
                             <p className="font-semibold">Breakdown</p>
-                            {row.paymentType === "mix" ? (
-                              <>
-                                <p>Loan remaining: {formatInr(row.loanRemaining)}</p>
-                                <p>Cash remaining: {formatInr(row.cashRemaining)}</p>
-                              </>
-                            ) : (
-                              <p>Remaining: {formatInr(row.remainingAmount)}</p>
-                            )}
-                            {row.settled ? (
-                              <p className="text-muted-foreground">
-                                Settled: {formatInr(row.settlementAmount)}
-                                {row.settlementRemarks ? ` · ${row.settlementRemarks}` : ""}
-                              </p>
-                            ) : null}
-                            {row.bankFees > 0 ? (
-                              <p className="text-muted-foreground">
-                                Bank fees taken from loan / bank remaining: {formatInr(row.bankFees)}
-                              </p>
-                            ) : null}
+                            <PaymentRemainingHover row={row} />
                           </div>
                         </TooltipContent>
                       </Tooltip>

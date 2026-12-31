@@ -567,7 +567,7 @@ function AnalyticsStat({
 
 const CUSTOM_LEAD_SOURCE_OPTIONS = [
   { value: "social_media", label: "Social Media" },
-  { value: "reference", label: "Reference" },
+  { value: "reference", label: "Personal Reference" },
   { value: "deepcall", label: "DeepCall" },
   { value: "whatsapp_ads", label: "Whats app ads" },
 ] as const
@@ -606,7 +606,7 @@ function HistorySourceFilterSelect({
         <SelectItem value="all">All sources</SelectItem>
         <SelectItem value="social">Social Media</SelectItem>
         <SelectItem value="deepcall">DeepCall</SelectItem>
-        <SelectItem value="reference">Reference</SelectItem>
+        <SelectItem value="reference">Personal Reference</SelectItem>
         <SelectItem value="whatsapp_ads">Whats app ads</SelectItem>
         <SelectItem value="normal">Calling data</SelectItem>
       </SelectContent>
@@ -1389,7 +1389,7 @@ function CallingDataPage() {
     if (!customLeadSourceLabel(leadSource)) {
       toast({
         title: "Lead source required",
-        description: "Choose Social Media, Reference, DeepCall, or Whats app ads.",
+        description: "Choose Social Media, Personal Reference, DeepCall, or Whats app ads.",
         variant: "destructive",
       })
       return
@@ -3147,7 +3147,7 @@ function CallingDataPage() {
     [derivedScheduledLeads],
   )
   const todayFollowUpGroups = useMemo(() => {
-    const order = ["Social Media", "DeepCall", "Reference", "Whats app ads", "Calling data"]
+    const order = ["Social Media", "DeepCall", "Personal Reference", "Whats app ads", "Calling data"]
     const grouped = new Map<string, CallingLead[]>()
     for (const lead of todayFollowUps) {
       const label = callingLeadSourceLabel(lead)

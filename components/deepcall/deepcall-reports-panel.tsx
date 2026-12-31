@@ -38,6 +38,7 @@ type DeepcallAccountAgent = {
   agentId: number
   name: string | null
   status: string | null
+  phone: string | null
   dealerId: string | null
   dealerName: string | null
   dealerMobile: string | null
@@ -70,6 +71,7 @@ function parseAccount(payload: unknown): DeepcallAccount | null {
         agentId: num(agent.agentId) ?? 0,
         name: text(agent.name),
         status: text(agent.status),
+        phone: text(agent.phone),
         dealerId: text(agent.dealerId),
         dealerName: text(agent.dealerName),
         dealerMobile: text(agent.dealerMobile),
@@ -149,9 +151,13 @@ function formatWhen(value: string | null) {
   })
 }
 
-const DEEPCALL_DEALER_MOBILES = ["9251005606", "7014814733", "9672120012"]
+const DEEPCALL_DEALER_MOBILES = ["9251005606", "7014814733"]
+const DEEPCALL_EXCLUDED_DEALER_MOBILES = ["9672120012"]
 
 const lastTen = (value: unknown) => String(value ?? "").replace(/\D/g, "").slice(-10)
+
+const isExcludedDeepcallDealer = (mobile: unknown) =>
+  DEEPCALL_EXCLUDED_DEALER_MOBILES.includes(lastTen(mobile))
 
 export function DeepcallReportsPanel({
   from,
@@ -322,7 +328,9 @@ export function DeepcallReportsPanel({
         {account?.agents.length ? (
           <div className="space-y-1.5">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">DeepCall agents</p>
-            {account.agents.map((agent) => (
+            {account.agents
+              .filter((agent) => !isExcludedDeepcallDealer(agent.dealerMobile) && !isExcludedDeepcallDealer(agent.phone))
+              .map((agent) => (
               <div
                 key={agent.agentId}
                 className="flex flex-wrap items-center gap-2 rounded-xl border border-orange-100 bg-white px-3 py-2 dark:border-white/10 dark:bg-[#161616]"
@@ -347,7 +355,9 @@ export function DeepcallReportsPanel({
                     onChange={(event) => void assignDealer(agent.agentId, event.target.value)}
                   >
                     <option value="">Unassigned</option>
-                    {dealers.map((dealer) => (
+                    {dealers
+                      .filter((dealer) => !isExcludedDeepcallDealer(dealer.mobile))
+                      .map((dealer) => (
                       <option key={dealer.id} value={dealer.id}>
                         {dealer.name}
                       </option>

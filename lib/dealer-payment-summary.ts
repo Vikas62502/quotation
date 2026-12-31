@@ -38,7 +38,7 @@ export type DealerPaymentRow = {
   installments: DealerPaymentInstallment[]
   createdAt: string
   approvedAt?: string
-  /** Accounts final settlement — dealer Payments must not list these. */
+  /** Accounts final settlement. Dealer Payments lists these with remaining ₹0. */
   settled: boolean
 }
 
@@ -190,9 +190,44 @@ function resolvePaymentType(q: Quotation): DealerPaymentType {
 
 function getBankFees(q: Quotation): number {
   const type = resolvePaymentType(q)
-  if (type !== "loan" && type !== "mix") return 0
+  if (type === "cash") return 0
   const qx = q as Quotation & Record<string, unknown>
   return Math.max(0, Math.round(pickFinite(qx.bankFees, qx.bank_fees, qx.bankFee, qx.bank_fee)))
+}
+
+const ACCOUNTS_BANK_FEES_KEY = "quotationBankFees"
+
+function quotationBankFeeKeys(q: Quotation): string[] {
+  const qx = q as Quotation & Record<string, unknown>
+  const nested = asRecord(qx.quotation)
+  const vals = [q.id, qx.quotationId, qx.quotation_id, qx.quotationNumber, qx.quotation_number, nested?.id]
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const value of vals) {
+    const key = String(value ?? "").trim()
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push(key)
+  }
+  return out
+}
+
+/** Accounts keeps a bank-fee copy in this browser until the quotation GET echoes bankFees. */
+function storedAccountsBankFees(q: Quotation): number {
+  if (typeof window === "undefined") return 0
+  try {
+    const raw = localStorage.getItem(ACCOUNTS_BANK_FEES_KEY)
+    if (!raw) return 0
+    const parsed = JSON.parse(raw) as Record<string, unknown>
+    if (!parsed || typeof parsed !== "object") return 0
+    for (const key of quotationBankFeeKeys(q)) {
+      const amount = Math.max(0, Math.round(Number(parsed[key]) || 0))
+      if (amount > 0) return amount
+    }
+    return 0
+  } catch {
+    return 0
+  }
 }
 
 function paymentTypeLabel(type: DealerPaymentType): string {
@@ -360,36 +395,16 @@ export function summarizeQuotationPaymentLikeAccounts(q: Quotation): DealerAccou
     pickFinite(qx.subtotal, pricing.subtotal, pricing.totalAmount, qx.totalAmount, qx.finalAmount),
   )
 
-  const sourcePhases =
-    qx.installments ||
-    qx.paymentPhases ||
-    qx.quotationPaymentPhases ||
-    qx.payment_phases ||
-    qx.quotation_payment_phases ||
-    []
   let lastMode: string | undefined
-  const phases: DealerPaymentInstallment[] = (Array.isArray(sourcePhases) ? sourcePhases : []).map(
-    (raw, index) => {
-      const row = asRecord(raw) || {}
-      const phaseNumber = Number(row.phaseNumber || index + 1)
-      const paidAmount = Number(row.paidAmount || 0) || 0
-      const status = String(row.status || "pending")
-      let paymentMode = String(row.paymentMode || row.mode || row.payment_method || "").trim() || undefined
-      if (paymentMode) lastMode = paymentMode
-      else if (paidAmount > 0 || status === "partial" || status === "completed") {
-        paymentMode = lastMode || "cash"
-        lastMode = paymentMode
-      }
-      return {
-        phaseNumber,
-        phaseName: String(row.phaseName || `Installment ${index + 1}`),
-        paidAmount,
-        amount: Number(row.amount || 0) || 0,
-        paymentMode,
-        status,
-      }
-    },
-  )
+  const phases: DealerPaymentInstallment[] = extractPaymentPhases(q).map((phase) => {
+    let paymentMode = phase.paymentMode
+    if (paymentMode) lastMode = paymentMode
+    else if (phase.paidAmount > 0 || phase.status === "partial" || phase.status === "completed") {
+      paymentMode = lastMode || "cash"
+      lastMode = paymentMode
+    }
+    return { ...phase, paymentMode }
+  })
   const paidAmount = phases.reduce((sum, phase) => sum + phase.paidAmount, 0)
   const unpaidGap = Math.max(0, originalSubtotal - paidAmount)
 
@@ -437,8 +452,8 @@ export function summarizeQuotationPaymentLikeAccounts(q: Quotation): DealerAccou
   const paymentType = base.paymentType
   const details = asRecord(qx.paymentDetails)
   const detailsSnake = asRecord(qx.payment_details)
-  const bankFees =
-    paymentType === "loan" || paymentType === "mix"
+  const apiBankFees =
+    paymentType !== "cash"
       ? Math.max(
           0,
           Math.round(
@@ -455,6 +470,7 @@ export function summarizeQuotationPaymentLikeAccounts(q: Quotation): DealerAccou
           ),
         )
       : 0
+  const bankFees = apiBankFees > 0 ? apiBankFees : paymentType !== "cash" ? storedAccountsBankFees(q) : 0
 
   const capBeforeFees = Math.max(0, originalSubtotal - discount)
   const cap = Math.max(0, capBeforeFees - bankFees)
