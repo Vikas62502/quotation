@@ -25,6 +25,9 @@ type EligibleDealer = {
   remainingAmount: number
   cashDue: number
   loanDue: number
+  inactive?: boolean
+  whatsappTo?: string
+  representativeMissing?: boolean
 }
 
 type PreviewData = {
@@ -70,6 +73,9 @@ export function AdminDealerDueStatementSend({ enabled }: { enabled: boolean }) {
           ...dealer,
           cashDue: Number(dealer.cashDue || 0),
           loanDue: Number(dealer.loanDue || 0),
+          inactive: dealer.inactive === true,
+          whatsappTo: dealer.whatsappTo || dealer.dealerName,
+          representativeMissing: dealer.representativeMissing === true,
         })),
       })
     } catch (loadError) {
@@ -151,7 +157,16 @@ export function AdminDealerDueStatementSend({ enabled }: { enabled: boolean }) {
             <div className="max-h-64 space-y-1 overflow-y-auto text-sm text-amber-950">
               {dealers.map((dealer) => (
                 <div key={dealer.dealerId} className="flex items-center justify-between gap-3 rounded-md bg-white/80 px-2 py-1.5">
-                  <span className="min-w-0 truncate">{dealer.dealerName}</span>
+                  <span className="min-w-0 truncate">
+                    {dealer.dealerName}
+                    {dealer.inactive ? (
+                      <span className="block text-xs text-amber-900/70">
+                        {dealer.representativeMissing
+                          ? "Inactive · assign a senior representative"
+                          : `Inactive · WhatsApp to ${dealer.whatsappTo}`}
+                      </span>
+                    ) : null}
+                  </span>
                   <span className="flex shrink-0 items-center gap-2">
                     <span className="text-right tabular-nums">
                       <span className="block">{dealer.customerCount} · {formatStatementAmount(dealer.remainingAmount)}</span>
@@ -185,8 +200,12 @@ export function AdminDealerDueStatementSend({ enabled }: { enabled: boolean }) {
             <AlertDialogTitle>{pendingDealer ? `Send due statement to ${pendingDealer.dealerName}?` : "Send due statements?"}</AlertDialogTitle>
             <AlertDialogDescription>
               {pendingDealer
-                ? `WhatsApp will go to ${pendingDealer.dealerName} with the remaining amount ${formatStatementAmount(pendingDealer.remainingAmount)}.`
-                : `WhatsApp will go to ${preview?.eligibleCount || 0} dealer${(preview?.eligibleCount || 0) === 1 ? "" : "s"} whose installation-done remaining amount is above ₹0. Dealers with ₹0 remaining will not receive it.`}
+                ? pendingDealer.inactive
+                  ? pendingDealer.representativeMissing
+                    ? `${pendingDealer.dealerName} is inactive and has no senior representative. The due stays ${formatStatementAmount(pendingDealer.remainingAmount)} and WhatsApp will not be sent until a senior representative is assigned.`
+                    : `WhatsApp will go to ${pendingDealer.whatsappTo} with ${pendingDealer.dealerName}'s remaining amount ${formatStatementAmount(pendingDealer.remainingAmount)}.`
+                  : `WhatsApp will go to ${pendingDealer.dealerName} with the remaining amount ${formatStatementAmount(pendingDealer.remainingAmount)}.`
+                : `WhatsApp will go for each dealer whose installation-done remaining amount is above ₹0. An inactive dealer's due stays the same amount and goes to the senior representative. Dealers with ₹0 remaining will not receive it.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

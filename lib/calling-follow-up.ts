@@ -9,8 +9,9 @@ export const FOLLOW_UP_STAGE_STORE_KEY = "chairbordFollowUpStages"
 export const QUOTATION_CALLING_LEAD_KEY = "quotationCallingLeadId"
 
 export const CUSTOM_LEAD_SOURCE_OPTIONS = [
+  { value: "normal", label: "Normal lead" },
   { value: "social_media", label: "Social Media" },
-  { value: "reference", label: "Personal Reference" },
+  { value: "reference", label: "Reference" },
   { value: "deepcall", label: "DeepCall" },
   { value: "whatsapp_ads", label: "Whats app ads" },
 ] as const
@@ -55,7 +56,7 @@ export function callingLeadSourceKey(lead: FollowUpLeadLike | null | undefined) 
     .trim()
     .toLowerCase()
     .replace(/[\s-]+/g, "_")
-  if (source === "deepcall" || source === "reference" || source === "whatsapp_ads") return source
+  if (source === "deepcall" || source === "reference" || source === "whatsapp_ads" || source === "normal") return source
   if (isSocialFollowUpLead(lead) || source === "social_media" || source === "social") return "social_media"
   return "calling_data"
 }
@@ -63,6 +64,7 @@ export function callingLeadSourceKey(lead: FollowUpLeadLike | null | undefined) 
 export function callingLeadSourceLabel(lead: FollowUpLeadLike | null | undefined) {
   const key = callingLeadSourceKey(lead)
   if (key === "social_media") return "Social Media"
+  if (key === "normal") return "Normal lead"
   if (key === "calling_data") return "Calling data"
   return customLeadSourceLabel(key) || "Calling data"
 }

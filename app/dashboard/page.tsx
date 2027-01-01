@@ -28,7 +28,7 @@ import { VisitManagementDialog } from "@/components/visit-management-dialog"
 import { api, ApiError, apiErrorToUserMessage, prefetchCallingQueue } from "@/lib/api"
 import { readScreenCache, writeScreenCache } from "@/lib/screen-data-cache"
 import { useQuotationDocumentFileUpload } from "@/hooks/use-quotation-document-file-upload"
-import { buildDocumentsMultipartFormData, firstPendingDocumentFileField } from "@/lib/quotation-documents-form"
+import { buildDocumentsMultipartFormData, firstPendingDocumentFileField, mergeSavedDocumentFiles } from "@/lib/quotation-documents-form"
 import { calculateSystemSize } from "@/lib/pricing-tables"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
@@ -233,6 +233,15 @@ export default function DashboardPage() {
       "customer_with_house_photo",
       "customerWithHousePhotoUrl",
     ])
+    seeded.isCompliantSenior = Boolean(pickFirstValue(sources, ["isCompliantSenior", "is_compliant_senior"]))
+    seeded.compliantAadharFront = pickFirstValue(sources, ["compliantAadharFront", "compliant_aadhar_front", "compliantAadharFrontUrl"])
+    seeded.compliantAadharBack = pickFirstValue(sources, ["compliantAadharBack", "compliant_aadhar_back", "compliantAadharBackUrl"])
+    seeded.compliantPanImage = pickFirstValue(sources, ["compliantPanImage", "compliant_pan_image", "compliantPanImageUrl"])
+    seeded.compliantBankPassbookImage = pickFirstValue(sources, [
+      "compliantBankPassbookImage",
+      "compliant_bank_passbook_image",
+      "compliantBankPassbookImageUrl",
+    ])
 
     return seeded
   }
@@ -241,19 +250,26 @@ export default function DashboardPage() {
     openQuotationDocumentPreview(value, documentsQuotation?.id)
   }
 
-  const openDocumentsDialogForQuotation = (quotation: Quotation) => {
-    setDocumentsQuotation(quotation)
-    setDocumentsFormById((prev) => {
-      const existing = prev[quotation.id]
-      if (existing) return prev
-
-      return {
-        ...prev,
-        [quotation.id]: {
-          ...seedDocumentsFormFromQuotation(quotation),
-        },
+  const openDocumentsDialogForQuotation = async (quotation: Quotation) => {
+    let source = quotation
+    if (useApi) {
+      try {
+        const fullQuotation = await api.quotations.getById(quotation.id)
+        source = { ...quotation, ...(fullQuotation as Quotation) }
+      } catch (error) {
+        toast({
+          title: "Could not load uploaded files",
+          description: apiErrorToUserMessage(error),
+          variant: "destructive",
+        })
       }
-    })
+    }
+    const seeded = seedDocumentsFormFromQuotation(source)
+    setDocumentsQuotation(source)
+    setDocumentsFormById((prev) => ({
+      ...prev,
+      [quotation.id]: mergeSavedDocumentFiles(prev[quotation.id], seeded),
+    }))
     setDocumentsDialogOpen(true)
   }
 
@@ -1724,10 +1740,10 @@ export default function DashboardPage() {
                           setDocumentsQuotation(mergedQuotation)
                           setDocumentsFormById((prev) => ({
                             ...prev,
-                            [documentsQuotation.id]: {
-                              ...seedDocumentsFormFromQuotation(mergedQuotation),
-                              ...(prev[documentsQuotation.id] || {}),
-                            },
+                            [documentsQuotation.id]: mergeSavedDocumentFiles(
+                              prev[documentsQuotation.id],
+                              seedDocumentsFormFromQuotation(mergedQuotation),
+                            ),
                           }))
                         } catch (refreshError) {
                           console.warn("Could not refresh documents after submit:", refreshError)

@@ -60,6 +60,8 @@ export interface Dealer {
   office_location?: string
   moduleFieldPermissions?: ModuleFieldPermissions
   modulePermissions?: ModuleFieldPermissions
+  representativeIds?: string[]
+  seniorRepresentativeId?: string | null
 }
 
 export interface Visitor {

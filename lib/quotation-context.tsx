@@ -62,7 +62,7 @@ export interface Customer {
   }
   /** Free-text notes (e.g. from Calling Data remarks / customer note). */
   remarks?: string
-  /** social_media | reference | deepcall | whatsapp_ads */
+  /** normal | social_media | reference | deepcall | whatsapp_ads */
   leadSource?: string
   campaignName?: string
 }

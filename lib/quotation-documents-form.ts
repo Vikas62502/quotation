@@ -17,6 +17,21 @@ export const QUOTATION_DOCUMENT_FILE_KEYS = [
 
 export type QuotationDocumentFileKey = (typeof QUOTATION_DOCUMENT_FILE_KEYS)[number]
 
+/** Keep a newly chosen File, otherwise fill an empty slot from the saved quotation document. */
+export function mergeSavedDocumentFiles(
+  current: Record<string, any> | null | undefined,
+  saved: Record<string, any>,
+): Record<string, any> {
+  const next = { ...(current || {}), ...saved }
+  if (!current) return next
+  for (const key of QUOTATION_DOCUMENT_FILE_KEYS) {
+    if (current[key] instanceof File) next[key] = current[key]
+    else if (saved[key]) next[key] = saved[key]
+    else if (current[key]) next[key] = current[key]
+  }
+  return next
+}
+
 export function firstPendingDocumentFileField(form: Record<string, unknown>): string | null {
   for (const key of QUOTATION_DOCUMENT_FILE_KEYS) {
     if (form[key] instanceof File) return key

@@ -117,14 +117,22 @@ function FileField({
         onChange={(e) => onSelect(e.target.files?.[0] ?? null)}
       />
       {value ? (
-        <Button
-          type="button"
-          variant="link"
-          className="mt-1 h-auto p-0 text-[11px] text-orange-600 dark:text-orange-400"
-          onClick={() => onPreview(value)}
-        >
-          View uploaded file
-        </Button>
+        <div className="mt-1 flex min-w-0 items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1.5">
+          <span className="shrink-0 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">Uploaded</span>
+          <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground dark:text-zinc-300">
+            {typeof File !== "undefined" && value instanceof File
+              ? value.name
+              : String(value).split("?")[0].split("/").pop() || "Uploaded file"}
+          </span>
+          <Button
+            type="button"
+            variant="link"
+            className="h-auto shrink-0 p-0 text-[11px] text-orange-600 dark:text-orange-400"
+            onClick={() => onPreview(value)}
+          >
+            View uploaded file
+          </Button>
+        </div>
       ) : null}
     </Field>
   )

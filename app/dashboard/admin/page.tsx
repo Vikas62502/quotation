@@ -183,7 +183,7 @@ import { normalizeDivisionAccess, quotationDivision, type DivisionAccess } from 
 import { syncAssignableVisitorsFromUsers } from "@/lib/visitor-assignable-directory"
 import { syncAssignableQuotationFromUsers } from "@/lib/quotation-assignable-directory"
 import { useQuotationDocumentFileUpload } from "@/hooks/use-quotation-document-file-upload"
-import { buildDocumentsMultipartFormData, firstPendingDocumentFileField } from "@/lib/quotation-documents-form"
+import { buildDocumentsMultipartFormData, firstPendingDocumentFileField, mergeSavedDocumentFiles } from "@/lib/quotation-documents-form"
 import { getRealtime } from "@/lib/realtime"
 import { governmentIds, indianStates } from "@/lib/quotation-data"
 const AdminPanelChunkFallback = () => (
@@ -761,6 +761,25 @@ function QuotationApprovedAmountLines(quotation: Quotation | Record<string, unkn
 
 function formatOverviewRevenueInr(amount: number): string {
   return `₹${Math.round(amount).toLocaleString("en-IN")}`
+}
+
+function dealerRepresentativeFields(row: {
+  representativeIds?: unknown
+  representative_ids?: unknown
+  seniorRepresentativeId?: unknown
+  senior_representative_id?: unknown
+}): { representativeIds: string[]; seniorRepresentativeId: string | null } {
+  const raw = Array.isArray(row.representativeIds)
+    ? row.representativeIds
+    : Array.isArray(row.representative_ids)
+      ? row.representative_ids
+      : []
+  const representativeIds = Array.from(new Set(raw.map((id) => String(id || "").trim()).filter(Boolean)))
+  const senior = String(row.seniorRepresentativeId || row.senior_representative_id || "").trim()
+  return {
+    representativeIds,
+    seniorRepresentativeId: senior && representativeIds.includes(senior) ? senior : representativeIds[0] || null,
+  }
 }
 
 const OVERVIEW_TILE_TONES = {
@@ -2546,9 +2565,12 @@ function AdminPanelPage() {
     officeLocation: "" as OfficeLocation | "",
     divisionAccess: "everyone" as DivisionAccess,
     moduleFieldPermissions: {} as ModuleFieldPermissions,
+    representativeIds: [] as string[],
+    seniorRepresentativeId: "" as string,
   })
   const [newAccountManager, setNewAccountManager] = useState(emptyUnifiedUserForm)
   const [dealerSearchTerm, setDealerSearchTerm] = useState("")
+  const [dealerSearchUnlocked, setDealerSearchUnlocked] = useState(false)
   const [showInactiveManagedUsers, setShowInactiveManagedUsers] = useState(false)
   const [editingCustomer, setEditingCustomer] = useState<any | null>(null)
   const [customerEditDialogOpen, setCustomerEditDialogOpen] = useState(false)
@@ -4271,6 +4293,7 @@ function AdminPanelPage() {
                   permissions: accessGrantsFromRecord(d),
                   moduleFieldPermissions: modulePermissionsFromApiRow(d),
                   modulePermissions: modulePermissionsFromApiRow(d),
+                  ...dealerRepresentativeFields(d),
                 }))
               if (!isStale()) setDealers(dealersList)
             } catch (dealersError) {
@@ -4872,6 +4895,7 @@ function AdminPanelPage() {
               permissions: accessGrantsFromRecord(d),
               moduleFieldPermissions: modulePermissionsFromApiRow(d),
               modulePermissions: modulePermissionsFromApiRow(d),
+              ...dealerRepresentativeFields(d),
             }))
             setDealers(dealersList)
           } catch (dealersError) {
@@ -5163,6 +5187,7 @@ function AdminPanelPage() {
           permissions: accessGrantsFromRecord(d),
           moduleFieldPermissions: modulePermissionsFromApiRow(d),
           modulePermissions: modulePermissionsFromApiRow(d),
+          ...dealerRepresentativeFields(d),
         }))
       setDealers(dealersList)
 
@@ -5941,6 +5966,8 @@ function AdminPanelPage() {
           (d as any).moduleFieldPermissions ?? (d as any).modulePermissions,
         ),
       ),
+      ...dealerRepresentativeFields(d),
+      seniorRepresentativeId: dealerRepresentativeFields(d).seniorRepresentativeId || "",
     })
     setAccountManagerDialogOpen(true)
   }
@@ -11277,15 +11304,14 @@ function AdminPanelPage() {
 
       setDocumentsFormById((prev) => ({
         ...prev,
-        [quotation.id]: {
+        [quotation.id]: mergeSavedDocumentFiles(prev[quotation.id], {
           ...getDocumentsForm(quotation.id),
           ...mapped,
           // Fallback prefill for B2C/inventory flows where backend may not echo KYC docs payload
           contactPhone: String((mapped.contactPhone || contactPhoneFallback) || ""),
           contactEmail: String((mapped.contactEmail || contactEmailFallback) || ""),
           electricityKno: String((mapped.electricityKno || documents.electricityKno || electricityKnoFallback) || ""),
-          ...(prev[quotation.id] || {}),
-        },
+        }),
       }))
       setDocumentsQuotation(quotationWithDocuments)
       setDocumentsDialogOpen(true)
@@ -15974,6 +16000,10 @@ function AdminPanelPage() {
                     placeholder="Search name, email, mobile, username, access…"
                     value={dealerSearchTerm}
                     onChange={(e) => setDealerSearchTerm(e.target.value)}
+                    name="managed-user-search"
+                    autoComplete="off"
+                    readOnly={!dealerSearchUnlocked}
+                    onFocus={() => setDealerSearchUnlocked(true)}
                     className="h-8 border-fuchsia-200/80 bg-white pl-8 text-sm focus-visible:ring-fuchsia-200"
                   />
                 </div>
@@ -16111,6 +16141,34 @@ function AdminPanelPage() {
                                   </span>
                                 ) : null}
                               </div>
+                              {row.kind === "dealer" && d && d.username !== ADMIN_USERNAME ? (
+                                <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-fuchsia-900/80">
+                                  <span className="font-medium">Representatives</span>
+                                  {(d.representativeIds || []).length === 0 ? (
+                                    <span className="text-muted-foreground">None assigned</span>
+                                  ) : (
+                                    (d.representativeIds || []).map((id) => {
+                                      const person = managedUsers.find(
+                                        (user) => (user.dealer?.id || user.visitor?.id || user.operations?.id || user.id) === id,
+                                      )
+                                      const label = person
+                                        ? `${person.firstName} ${person.lastName}`.trim()
+                                        : id
+                                      const senior = d.seniorRepresentativeId === id
+                                      return (
+                                        <Badge
+                                          key={id}
+                                          variant="outline"
+                                          className="h-5 border-fuchsia-200 bg-white px-1.5 text-[10px] text-fuchsia-900"
+                                        >
+                                          {label}
+                                          {senior ? " · Senior" : ""}
+                                        </Badge>
+                                      )
+                                    })
+                                  )}
+                                </div>
+                              ) : null}
                             </div>
                             <div className="flex w-full shrink-0 flex-wrap items-center justify-between gap-2 md:w-auto md:flex-col md:items-end md:justify-start">
                               {row.kind === "dealer" ? (
@@ -19341,6 +19399,8 @@ function AdminPanelPage() {
                   <Label htmlFor="am-username">Username *</Label>
                   <Input
                     id="am-username"
+                    name="managed-user-username"
+                    autoComplete="off"
                     value={newAccountManager.username}
                     onChange={(e) => setNewAccountManager({ ...newAccountManager, username: e.target.value })}
                     placeholder="Enter username"
@@ -19356,13 +19416,86 @@ function AdminPanelPage() {
                   </Label>
                   <Input
                     id="am-password"
+                    name="managed-user-new-password"
                     type="password"
+                    autoComplete="new-password"
                     value={newAccountManager.password}
                     onChange={(e) => setNewAccountManager({ ...newAccountManager, password: e.target.value })}
                     placeholder={editingManagedKind ? "Enter new password" : "Enter password"}
                   />
                 </div>
               </div>
+
+              {editingManagedKind === "dealer" && editingDealer && editingDealer.username !== ADMIN_USERNAME ? (
+                <div className="space-y-2 rounded-xl border border-fuchsia-200/70 bg-white p-3 shadow-sm">
+                  <Label className="text-xs font-semibold uppercase tracking-wide text-fuchsia-900/80">
+                    Representatives
+                  </Label>
+                  <p className="text-[11px] text-muted-foreground">
+                    If this dealer is inactive, the same due amount goes on WhatsApp to the senior representative.
+                  </p>
+                  <div className="max-h-36 space-y-1 overflow-y-auto rounded border border-border/40 p-2">
+                    {managedUsers
+                      .filter((user) => {
+                        const id = user.dealer?.id || user.operations?.id || user.visitor?.id || user.id
+                        return id !== editingDealer.id && user.isActive !== false
+                      })
+                      .map((user) => {
+                        const id = String(user.dealer?.id || user.operations?.id || user.visitor?.id || user.id)
+                        const checked = newAccountManager.representativeIds.includes(id)
+                        return (
+                          <label key={id} className="flex items-center gap-2 rounded-sm px-1 py-0.5 text-xs hover:bg-accent">
+                            <Checkbox
+                              checked={checked}
+                              onCheckedChange={(value) => {
+                                const on = value === true
+                                setNewAccountManager((prev) => {
+                                  const representativeIds = on
+                                    ? Array.from(new Set([...prev.representativeIds, id]))
+                                    : prev.representativeIds.filter((item) => item !== id)
+                                  const seniorRepresentativeId = representativeIds.includes(prev.seniorRepresentativeId)
+                                    ? prev.seniorRepresentativeId
+                                    : representativeIds[0] || ""
+                                  return { ...prev, representativeIds, seniorRepresentativeId }
+                                })
+                              }}
+                            />
+                            <span>
+                              {user.firstName} {user.lastName}
+                            </span>
+                          </label>
+                        )
+                      })}
+                  </div>
+                  {newAccountManager.representativeIds.length > 0 ? (
+                    <div className="space-y-1">
+                      <Label className="text-[11px] text-muted-foreground">Senior representative</Label>
+                      <Select
+                        value={newAccountManager.seniorRepresentativeId || newAccountManager.representativeIds[0]}
+                        onValueChange={(value) =>
+                          setNewAccountManager((prev) => ({ ...prev, seniorRepresentativeId: value }))
+                        }
+                      >
+                        <SelectTrigger className="h-8 text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {newAccountManager.representativeIds.map((id) => {
+                            const person = managedUsers.find(
+                              (user) => (user.dealer?.id || user.visitor?.id || user.operations?.id || user.id) === id,
+                            )
+                            return (
+                              <SelectItem key={id} value={id}>
+                                {person ? `${person.firstName} ${person.lastName}`.trim() : id}
+                              </SelectItem>
+                            )
+                          })}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
 
               <div className="space-y-4">
                 <Label className="text-base font-semibold">Personal Information</Label>
@@ -19753,6 +19886,9 @@ function AdminPanelPage() {
                       division_access: newAccountManager.divisionAccess,
                       moduleFieldPermissions: syncedModulePermissions,
                       modulePermissions: syncedModulePermissions,
+                      representativeIds: editingManagedKind === "dealer" ? newAccountManager.representativeIds : undefined,
+                      seniorRepresentativeId:
+                        editingManagedKind === "dealer" ? newAccountManager.seniorRepresentativeId || null : undefined,
                     }
 
                     const persistLocalUserPermissionOverrides = () => {
@@ -19945,6 +20081,8 @@ function AdminPanelPage() {
                                 division: newAccountManager.officeLocation || undefined,
                                 divisionAccess: newAccountManager.divisionAccess,
                                 division_access: newAccountManager.divisionAccess,
+                                representativeIds: newAccountManager.representativeIds,
+                                seniorRepresentativeId: newAccountManager.seniorRepresentativeId || null,
                               })
                             }
                           }
@@ -20139,6 +20277,12 @@ function AdminPanelPage() {
                             divisionAccess: newAccountManager.divisionAccess,
                             moduleFieldPermissions: syncedModulePermissions,
                             modulePermissions: syncedModulePermissions,
+                            ...(editingManagedKind === "dealer"
+                              ? {
+                                  representativeIds: newAccountManager.representativeIds,
+                                  seniorRepresentativeId: newAccountManager.seniorRepresentativeId || null,
+                                }
+                              : {}),
                           }
                           startTransition(() => {
                             if (editingManagedKind === "dealer" && editingDealer) {

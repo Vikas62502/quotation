@@ -158,7 +158,7 @@ type CallingLead = {
   uploadBatchId?: string
   uploadFileName?: string
   sourceType?: string
-  /** Create-custom-lead dropdown: social_media | reference | deepcall | whatsapp_ads */
+  /** Create-custom-lead dropdown: normal | social_media | reference | deepcall | whatsapp_ads */
   leadSource?: string
   sheetSourceId?: string
   platform?: string
@@ -566,8 +566,9 @@ function AnalyticsStat({
 }
 
 const CUSTOM_LEAD_SOURCE_OPTIONS = [
+  { value: "normal", label: "Normal lead" },
   { value: "social_media", label: "Social Media" },
-  { value: "reference", label: "Personal Reference" },
+  { value: "reference", label: "Reference" },
   { value: "deepcall", label: "DeepCall" },
   { value: "whatsapp_ads", label: "Whats app ads" },
 ] as const
@@ -586,7 +587,7 @@ function matchesHistorySourceFilter(
   if (filter === "all") return true
   const key = callingLeadSourceKey(item)
   if (filter === "social") return key === "social_media"
-  if (filter === "normal") return key === "calling_data"
+  if (filter === "normal") return key === "calling_data" || key === "normal"
   return key === filter
 }
 
@@ -1389,7 +1390,7 @@ function CallingDataPage() {
     if (!customLeadSourceLabel(leadSource)) {
       toast({
         title: "Lead source required",
-        description: "Choose Social Media, Personal Reference, DeepCall, or Whats app ads.",
+        description: "Choose Normal lead, Reference, Social Media, DeepCall, or Whats app ads.",
         variant: "destructive",
       })
       return
