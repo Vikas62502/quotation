@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Search, Users, FileText, Edit } from "lucide-react"
 import type { Quotation } from "@/lib/quotation-context"
 import { api, ApiError } from "@/lib/api"
+import { fetchAllPaginatedQuotationListPages } from "@/lib/fetch-paginated-quotation-list"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -90,13 +91,21 @@ export default function CustomersPage() {
     setIsLoading(true)
     try {
       if (useApi) {
-        // Get all customers for this dealer
-        const response = await api.customers.getAll()
-        const customersList = response.customers || []
+        // Customer list defaults to 20 rows, so keep paging until every customer is loaded.
+        const customersList: any[] = []
+        for (let page = 1; page <= 50; page += 1) {
+          const response = await api.customers.getAll({ page, limit: 100 })
+          const batch = Array.isArray(response?.customers) ? response.customers : []
+          customersList.push(...batch)
+          const hasNext = Boolean(response?.pagination?.hasNext)
+          if (!hasNext || batch.length === 0) break
+        }
         
         // Get quotations to aggregate data
-        const quotationsResponse = await api.quotations.getAll()
-        const dealerQuotations = (quotationsResponse.quotations || [])
+        const quotationsResponse = await fetchAllPaginatedQuotationListPages((page, limit) =>
+          api.quotations.getAll({ page, limit, includeMedia: false, includeVisits: false }),
+        )
+        const dealerQuotations = quotationsResponse.rows
           .filter((q: any) => q.dealerId === dealer.id)
 
         const customerMap = new Map<string, CustomerData>()

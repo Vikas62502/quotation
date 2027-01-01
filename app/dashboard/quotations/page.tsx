@@ -19,6 +19,7 @@ import { QuotationDetailsDialog } from "@/components/quotation-details-dialog"
 import { VisitManagementDialog } from "@/components/visit-management-dialog"
 import { DocumentSubmissionDialog } from "@/components/document-submission-dialog"
 import { api, apiErrorToUserMessage, getAuthToken } from "@/lib/api"
+import { fetchAllPaginatedQuotationListPages } from "@/lib/fetch-paginated-quotation-list"
 import { useQuotationDocumentFileUpload } from "@/hooks/use-quotation-document-file-upload"
 import { MotivationalLoader } from "@/components/motivational-loader"
 import { buildDocumentsMultipartFormData, firstPendingDocumentFileField, mergeSavedDocumentFiles } from "@/lib/quotation-documents-form"
@@ -261,14 +262,22 @@ export default function QuotationsPage() {
     try {
       if (useApi) {
         if (!getAuthToken()) return
-        let response: Awaited<ReturnType<typeof api.quotations.getAll>>
+        let rows: unknown[] = []
         try {
-          response = await api.quotations.getAll()
+          rows = (
+            await fetchAllPaginatedQuotationListPages((page, limit) =>
+              api.quotations.getAll({ page, limit, includeMedia: false, includeVisits: false }),
+            )
+          ).rows
         } catch {
           await new Promise((resolve) => window.setTimeout(resolve, 900))
-          response = await api.quotations.getAll()
+          rows = (
+            await fetchAllPaginatedQuotationListPages((page, limit) =>
+              api.quotations.getAll({ page, limit, includeMedia: false, includeVisits: false }),
+            )
+          ).rows
         }
-        const dealerQuotations = (response.quotations || [])
+        const dealerQuotations = rows
           .map((q: any) => {
             const rawFileLogin = q.fileLoginStatus ?? q.file_login_status
             const fileLoginStatusNorm =

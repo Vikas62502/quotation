@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react"
 import { api, ApiError } from "./api"
 import { clearScreenCache, readScreenCache, writeScreenCache } from "./screen-data-cache"
+import { fetchAllPaginatedQuotationListPages } from "./fetch-paginated-quotation-list"
 import { useAuth } from "./auth-context"
 import { calculateSystemSize, determinePhase } from "./pricing-tables"
 import {
@@ -425,10 +426,9 @@ export function QuotationProvider({ children }: { children: ReactNode }) {
     const dealerCacheName = `dealer-quotations:${dealer.id}`
     if (!force) {
       const cached = readScreenCache<Quotation[]>(dealerCacheName)
-      if (Array.isArray(cached)) {
+      if (Array.isArray(cached) && cached.length > 0) {
         setQuotations(cached)
         setIsLoading(false)
-        return
       }
     }
     
@@ -437,8 +437,10 @@ export function QuotationProvider({ children }: { children: ReactNode }) {
     
     try {
       if (useApi) {
-        const response = await api.quotations.getAll()
-        const dealerQuotations = (response.quotations || []).map((q: any) => ({
+        const { rows } = await fetchAllPaginatedQuotationListPages((page, limit) =>
+          api.quotations.getAll({ page, limit, includeMedia: false, includeVisits: false }),
+        )
+        const dealerQuotations = rows.map((q: any) => ({
           ...q,
           status: q.status || "pending",
         }))

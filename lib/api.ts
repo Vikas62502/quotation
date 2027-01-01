@@ -1632,6 +1632,7 @@ export const api = {
         startDate?: string
         endDate?: string
         range?: "daily" | "weekly" | "monthly" | "last_month" | "all" | "custom"
+        groupBy?: "month"
       }) => {
         const queryParams = new URLSearchParams()
         if (params) {

@@ -125,27 +125,21 @@ export function DealerFyAnalytics({ quotations, loading, className }: DealerFyAn
           startDate: from,
           endDate: to,
           range: "custom",
-          page: 1,
-          limit: 500,
+          groupBy: "month",
         })
-        const items = Array.isArray((response as any)?.data)
-          ? (response as any).data
-          : Array.isArray((response as any)?.items)
-            ? (response as any).items
-            : Array.isArray(response)
-              ? response
-              : []
+        const monthly =
+          (response as any)?.monthly && typeof (response as any).monthly === "object"
+            ? (response as any).monthly
+            : (response as any)?.data?.monthly && typeof (response as any).data.monthly === "object"
+              ? (response as any).data.monthly
+              : {}
         const map: Record<string, { calls: number; connected: number }> = {}
-        for (const m of months) map[m.key] = { calls: 0, connected: 0 }
-        for (const raw of items) {
-          const at = String(raw?.actionAt || raw?.createdAt || raw?.updatedAt || "")
-          const d = at ? new Date(at) : null
-          if (!d || Number.isNaN(d.getTime())) continue
-          const key = monthKeyOfDate(d)
-          if (!map[key]) map[key] = { calls: 0, connected: 0 }
-          map[key].calls += 1
-          const status = String(raw?.connectionStatus || raw?.status || raw?.action || "").toLowerCase()
-          if (status.includes("connect") && !status.includes("not")) map[key].connected += 1
+        for (const m of months) {
+          const row = monthly[m.key]
+          map[m.key] = {
+            calls: Number(row?.calls) || 0,
+            connected: Number(row?.connected) || 0,
+          }
         }
         if (!cancelled) setCallingByMonth(map)
       } catch {

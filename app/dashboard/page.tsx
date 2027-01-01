@@ -27,6 +27,7 @@ import { QuotationDetailsDialog } from "@/components/quotation-details-dialog"
 import { VisitManagementDialog } from "@/components/visit-management-dialog"
 import { api, ApiError, apiErrorToUserMessage, prefetchCallingQueue } from "@/lib/api"
 import { readScreenCache, writeScreenCache } from "@/lib/screen-data-cache"
+import { fetchAllPaginatedQuotationListPages } from "@/lib/fetch-paginated-quotation-list"
 import { useQuotationDocumentFileUpload } from "@/hooks/use-quotation-document-file-upload"
 import { buildDocumentsMultipartFormData, firstPendingDocumentFileField, mergeSavedDocumentFiles } from "@/lib/quotation-documents-form"
 import { calculateSystemSize } from "@/lib/pricing-tables"
@@ -317,19 +318,20 @@ export default function DashboardPage() {
 
     const dealerCacheName = `dealer-dashboard:${dealer.id}`
     const cached = readScreenCache<Quotation[]>(dealerCacheName)
-    if (Array.isArray(cached)) {
+    if (Array.isArray(cached) && cached.length > 0) {
       dealerCacheReadyRef.current = true
       setQuotations(cached)
       setIsLoading(false)
       void loadVisitsForQuotations(cached)
-      return
+    } else {
+      setIsLoading(true)
     }
-
-    setIsLoading(true)
     try {
       if (useApi) {
-        const response = await api.quotations.getAll()
-        const dealerQuotations = (response.quotations || [])
+        const { rows } = await fetchAllPaginatedQuotationListPages((page, limit) =>
+          api.quotations.getAll({ page, limit, includeMedia: false, includeVisits: false }),
+        )
+        const dealerQuotations = rows
           .map((q: any) => ({
             ...q,
             id: q.id,
