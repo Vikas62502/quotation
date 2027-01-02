@@ -1132,7 +1132,16 @@ function appendInstallmentWithMode(
   const next = redistributeInstallmentAmounts(subtotal, sorted.length + 1, sorted)
   if (next.length === 0) return next
   const last = next[next.length - 1]
-  next[next.length - 1] = { ...last, paymentMode }
+  const cashOffice = paymentMode === "cash" || paymentMode === "upi"
+  next[next.length - 1] = {
+    ...last,
+    paymentMode,
+    collectDestination: cashOffice ? "chairbord" : undefined,
+    collectKind: undefined,
+    collectSelfAmount: undefined,
+    collectChairbordAmount: undefined,
+    collectVendorId: undefined,
+  }
   return next
 }
 
@@ -2082,6 +2091,11 @@ function redistributeInstallmentAmounts(
       paymentMode: normalizePaymentMode(
         existingPhase?.paymentMode || (existingPhase as any)?.mode || (existingPhase as any)?.payment_method,
       ),
+      collectDestination: existingPhase?.collectDestination,
+      collectKind: existingPhase?.collectKind,
+      collectSelfAmount: existingPhase?.collectSelfAmount,
+      collectChairbordAmount: existingPhase?.collectChairbordAmount,
+      collectVendorId: existingPhase?.collectVendorId,
       transactionId: existingPhase?.transactionId,
       note: (existingPhase as any)?.note || (existingPhase as any)?.remarks || "",
     }
@@ -5715,7 +5729,9 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
       return undefined
     }
     const collectError = activePayment.phases.find((phase) => {
-      if (!isCashOrUpiPaymentMode(phase.paymentMode)) return false
+      const mode =
+        normalizePaymentMode(phase.paymentMode) || defaultInstallmentPaymentMode(activePayment)
+      if (!isCashOrUpiPaymentMode(mode)) return false
       if (!isCollectOtherLike(phase.collectDestination)) return false
       const paid = roundCollectInr(phase.paidAmount)
       if (paid <= 0) return false
@@ -5790,15 +5806,18 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
           (Number(phase.paidAmount) || 0) > 0 ||
           phase.status === "partial" ||
           phase.status === "completed"
-        const cashCollect = isCashOrUpiPaymentMode(modeNorm || phase.paymentMode)
+        const savedMode = modeNorm || (needsMode ? defaultInstallmentPaymentMode(activePayment) : undefined)
+        const cashCollect = isCashOrUpiPaymentMode(savedMode)
         const paid = roundCollectInr(phase.paidAmount)
         const collectVendorId = cashCollect ? resolvePhaseCollectVendorId(phase) : undefined
-        const otherAmount = cashCollect ? collectLeaserAmount({ ...phase, collectVendorId }) : 0
-        const isOther = cashCollect && isCollectOtherLike(phase.collectDestination) && otherAmount > 0
+        const otherAmount = cashCollect ? collectLeaserAmount({ ...phase, paymentMode: savedMode, collectVendorId }) : 0
+        const isOther = cashCollect && isCollectOtherLike(phase.collectDestination)
         const collectKind: "complete" | "partial" | undefined = cashCollect
-          ? isOther && otherAmount < paid
+          ? isOther && paid > 0 && otherAmount < paid
             ? "partial"
-            : "complete"
+            : isOther
+              ? "complete"
+              : undefined
           : undefined
         const collectSelfAmount = cashCollect ? (isOther ? otherAmount : 0) : undefined
         const collectChairbordAmount = cashCollect ? (isOther ? Math.max(0, paid - otherAmount) : paid) : undefined
@@ -5817,7 +5836,7 @@ export function AccountManagementView({ embedded = false }: { embedded?: boolean
           status: phase.status,
           dueDate: phase.dueDate || undefined,
           paymentDate: phase.paymentDate || undefined,
-          paymentMode: modeNorm || (needsMode ? paymentModeFromPhases : undefined),
+          paymentMode: savedMode || (needsMode ? paymentModeFromPhases : undefined),
           collectDestination,
           collect_destination: collectDestination,
           collectKind,
