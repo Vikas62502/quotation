@@ -264,6 +264,11 @@ function NewQuotationPageContent() {
       setCurrentStep(2)
       return
     }
+    const selectedDealerId = String(customer.forDealerId || "").trim()
+    if (selectedDealerId && dealer?.id && selectedDealerId !== dealer.id) {
+      setCurrentStep(2)
+      return
+    }
 
     setLinkingLead(true)
     try {
@@ -436,6 +441,7 @@ function NewQuotationPageContent() {
               initialData={customerFormInitial}
               locked={lockCustomer}
               requireLeadSource={!lockCustomer}
+              allowOtherDealer={!lockCustomer}
               isSaving={linkingLead}
             />
           )}

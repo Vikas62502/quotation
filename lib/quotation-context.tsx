@@ -66,6 +66,9 @@ export interface Customer {
   /** normal | social_media | reference | deepcall | whatsapp_ads */
   leadSource?: string
   campaignName?: string
+  /** Dealer who should own the new quotation. Defaults to the logged-in dealer. */
+  forDealerId?: string
+  forDealerName?: string
 }
 
 export interface ProductSelection {
@@ -542,50 +545,56 @@ export function QuotationProvider({ children }: { children: ReactNode }) {
       if (useApi) {
         const normalizeMobile = normalizeMobileForMatch
         const currentMobileNormalized = normalizeMobile(currentCustomer.mobile)
+        const selectedDealerId = String(currentCustomer?.forDealerId || "").trim()
+        const creatingForOtherDealer = Boolean(selectedDealerId && selectedDealerId !== String(dealer.id))
 
-        // First, create or get customer
-        let customerId: string
+        // First, create or get customer. Another dealer's customer is resolved by quotation create.
+        let customerId: string | undefined
         try {
-          // Try to find existing customer by mobile
-          const customersResponse = await api.customers.getAll({ search: currentCustomer.mobile })
-          const customersList = normalizeCustomersListResponse(customersResponse)
-          const existingCustomer = customersList.find(
-            (c) => c.mobile === currentCustomer.mobile,
-          )
-
-          if (existingCustomer) {
-            if (existingCustomer.dealerId && existingCustomer.dealerId !== dealer.id) {
-              const dealerName =
-                resolveDealerNameFromCustomerRow(existingCustomer) || "Unknown Dealer"
-              throw new Error(formatExistingCustomerAssignedError(dealerName))
-            }
-            customerId = existingCustomer.id
+          if (creatingForOtherDealer) {
+            customerId = undefined
           } else {
-            const createCustomer = async (payload: Record<string, unknown>) => {
-              const created = (await api.customers.create(payload)) as Record<string, unknown>
-              const id =
-                (typeof created?.id === "string" && created.id) ||
-                (typeof (created?.customer as Record<string, unknown>)?.id === "string" &&
-                  (created.customer as Record<string, unknown>).id) ||
-                ""
-              if (!id) throw new Error("Customer created but no id was returned from the API")
-              return id
-            }
+            // Try to find existing customer by mobile
+            const customersResponse = await api.customers.getAll({ search: currentCustomer.mobile })
+            const customersList = normalizeCustomersListResponse(customersResponse)
+            const existingCustomer = customersList.find(
+              (c) => c.mobile === currentCustomer.mobile,
+            )
 
-            try {
-              customerId = await createCustomer(buildCustomerCreatePayloadWithNotes(currentCustomer))
-            } catch (notesErr) {
-              const shouldRetryWithoutNotes =
-                currentCustomer.remarks?.trim() &&
-                (notesErr instanceof ApiError
-                  ? notesErr.code === "SYS_001" || notesErr.code.startsWith("HTTP_5")
-                  : true)
-              if (!shouldRetryWithoutNotes) throw notesErr
-              console.warn(
-                "[saveQuotation] Customer create with notes failed; retrying without notes/remarks",
-                notesErr,
-              )
-              customerId = await createCustomer(buildCustomerCreatePayload(currentCustomer))
+            if (existingCustomer) {
+              if (existingCustomer.dealerId && existingCustomer.dealerId !== dealer.id) {
+                const dealerName =
+                  resolveDealerNameFromCustomerRow(existingCustomer) || "Unknown Dealer"
+                throw new Error(formatExistingCustomerAssignedError(dealerName))
+              }
+              customerId = existingCustomer.id
+            } else {
+              const createCustomer = async (payload: Record<string, unknown>) => {
+                const created = (await api.customers.create(payload)) as Record<string, unknown>
+                const id =
+                  (typeof created?.id === "string" && created.id) ||
+                  (typeof (created?.customer as Record<string, unknown>)?.id === "string" &&
+                    (created.customer as Record<string, unknown>).id) ||
+                  ""
+                if (!id) throw new Error("Customer created but no id was returned from the API")
+                return id
+              }
+
+              try {
+                customerId = await createCustomer(buildCustomerCreatePayloadWithNotes(currentCustomer))
+              } catch (notesErr) {
+                const shouldRetryWithoutNotes =
+                  currentCustomer.remarks?.trim() &&
+                  (notesErr instanceof ApiError
+                    ? notesErr.code === "SYS_001" || notesErr.code.startsWith("HTTP_5")
+                    : true)
+                if (!shouldRetryWithoutNotes) throw notesErr
+                console.warn(
+                  "[saveQuotation] Customer create with notes failed; retrying without notes/remarks",
+                  notesErr,
+                )
+                customerId = await createCustomer(buildCustomerCreatePayload(currentCustomer))
+              }
             }
           }
         } catch (err: any) {
@@ -616,7 +625,8 @@ export function QuotationProvider({ children }: { children: ReactNode }) {
         }
 
         // Prevent duplicate fresh quotation for same mobile — unless revising (keep old + create new).
-        if (!allowAdditional) {
+        // Another dealer's active quotation is checked by the create API against the selected dealer.
+        if (!allowAdditional && !creatingForOtherDealer) {
           try {
             const existingQuotationsResponse = await api.quotations.getAll({
               search: currentCustomer.mobile,
@@ -777,6 +787,11 @@ export function QuotationProvider({ children }: { children: ReactNode }) {
           productsForApiRecord.centralSubsidy = 0
           productsForApiRecord.stateSubsidy = 0
         }
+        // Another dealer's quotation cannot be patched by the creating dealer after save,
+        // so PDF display flags must be on the create payload.
+        const productsForCreate = creatingForOtherDealer
+          ? ({ ...productsForApi, ...buildPdfDisplayFlagsPayload(currentProducts) } as ProductSelection)
+          : productsForApi
 
         // Validate required fields (use syncedProducts — PDF range keys stripped from productsForApi)
         if (productsForApi.systemType === "both") {
@@ -915,9 +930,9 @@ export function QuotationProvider({ children }: { children: ReactNode }) {
               readQuotationCallingLeadId()
             : ""
         const quotationData = {
-          customerId,
+          ...(customerId ? { customerId } : {}),
           customer: currentCustomer,
-          products: productsForApi,
+          products: productsForCreate,
           // REQUIRED FIELDS (at root level - matching backend destructuring)
           subtotal: validatedSubtotal, // Set price (complete package price) - REQUIRED
           totalAmount: validatedTotalAmount, // Amount after discount (Subtotal - Subsidy - Discount) - REQUIRED
@@ -947,6 +962,13 @@ export function QuotationProvider({ children }: { children: ReactNode }) {
             ? {
                 campaignName: currentCustomer.campaignName,
                 campaign_name: currentCustomer.campaignName,
+              }
+            : {}),
+          ...(creatingForOtherDealer
+            ? {
+                dealerId: selectedDealerId,
+                dealer_id: selectedDealerId,
+                forDealerId: selectedDealerId,
               }
             : {}),
           // Commercial set (DCR/BOTH without subsidy): backend must skip the centralSubsidy
@@ -1036,19 +1058,26 @@ export function QuotationProvider({ children }: { children: ReactNode }) {
         let lastApiResponse: unknown = quotation
 
         if (quotation?.id) {
-          try {
-            const patched = await persistQuotationProducts(
-              (payload) => api.quotations.updateProducts(quotation.id, payload),
-              { ...productsForApi, ...currentProducts },
-              { quotationId: quotation.id },
-            )
-            lastApiResponse = patched ?? quotation
+          if (!creatingForOtherDealer) {
+            try {
+              const patched = await persistQuotationProducts(
+                (payload) => api.quotations.updateProducts(quotation.id, payload),
+                { ...productsForApi, ...currentProducts },
+                { quotationId: quotation.id },
+              )
+              lastApiResponse = patched ?? quotation
+              savedProductsForUi = restoreDcrPackageDisplayForForm({
+                ...currentProducts,
+                ...buildPdfDisplayFlagsPayload(currentProducts),
+              })
+            } catch (patchErr) {
+              console.warn("[saveQuotation] Could not persist PDF display flags (non-fatal):", patchErr)
+            }
+          } else {
             savedProductsForUi = restoreDcrPackageDisplayForForm({
               ...currentProducts,
               ...buildPdfDisplayFlagsPayload(currentProducts),
             })
-          } catch (patchErr) {
-            console.warn("[saveQuotation] Could not persist PDF display flags (non-fatal):", patchErr)
           }
           // New / revised quotation becomes current for this customer (synced to Admin via API).
           await markQuotationAsCurrentForCustomer(currentCustomer.mobile, quotation.id, {

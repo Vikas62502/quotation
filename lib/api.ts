@@ -1386,6 +1386,10 @@ export const api = {
       return apiRequest("/dealers/me")
     },
 
+    listDirectory: async () => {
+      return apiRequest("/dealers/directory")
+    },
+
     getDueStatement: async () => {
       return apiRequest("/dealers/me/due-statement", { suppressErrorLog: true })
     },

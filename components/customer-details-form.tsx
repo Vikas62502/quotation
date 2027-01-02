@@ -14,6 +14,11 @@ import { ArrowRight, Save } from "lucide-react"
 import { indianStates } from "@/lib/quotation-data"
 import { SERVICE_CITIES } from "@/lib/service-cities"
 import { CUSTOM_LEAD_SOURCE_OPTIONS } from "@/lib/calling-follow-up"
+import { api } from "@/lib/api"
+import { useAuth } from "@/lib/auth-context"
+import { Checkbox } from "@/components/ui/checkbox"
+import { SearchableSelect } from "@/components/searchable-select"
+import { formatPersonName } from "@/lib/name-display"
 import { cn } from "@/lib/utils"
 
 interface Props {
@@ -28,6 +33,8 @@ interface Props {
   className?: string
   /** Require lead source so the customer can be saved as a calling lead. */
   requireLeadSource?: boolean
+  /** New quotation: default dealer is the logged-in dealer; checkbox can assign another dealer. */
+  allowOtherDealer?: boolean
 }
 
 export function CustomerDetailsForm({
@@ -39,8 +46,16 @@ export function CustomerDetailsForm({
   isSaving = false,
   className,
   requireLeadSource = false,
+  allowOtherDealer = false,
 }: Props) {
   const isModal = variant === "modal"
+  const { dealer } = useAuth()
+  const [forOtherDealer, setForOtherDealer] = useState(Boolean(initialData?.forDealerId && initialData.forDealerId !== dealer?.id))
+  const [otherDealerId, setOtherDealerId] = useState(
+    initialData?.forDealerId && initialData.forDealerId !== dealer?.id ? initialData.forDealerId : "",
+  )
+  const [directoryDealers, setDirectoryDealers] = useState<Array<{ id: string; firstName?: string; lastName?: string; username?: string }>>([])
+  const [directoryError, setDirectoryError] = useState("")
   const normalizeInitialCustomer = (data?: Customer): Customer => {
     if (!data) {
       return {
@@ -104,6 +119,34 @@ export function CustomerDetailsForm({
     setFormData(normalizeInitialCustomer(initialData))
   }, [initialData, initialDataSignature])
 
+  useEffect(() => {
+    if (!allowOtherDealer || locked) return
+    let cancelled = false
+    void api.dealers.listDirectory()
+      .then((response) => {
+        if (cancelled) return
+        const rows = (response as any)?.data?.dealers || (response as any)?.dealers || []
+        setDirectoryDealers(Array.isArray(rows) ? rows : [])
+        setDirectoryError("")
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setDirectoryDealers([])
+          setDirectoryError("Could not load dealers")
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [allowOtherDealer, locked])
+
+  const currentDealerName = formatPersonName(dealer?.firstName, dealer?.lastName, dealer?.username || "Dealer")
+  const selectedDealerId = forOtherDealer ? otherDealerId : String(dealer?.id || "")
+  const selectedDealer = directoryDealers.find((row) => row.id === selectedDealerId)
+  const selectedDealerName = forOtherDealer
+    ? formatPersonName(selectedDealer?.firstName, selectedDealer?.lastName, selectedDealer?.username || "Dealer")
+    : currentDealerName
+
   const updateFormData = (field: string, value: string) => {
     if (field.startsWith("address.")) {
       const addressField = field.replace("address.", "")
@@ -132,6 +175,11 @@ export function CustomerDetailsForm({
 
     if (requireLeadSource && !locked && !formData.leadSource?.trim()) {
       setError("Please select a lead source")
+      return
+    }
+
+    if (allowOtherDealer && !locked && forOtherDealer && !otherDealerId.trim()) {
+      setError("Select the dealer for this quotation")
       return
     }
 
@@ -167,6 +215,8 @@ export function CustomerDetailsForm({
       remarks: formData.remarks?.trim() || undefined,
       leadSource: formData.leadSource?.trim() || undefined,
       campaignName: formData.campaignName?.trim() || undefined,
+      forDealerId: allowOtherDealer ? selectedDealerId || undefined : formData.forDealerId,
+      forDealerName: allowOtherDealer ? selectedDealerName : formData.forDealerName,
     })
   }
 
@@ -190,6 +240,54 @@ export function CustomerDetailsForm({
           {error}
         </div>
       )}
+
+      {allowOtherDealer && !locked ? (
+        <div className="space-y-2 rounded-lg border border-border/70 p-3 dark:border-white/10">
+          <p className="text-xs text-muted-foreground">
+            Quotation dealer: <span className="font-medium text-foreground">{selectedDealerName}</span>
+            {selectedDealerId ? (
+              <>
+                {" "}
+                · ID <span className="font-mono text-foreground">{selectedDealerId}</span>
+              </>
+            ) : null}
+          </p>
+          <label className="flex items-center gap-2 text-xs font-medium">
+            <Checkbox
+              checked={forOtherDealer}
+              onCheckedChange={(checked) => {
+                const next = checked === true
+                setForOtherDealer(next)
+                if (!next) setOtherDealerId("")
+              }}
+              disabled={isSaving}
+            />
+            Create this quotation for another dealer
+          </label>
+          {forOtherDealer && directoryError ? (
+            <p className="text-xs text-destructive">{directoryError}</p>
+          ) : null}
+          {forOtherDealer ? (
+            <SearchableSelect
+              value={otherDealerId}
+              onValueChange={setOtherDealerId}
+              placeholder="Select dealer"
+              searchPlaceholder="Search dealer name or id"
+              emptyText={directoryError || "No dealer found."}
+              options={directoryDealers
+                .filter((row) => String(row.id) !== String(dealer?.id || ""))
+                .map((row) => {
+                  const name = formatPersonName(row.firstName, row.lastName, row.username || "Dealer")
+                  return {
+                    value: row.id,
+                    label: `${name} · ${row.id}`,
+                    search: `${name} ${row.username || ""} ${row.id}`,
+                  }
+                })}
+            />
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-3.5">
         <div className={fieldClass}>

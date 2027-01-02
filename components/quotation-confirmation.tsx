@@ -189,6 +189,11 @@ export function QuotationConfirmation({
   const router = useRouter()
   const { saveQuotation, clearCurrent } = useQuotation()
   const { dealer: authDealer } = useAuth()
+  const createdForOtherDealer = Boolean(
+    customer.forDealerId &&
+      authDealer?.id &&
+      String(customer.forDealerId) !== String(authDealer.id),
+  )
   const [discountAmount, setDiscountAmount] = useState(Math.max(0, Number(initialDiscount) || 0))
   const [isGenerating, setIsGenerating] = useState(false)
   const [generated, setGenerated] = useState(false)
@@ -851,6 +856,11 @@ const getStructureDetails = (products: ProductSelection) => {
                 </p>
                 <p className="text-xs sm:text-sm text-muted-foreground">{customer.mobile}</p>
                 <p className="text-xs sm:text-sm text-muted-foreground">{customer.email}</p>
+                {customer.forDealerId ? (
+                  <p className="text-xs sm:text-sm text-muted-foreground">
+                    Dealer: {customer.forDealerName || "Selected dealer"} · ID {customer.forDealerId}
+                  </p>
+                ) : null}
                 <p className="text-xs sm:text-sm text-muted-foreground mt-2">
                   {(() => {
                     const street = customer.address?.street?.trim() || ""
@@ -1229,7 +1239,10 @@ const getStructureDetails = (products: ProductSelection) => {
               </p>
               <p className="text-sm text-green-600">ID: {quotationId}</p>
               <p className="text-sm text-green-700 mt-1">
-                {successBody || "Redirecting to quotations page... You can download the PDF from there."}
+                {successBody
+                  || (createdForOtherDealer
+                    ? `Saved for ${customer.forDealerName || "the selected dealer"}. It will appear on that dealer's quotations list.`
+                    : "Redirecting to quotations page... You can download the PDF from there.")}
               </p>
             </div>
           </div>
