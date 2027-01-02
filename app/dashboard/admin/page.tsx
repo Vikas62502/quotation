@@ -2253,6 +2253,13 @@ function AdminPanelPage() {
   const [quotationEditDealerId, setQuotationEditDealerId] = useState("")
   const [quotationEditAmounts, setQuotationEditAmounts] = useState<Record<string, { loan: string; cash: string }>>({})
   const [quotationEditSaving, setQuotationEditSaving] = useState(false)
+  const [quotationEditOtpRecipient, setQuotationEditOtpRecipient] =
+    useState<ApprovalOtpRecipientKey>(DEFAULT_APPROVAL_OTP_RECIPIENT)
+  const [quotationEditOtpCode, setQuotationEditOtpCode] = useState("")
+  const [quotationEditOtpSent, setQuotationEditOtpSent] = useState(false)
+  const [quotationEditOtpVerified, setQuotationEditOtpVerified] = useState(false)
+  const [quotationEditOtpSending, setQuotationEditOtpSending] = useState(false)
+  const [quotationEditOtpVerifying, setQuotationEditOtpVerifying] = useState(false)
   const [quotationExcelColumnsOpen, setQuotationExcelColumnsOpen] = useState(false)
   const [visitorExcelColumnsOpen, setVisitorExcelColumnsOpen] = useState(false)
   const [quotationExcelRememberedIds, setQuotationExcelRememberedIds] = useState<string[] | null>(null)
@@ -2536,12 +2543,20 @@ function AdminPanelPage() {
     setQuotationEditAmounts(next)
   }
 
+  const resetQuotationEditOtp = () => {
+    setQuotationEditOtpRecipient(DEFAULT_APPROVAL_OTP_RECIPIENT)
+    setQuotationEditOtpCode("")
+    setQuotationEditOtpSent(false)
+    setQuotationEditOtpVerified(false)
+  }
+
   const selectCustomerForEdit = (customerKey: string) => {
     const customerQuotations = quotationsForEditCustomer(customerKey)
     const primary = customerQuotations.find((quotation) => quotation.isCurrent !== false) || customerQuotations[0]
     setQuotationEditCustomerKey(customerKey)
     setQuotationEditDealerId(primary ? quotationEditDealerIdOf(primary) : "")
     fillQuotationEditAmounts(customerQuotations)
+    resetQuotationEditOtp()
   }
 
   const openQuotationEditDialog = () => {
@@ -2552,7 +2567,119 @@ function AdminPanelPage() {
       setQuotationEditDealerId("")
       setQuotationEditAmounts({})
     }
+    resetQuotationEditOtp()
     setQuotationEditOpen(true)
+  }
+
+  const quotationEditPrimaryQuotationId = () => {
+    const rows = quotationsForEditCustomer(quotationEditCustomerKey)
+    return rows[0]?.id || ""
+  }
+
+  const quotationEditDealerUnchanged = () => {
+    const nextDealerId = quotationEditDealerId.trim()
+    const rows = quotationsForEditCustomer(quotationEditCustomerKey)
+    return Boolean(nextDealerId) && rows.length > 0 && rows.every((row) => nextDealerId === String(row.dealerId || ""))
+  }
+
+  const sendQuotationEditOtp = async () => {
+    const quotationId = quotationEditPrimaryQuotationId()
+    if (!quotationId || !quotationEditDealerId.trim()) {
+      toast({ title: "Select a customer and dealer", variant: "destructive" })
+      return
+    }
+    setQuotationEditOtpSending(true)
+    try {
+      if (useApi) {
+        await api.approvalOtp.send({
+          quotationId,
+          recipient: quotationEditOtpRecipient,
+          purpose: "customer_transfer",
+          dealerId: quotationEditDealerId.trim(),
+        })
+      } else {
+        const otp = String(Math.floor(1000 + Math.random() * 9000))
+        sessionStorage.setItem(
+          `customerTransferOtp:${quotationId}`,
+          JSON.stringify({ otp, expiresAt: Date.now() + 30 * 60 * 1000 }),
+        )
+        toast({
+          title: "OTP (local mode)",
+          description: `Use ${otp} — SMS is skipped without API.`,
+        })
+      }
+      setQuotationEditOtpSent(true)
+      setQuotationEditOtpVerified(false)
+      setQuotationEditOtpCode("")
+      const recipient = APPROVAL_OTP_RECIPIENTS.find((row) => row.key === quotationEditOtpRecipient)
+      toast({
+        title: "OTP sent",
+        description: recipient
+          ? `Sent to ${recipient.label} (${recipient.mobileNumber}). ${
+              quotationEditDealerUnchanged()
+                ? "The SMS is for price modification."
+                : "The SMS names the customer and the dealer."
+            }`
+          : "OTP sent. Valid 30 minutes.",
+      })
+    } catch (error) {
+      toast({
+        title: "Could not send OTP",
+        description: error instanceof ApiError ? error.message : "SMS failed. Try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setQuotationEditOtpSending(false)
+    }
+  }
+
+  const verifyQuotationEditOtp = async () => {
+    const quotationId = quotationEditPrimaryQuotationId()
+    const otpTrim = quotationEditOtpCode.trim()
+    if (!quotationEditOtpSent) {
+      toast({
+        title: "Send OTP first",
+        description: "Choose Kamlesh / Sunil / HR and send the OTP, then verify.",
+        variant: "destructive",
+      })
+      return
+    }
+    if (!/^\d{4}$/.test(otpTrim)) {
+      toast({ title: "Enter 4-digit OTP", variant: "destructive" })
+      return
+    }
+    setQuotationEditOtpVerifying(true)
+    try {
+      if (useApi) {
+        await api.approvalOtp.verify({
+          quotationId,
+          otp: otpTrim,
+          purpose: "customer_transfer",
+        })
+      } else {
+        const raw = sessionStorage.getItem(`customerTransferOtp:${quotationId}`)
+        const parsed = raw ? (JSON.parse(raw) as { otp?: string; expiresAt?: number }) : null
+        if (!parsed?.otp || !parsed.expiresAt || parsed.expiresAt < Date.now()) {
+          sessionStorage.removeItem(`customerTransferOtp:${quotationId}`)
+          throw new ApiError("OTP expired. Please send a new OTP.", "VAL_OTP")
+        }
+        if (parsed.otp !== otpTrim) throw new ApiError("Incorrect OTP", "VAL_OTP")
+        sessionStorage.removeItem(`customerTransferOtp:${quotationId}`)
+      }
+      setQuotationEditOtpVerified(true)
+      toast({
+        title: "OTP verified",
+        description: `Verified · ${approvalOtpRecipientLabel(quotationEditOtpRecipient)}. You can save now.`,
+      })
+    } catch (error) {
+      toast({
+        title: "Could not verify OTP",
+        description: apiErrorToUserMessage(error),
+        variant: "destructive",
+      })
+    } finally {
+      setQuotationEditOtpVerifying(false)
+    }
   }
 
   const saveQuotationEdit = async () => {
@@ -2615,6 +2742,14 @@ function AdminPanelPage() {
 
     if (!dealerChanged && amountPayloads.length === 0) {
       toast({ title: "Change the dealer or the amount", variant: "destructive" })
+      return
+    }
+    if (!quotationEditOtpVerified) {
+      toast({
+        title: "Verify OTP first",
+        description: "Send the OTP to Kamlesh / Sunil / HR, verify it, then save.",
+        variant: "destructive",
+      })
       return
     }
 
@@ -12869,7 +13004,13 @@ function AdminPanelPage() {
                         : "from-orange-400 via-amber-300 to-sky-400",
                 )}
               />
-              <Dialog open={quotationEditOpen} onOpenChange={setQuotationEditOpen}>
+              <Dialog
+                open={quotationEditOpen}
+                onOpenChange={(open) => {
+                  setQuotationEditOpen(open)
+                  if (!open) resetQuotationEditOtp()
+                }}
+              >
                 <DialogContent
                   className="max-h-[min(90vh,40rem)] w-[min(36rem,calc(100%-2rem))] max-w-[calc(100%-2rem)] overflow-x-hidden overflow-y-auto sm:max-w-xl [&>*]:min-w-0"
                   onInteractOutside={(event) => {
@@ -12901,7 +13042,10 @@ function AdminPanelPage() {
                       <Label>Dealer</Label>
                       <SearchableSelect
                         value={quotationEditDealerId}
-                        onValueChange={setQuotationEditDealerId}
+                        onValueChange={(dealerId) => {
+                          setQuotationEditDealerId(dealerId)
+                          resetQuotationEditOtp()
+                        }}
                         disabled={!quotationEditCustomerKey}
                         placeholder="Select dealer"
                         searchPlaceholder="Search dealer name, username, or mobile"
@@ -12961,11 +13105,104 @@ function AdminPanelPage() {
                           )
                         })
                       : null}
+                    <div className="space-y-2 rounded-lg border border-orange-200/80 bg-orange-50/50 p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-semibold text-foreground">OTP verification</p>
+                          <p className="text-[11px] text-muted-foreground mt-0.5">
+                            Same dealer sends a price-modification OTP. A different dealer sends a transfer OTP. Verify before Save.
+                          </p>
+                        </div>
+                        {quotationEditOtpVerified ? (
+                          <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-100 px-2 py-0.5 text-[11px] text-emerald-800">
+                            Verified
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="quotation-edit-otp-recipient">Send OTP to</Label>
+                        <Select
+                          value={quotationEditOtpRecipient}
+                          onValueChange={(value) => {
+                            setQuotationEditOtpRecipient(value as ApprovalOtpRecipientKey)
+                            setQuotationEditOtpSent(false)
+                            setQuotationEditOtpVerified(false)
+                            setQuotationEditOtpCode("")
+                          }}
+                          disabled={!quotationEditCustomerKey || quotationEditOtpVerified || quotationEditSaving}
+                        >
+                          <SelectTrigger id="quotation-edit-otp-recipient">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {APPROVAL_OTP_RECIPIENTS.map((recipient) => (
+                              <SelectItem key={recipient.key} value={recipient.key}>
+                                {recipient.label} · {recipient.mobileNumber}
+                                {recipient.hint ? ` (${recipient.hint})` : ""}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={
+                            !quotationEditCustomerKey ||
+                            !quotationEditDealerId ||
+                            quotationEditOtpSending ||
+                            quotationEditOtpVerified ||
+                            quotationEditSaving
+                          }
+                          onClick={() => void sendQuotationEditOtp()}
+                        >
+                          {quotationEditOtpSending ? "Sending…" : quotationEditOtpSent ? "Resend OTP" : "Send OTP"}
+                        </Button>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="quotation-edit-otp-code">Enter OTP</Label>
+                        <div className="flex gap-2">
+                          <Input
+                            id="quotation-edit-otp-code"
+                            inputMode="numeric"
+                            maxLength={4}
+                            value={quotationEditOtpCode}
+                            onChange={(event) => {
+                              setQuotationEditOtpCode(event.target.value.replace(/\D/g, "").slice(0, 4))
+                              if (quotationEditOtpVerified) setQuotationEditOtpVerified(false)
+                            }}
+                            placeholder="4-digit OTP"
+                            className="font-mono tracking-widest"
+                            autoComplete="one-time-code"
+                            disabled={!quotationEditCustomerKey || quotationEditSaving}
+                          />
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={
+                              quotationEditOtpVerifying ||
+                              quotationEditOtpVerified ||
+                              !quotationEditOtpSent ||
+                              quotationEditSaving
+                            }
+                            onClick={() => void verifyQuotationEditOtp()}
+                          >
+                            {quotationEditOtpVerifying ? "Verifying…" : "Verify"}
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
                     <div className="flex flex-wrap justify-end gap-2 pt-1">
                       <Button type="button" variant="outline" onClick={() => setQuotationEditOpen(false)}>
                         Cancel
                       </Button>
-                      <Button type="button" onClick={() => void saveQuotationEdit()} disabled={quotationEditSaving}>
+                      <Button
+                        type="button"
+                        onClick={() => void saveQuotationEdit()}
+                        disabled={quotationEditSaving || !quotationEditOtpVerified}
+                      >
                         {quotationEditSaving ? "Saving…" : "Save"}
                       </Button>
                     </div>

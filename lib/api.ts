@@ -6236,6 +6236,9 @@ export const api = {
         | "metering_step"
         | "visit_action"
         | "installation_submit"
+        | "customer_transfer"
+      /** customer_transfer: selected dealer. Same dealer → price modification SMS; different dealer → transfer SMS. */
+      dealerId?: string
       /** `metering_step` / `installation_submit`: user (with Metering / Installation access) who receives the SMS. Server resolves the mobile from the user record. */
       recipientUserId?: string
       recipientUsername?: string
@@ -6272,6 +6275,7 @@ export const api = {
             : {}),
           purpose: payload.purpose || "approve",
           otpPurpose: payload.purpose || "approve",
+          ...(payload.dealerId ? { dealerId: payload.dealerId, dealer_id: payload.dealerId } : {}),
         },
         requiresAuth: true,
       })
@@ -6286,6 +6290,7 @@ export const api = {
         | "metering_step"
         | "visit_action"
         | "installation_submit"
+        | "customer_transfer"
       visitId?: string
     }) => {
       return apiRequest("/approval-otp/verify", {
