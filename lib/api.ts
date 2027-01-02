@@ -5093,6 +5093,26 @@ export const api = {
       },
 
       /** Full quotation row (products / quotationProduct join). Tries admin route first. */
+      updateOwnership: async (
+        quotationId: string,
+        payload: { dealerId?: string; loanAmount?: number; cashAmount?: number },
+      ) => {
+        const id = String(quotationId || "").trim()
+        if (!id) throw new Error("Quotation id is required")
+        return apiRequest(`/admin/quotations/${id}/ownership`, {
+          method: "PATCH",
+          body: {
+            ...(payload.dealerId ? { dealerId: payload.dealerId, dealer_id: payload.dealerId } : {}),
+            ...(payload.loanAmount != null
+              ? { loanAmount: payload.loanAmount, loan_amount: payload.loanAmount }
+              : {}),
+            ...(payload.cashAmount != null
+              ? { cashAmount: payload.cashAmount, cash_amount: payload.cashAmount }
+              : {}),
+          },
+        })
+      },
+
       getById: async (quotationId: string) => {
         const id = String(quotationId || "").trim()
         if (!id) throw new Error("Quotation id is required")

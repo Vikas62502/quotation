@@ -106,11 +106,13 @@ import {
   IdCard,
   Unlink,
   MapPinned,
+  Pencil,
 } from "lucide-react"
 import type { FileLoginStatus, Quotation, QuotationStatus, StatusHistoryEntry } from "@/lib/quotation-context"
 import type { Dealer, Visitor, AccountManager } from "@/lib/auth-context"
 import { QuotationDetailsDialog } from "@/components/quotation-details-dialog"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { SearchableSelect } from "@/components/searchable-select"
 import {
   ExcelColumnPickerDialog,
   readRememberedExcelColumns,
@@ -2246,6 +2248,11 @@ function AdminPanelPage() {
   const [filterInstallOverdue, setFilterInstallOverdue] = useState<InstallOverdueFilter>("all")
   const [filterAdSource, setFilterAdSource] = useState<QuotationAdSourceFilter>("all")
   const [quotationFiltersOpen, setQuotationFiltersOpen] = useState(false)
+  const [quotationEditOpen, setQuotationEditOpen] = useState(false)
+  const [quotationEditCustomerKey, setQuotationEditCustomerKey] = useState("")
+  const [quotationEditDealerId, setQuotationEditDealerId] = useState("")
+  const [quotationEditAmounts, setQuotationEditAmounts] = useState<Record<string, { loan: string; cash: string }>>({})
+  const [quotationEditSaving, setQuotationEditSaving] = useState(false)
   const [quotationExcelColumnsOpen, setQuotationExcelColumnsOpen] = useState(false)
   const [visitorExcelColumnsOpen, setVisitorExcelColumnsOpen] = useState(false)
   const [quotationExcelRememberedIds, setQuotationExcelRememberedIds] = useState<string[] | null>(null)
@@ -2452,6 +2459,227 @@ function AdminPanelPage() {
       }
     })(),
   )
+  const quotationEditPaymentType = (quotation: Quotation | null | undefined) => {
+    const raw = String(
+      quotation?.paymentType ||
+        (quotation as any)?.paymentMode ||
+        (quotation as any)?.filePaymentType ||
+        (quotation as any)?.file_payment_type ||
+        "",
+    )
+      .trim()
+      .toLowerCase()
+    if (raw === "loan" || raw === "cash" || raw === "mix") return raw
+    if (raw === "cash + loan" || raw === "cash+loan") return "mix"
+    return ""
+  }
+
+  const quotationCustomerKey = (quotation: Quotation) => {
+    const customerId = String((quotation as any).customerId || quotation.customer?.id || "").trim()
+    if (customerId) return `id:${customerId}`
+    const mobile = String(quotation.customer?.mobile || "").replace(/\D/g, "").slice(-10)
+    if (mobile) return `mobile:${mobile}`
+    return `quotation:${quotation.id}`
+  }
+
+  const quotationsForEditCustomer = (customerKey: string) =>
+    quotations.filter((quotation) => quotationCustomerKey(quotation) === customerKey)
+
+  const quotationEditDealerIdOf = (quotation: Quotation) =>
+    String(quotation.dealerId || quotation.dealer?.id || "").trim()
+
+  const editCustomerSelectOptions = useMemo(() => {
+    const dealerById = new Map(dealers.map((dealer) => [dealer.id, dealer]))
+    const dealerNameOf = (quotation: Quotation) => {
+      const nested = quotation.dealer
+      const nestedName = nested
+        ? formatPersonName(nested.firstName, nested.lastName, String(nested.username || "").trim())
+        : ""
+      if (nestedName) return nestedName
+      const fromList = dealerById.get(quotationEditDealerIdOf(quotation))
+      return fromList ? formatPersonName(fromList.firstName, fromList.lastName, "Dealer") : ""
+    }
+    const groups = new Map<string, { name: string; mobile: string; ids: string[]; dealers: string[] }>()
+    for (const quotation of quotations) {
+      const key = quotationCustomerKey(quotation)
+      const dealerName = dealerNameOf(quotation)
+      const existing = groups.get(key)
+      if (existing) {
+        existing.ids.push(quotation.id)
+        if (dealerName && !existing.dealers.includes(dealerName)) existing.dealers.push(dealerName)
+        continue
+      }
+      const name = `${quotation.customer?.firstName || ""} ${quotation.customer?.lastName || ""}`.trim() || "Customer"
+      const mobile = String(quotation.customer?.mobile || "").trim()
+      groups.set(key, { name, mobile, ids: [quotation.id], dealers: dealerName ? [dealerName] : [] })
+    }
+    return Array.from(groups.entries()).map(([key, group]) => {
+      const count = group.ids.length
+      const dealerLabel = group.dealers.join(", ")
+      return {
+        value: key,
+        label: `${group.name}${group.mobile ? ` · ${group.mobile}` : ""}${dealerLabel ? ` · ${dealerLabel}` : ""} · ${count} quotation${count === 1 ? "" : "s"}`,
+        search: `${group.name} ${group.mobile} ${group.mobile.replace(/\D/g, "")} ${dealerLabel} ${group.ids.join(" ")}`,
+      }
+    })
+  }, [quotations, dealers])
+
+  const fillQuotationEditAmounts = (customerQuotations: Quotation[]) => {
+    const next: Record<string, { loan: string; cash: string }> = {}
+    for (const quotation of customerQuotations) {
+      const overlay = approvalLoanCashOverlayRef.current[quotation.id]
+      next[quotation.id] = {
+        loan: String(overlay?.loanAmount ?? quotation.loanAmount ?? ""),
+        cash: String(overlay?.cashAmount ?? quotation.cashAmount ?? ""),
+      }
+    }
+    setQuotationEditAmounts(next)
+  }
+
+  const selectCustomerForEdit = (customerKey: string) => {
+    const customerQuotations = quotationsForEditCustomer(customerKey)
+    const primary = customerQuotations.find((quotation) => quotation.isCurrent !== false) || customerQuotations[0]
+    setQuotationEditCustomerKey(customerKey)
+    setQuotationEditDealerId(primary ? quotationEditDealerIdOf(primary) : "")
+    fillQuotationEditAmounts(customerQuotations)
+  }
+
+  const openQuotationEditDialog = () => {
+    const filteredKeys = [...new Set(sortedQuotations.map((quotation) => quotationCustomerKey(quotation)))]
+    if (filteredKeys.length === 1) selectCustomerForEdit(filteredKeys[0])
+    else {
+      setQuotationEditCustomerKey("")
+      setQuotationEditDealerId("")
+      setQuotationEditAmounts({})
+    }
+    setQuotationEditOpen(true)
+  }
+
+  const saveQuotationEdit = async () => {
+    const customerQuotations = quotationsForEditCustomer(quotationEditCustomerKey)
+    const quotation = customerQuotations[0]
+    if (!quotation) {
+      toast({ title: "Select a customer", variant: "destructive" })
+      return
+    }
+    const nextDealerId = quotationEditDealerId.trim()
+    const dealerChanged =
+      Boolean(nextDealerId) &&
+      customerQuotations.some((row) => nextDealerId !== String(row.dealerId || ""))
+
+    const amountPayloads: Array<{ id: string; paymentType: string; loanAmount?: number; cashAmount?: number }> = []
+    for (const row of customerQuotations) {
+      const paymentType = quotationEditPaymentType(row)
+      if (!paymentType) continue
+      const amounts = quotationEditAmounts[row.id] || { loan: "", cash: "" }
+      const loanAmount = Number(amounts.loan)
+      const cashAmount = Number(amounts.cash)
+      const payload: { id: string; paymentType: string; loanAmount?: number; cashAmount?: number } = {
+        id: row.id,
+        paymentType,
+      }
+      if (paymentType === "loan" || paymentType === "mix") {
+        if (!amounts.loan.trim()) {
+          if (!dealerChanged) {
+            toast({ title: `Enter the loan amount for ${row.id}`, variant: "destructive" })
+            return
+          }
+        } else if (!Number.isFinite(loanAmount) || loanAmount <= 0) {
+          toast({ title: `Enter the loan amount for ${row.id}`, variant: "destructive" })
+          return
+        } else {
+          payload.loanAmount = Math.round(loanAmount)
+        }
+      }
+      if (paymentType === "cash" || paymentType === "mix") {
+        if (!amounts.cash.trim()) {
+          if (!dealerChanged) {
+            toast({ title: `Enter the cash amount for ${row.id}`, variant: "destructive" })
+            return
+          }
+        } else if (!Number.isFinite(cashAmount) || cashAmount <= 0) {
+          toast({ title: `Enter the cash amount for ${row.id}`, variant: "destructive" })
+          return
+        } else {
+          payload.cashAmount = Math.round(cashAmount)
+        }
+      }
+      if (paymentType === "mix" && (payload.loanAmount != null || payload.cashAmount != null)) {
+        if (payload.loanAmount == null || payload.cashAmount == null) {
+          toast({ title: `Enter both loan and cash amounts for ${row.id}`, variant: "destructive" })
+          return
+        }
+      }
+      if (payload.loanAmount != null || payload.cashAmount != null) amountPayloads.push(payload)
+    }
+
+    if (!dealerChanged && amountPayloads.length === 0) {
+      toast({ title: "Change the dealer or the amount", variant: "destructive" })
+      return
+    }
+
+    setQuotationEditSaving(true)
+    try {
+      let transferred = customerQuotations.map((row) => row.id)
+      if (dealerChanged) {
+        const result = await api.admin.quotations.updateOwnership(quotation.id, { dealerId: nextDealerId })
+        const data = (result as any)?.data || result
+        if (Array.isArray(data?.transferredQuotationIds) && data.transferredQuotationIds.length > 0) {
+          transferred = data.transferredQuotationIds.map((id: unknown) => String(id))
+        }
+      }
+      for (const amount of amountPayloads) {
+        await api.admin.quotations.updateOwnership(amount.id, {
+          ...(amount.loanAmount != null ? { loanAmount: amount.loanAmount } : {}),
+          ...(amount.cashAmount != null ? { cashAmount: amount.cashAmount } : {}),
+        })
+        approvalLoanCashOverlayRef.current[amount.id] = {
+          paymentType: amount.paymentType as "loan" | "cash" | "mix",
+          ...(amount.loanAmount != null ? { loanAmount: amount.loanAmount } : {}),
+          ...(amount.cashAmount != null ? { cashAmount: amount.cashAmount } : {}),
+        }
+      }
+      if (amountPayloads.length > 0) persistApprovalLoanCashOverlay()
+
+      const dealer = dealers.find((row) => row.id === nextDealerId)
+      setQuotations((prev) =>
+        prev.map((row) => {
+          const moved = dealerChanged && transferred.includes(row.id)
+          const amount = amountPayloads.find((item) => item.id === row.id)
+          if (!moved && !amount) return row
+          return {
+            ...row,
+            ...(moved
+              ? {
+                  dealerId: nextDealerId,
+                  dealer: dealer
+                    ? { id: dealer.id, firstName: dealer.firstName, lastName: dealer.lastName }
+                    : (row as any).dealer,
+                }
+              : {}),
+            ...(amount?.loanAmount != null ? { loanAmount: amount.loanAmount } : {}),
+            ...(amount?.cashAmount != null ? { cashAmount: amount.cashAmount } : {}),
+          }
+        }),
+      )
+      toast({
+        title: "Customer updated",
+        description: dealerChanged
+          ? `${transferred.length} quotation${transferred.length === 1 ? "" : "s"} transferred to the selected dealer.`
+          : "Loan and cash amounts were saved.",
+      })
+      setQuotationEditOpen(false)
+    } catch (error) {
+      toast({
+        title: "Could not save changes",
+        description: apiErrorToUserMessage(error),
+        variant: "destructive",
+      })
+    } finally {
+      setQuotationEditSaving(false)
+    }
+  }
+
   const persistApprovalLoanCashOverlay = () => {
     if (typeof window === "undefined") return
     try {
@@ -5445,6 +5673,30 @@ function AdminPanelPage() {
       ),
     )
   }, [dealers])
+
+  const dealerEditSelectOptions = useMemo(() => {
+    const options = activeDealers.map((dealer) => ({
+      value: dealer.id,
+      label: `${dealer.firstName} ${dealer.lastName}`.trim() || dealer.username || "Dealer",
+      search: `${dealer.firstName} ${dealer.lastName} ${dealer.username} ${dealer.mobile} ${String(dealer.mobile || "").replace(/\D/g, "")}`,
+    }))
+    if (!quotationEditDealerId || options.some((option) => option.value === quotationEditDealerId)) return options
+    const fromList = dealers.find((dealer) => dealer.id === quotationEditDealerId)
+    const fromQuotation = quotations.find((quotation) => quotationEditDealerIdOf(quotation) === quotationEditDealerId)?.dealer
+    const label = fromList
+      ? `${fromList.firstName} ${fromList.lastName}`.trim() || fromList.username || "Dealer"
+      : fromQuotation
+        ? `${fromQuotation.firstName} ${fromQuotation.lastName}`.trim() || fromQuotation.username || "Dealer"
+        : "Current dealer"
+    return [
+      {
+        value: quotationEditDealerId,
+        label,
+        search: `${label} ${fromList?.username || fromQuotation?.username || ""} ${fromList?.mobile || fromQuotation?.mobile || ""}`,
+      },
+      ...options,
+    ]
+  }, [activeDealers, dealers, quotationEditDealerId, quotations])
 
   /** Calling Reports: only dealers in Field access (Selected one / Only there). Full admin → all. */
   const reportPermissionCtx = useMemo(
@@ -12617,6 +12869,109 @@ function AdminPanelPage() {
                         : "from-orange-400 via-amber-300 to-sky-400",
                 )}
               />
+              <Dialog open={quotationEditOpen} onOpenChange={setQuotationEditOpen}>
+                <DialogContent
+                  className="max-h-[min(90vh,40rem)] w-[min(36rem,calc(100%-2rem))] max-w-[calc(100%-2rem)] overflow-x-hidden overflow-y-auto sm:max-w-xl [&>*]:min-w-0"
+                  onInteractOutside={(event) => {
+                    const target = event.target
+                    if (target instanceof HTMLElement && target.closest("[data-slot='popover-content']")) {
+                      event.preventDefault()
+                    }
+                  }}
+                >
+                  <DialogHeader className="pr-8 text-left">
+                    <DialogTitle>Edit customer</DialogTitle>
+                    <DialogDescription>
+                      Select the customer. If that customer has more than one quotation, transferring the dealer moves every quotation.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="min-w-0 space-y-3 pt-1">
+                    <div className="min-w-0 space-y-1.5">
+                      <Label>Customer</Label>
+                      <SearchableSelect
+                        value={quotationEditCustomerKey}
+                        onValueChange={selectCustomerForEdit}
+                        placeholder="Select customer"
+                        searchPlaceholder="Search name, mobile, dealer, or quotation id"
+                        emptyText="No customer found."
+                        options={editCustomerSelectOptions}
+                      />
+                    </div>
+                    <div className="min-w-0 space-y-1.5">
+                      <Label>Dealer</Label>
+                      <SearchableSelect
+                        value={quotationEditDealerId}
+                        onValueChange={setQuotationEditDealerId}
+                        disabled={!quotationEditCustomerKey}
+                        placeholder="Select dealer"
+                        searchPlaceholder="Search dealer name, username, or mobile"
+                        emptyText="No dealer found."
+                        options={dealerEditSelectOptions}
+                      />
+                    </div>
+                    {quotationEditCustomerKey
+                      ? quotationsForEditCustomer(quotationEditCustomerKey).map((quotation) => {
+                          const paymentType = quotationEditPaymentType(quotation)
+                          const amounts = quotationEditAmounts[quotation.id] || { loan: "", cash: "" }
+                          if (!paymentType) {
+                            return (
+                              <p key={quotation.id} className="text-xs text-muted-foreground">
+                                {quotation.id}: loan and cash amounts can be edited after the payment type is set.
+                              </p>
+                            )
+                          }
+                          return (
+                            <div key={quotation.id} className="min-w-0 space-y-2 rounded-lg border border-border/70 p-3">
+                              <p className="text-xs font-medium">{quotation.id}</p>
+                              <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+                                {paymentType === "loan" || paymentType === "mix" ? (
+                                  <div className="space-y-1.5">
+                                    <Label htmlFor={`quotation-edit-loan-${quotation.id}`}>Loan amount (₹)</Label>
+                                    <Input
+                                      id={`quotation-edit-loan-${quotation.id}`}
+                                      inputMode="numeric"
+                                      value={amounts.loan}
+                                      onChange={(event) =>
+                                        setQuotationEditAmounts((prev) => ({
+                                          ...prev,
+                                          [quotation.id]: { ...amounts, loan: event.target.value },
+                                        }))
+                                      }
+                                    />
+                                  </div>
+                                ) : null}
+                                {paymentType === "cash" || paymentType === "mix" ? (
+                                  <div className="space-y-1.5">
+                                    <Label htmlFor={`quotation-edit-cash-${quotation.id}`}>Cash amount (₹)</Label>
+                                    <Input
+                                      id={`quotation-edit-cash-${quotation.id}`}
+                                      inputMode="numeric"
+                                      value={amounts.cash}
+                                      onChange={(event) =>
+                                        setQuotationEditAmounts((prev) => ({
+                                          ...prev,
+                                          [quotation.id]: { ...amounts, cash: event.target.value },
+                                        }))
+                                      }
+                                    />
+                                  </div>
+                                ) : null}
+                              </div>
+                            </div>
+                          )
+                        })
+                      : null}
+                    <div className="flex flex-wrap justify-end gap-2 pt-1">
+                      <Button type="button" variant="outline" onClick={() => setQuotationEditOpen(false)}>
+                        Cancel
+                      </Button>
+                      <Button type="button" onClick={() => void saveQuotationEdit()} disabled={quotationEditSaving}>
+                        {quotationEditSaving ? "Saving…" : "Save"}
+                      </Button>
+                    </div>
+                  </div>
+                </DialogContent>
+              </Dialog>
               <Dialog open={quotationFiltersOpen} onOpenChange={setQuotationFiltersOpen}>
                 <DialogContent className="sm:max-w-xl">
                   <DialogHeader>
@@ -12963,6 +13318,17 @@ function AdminPanelPage() {
                       delayMs={200}
                     />
                   </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 w-full border-orange-200 bg-orange-50/80 text-orange-900 hover:bg-orange-100 sm:w-auto"
+                    onClick={openQuotationEditDialog}
+                    disabled={activeQuotationList.length === 0}
+                  >
+                    <Pencil className="mr-1.5 size-3.5" />
+                    Edit
+                  </Button>
                   <Button
                     type="button"
                     variant="outline"
